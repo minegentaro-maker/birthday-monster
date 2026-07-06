@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>モンスターファーム</title>
+<style>
+  :root{
+    --bg1:#1f1147; --bg2:#3a1f6b; --card:#2a1a52; --card2:#382468;
+    --accent:#ffd93d; --accent2:#ff6bb5; --text:#fdf6ff; --sub:#c9bdea;
+    --good:#5ecb5e; --bad:#ff6b4a;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;height:100%;}
+  body{
+    font-family:"Hiragino Maru Gothic ProN","Rounded Mplus 1c","Yu Gothic",sans-serif;
+    background:linear-gradient(160deg,var(--bg1),var(--bg2));
+    color:var(--text); min-height:100vh; display:flex; justify-content:center;
+  }
+  #app{width:100%; max-width:480px; min-height:100vh; display:flex; flex-direction:column; position:relative;}
+  header{
+    padding:14px 16px 10px; text-align:center; position:sticky; top:0; z-index:5;
+    background:rgba(31,17,71,0.85); backdrop-filter:blur(4px);
+  }
+  header h1{margin:0; font-size:clamp(18px,5vw,22px); letter-spacing:1px;}
+  header .sub{font-size:12px; color:var(--sub); margin-top:2px;}
+  main{flex:1; padding:14px 16px 90px; overflow-y:auto;}
+  .screen{display:none; animation:fade .25s ease;}
+  .screen.active{display:block;}
+  @keyframes fade{from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:translateY(0);}}
+
+  label{display:block; font-size:13px; color:var(--sub); margin:14px 0 6px;}
+  input[type=text], input[type=date]{
+    width:100%; padding:12px 14px; border-radius:12px; border:none; font-size:16px;
+    background:var(--card2); color:var(--text); outline:2px solid transparent;
+  }
+  input:focus{outline:2px solid var(--accent);}
+
+  button{
+    font-family:inherit; cursor:pointer; border:none; border-radius:14px;
+    font-size:15px; font-weight:700; padding:13px 16px; min-height:46px;
+  }
+  .btn-main{
+    width:100%; margin-top:20px; background:linear-gradient(135deg,var(--accent),var(--accent2));
+    color:#2a1147; box-shadow:0 4px 14px rgba(255,107,181,.35);
+  }
+  .btn-main:active{transform:scale(.98);}
+  .btn-sub{
+    width:100%; margin-top:10px; background:var(--card2); color:var(--text);
+  }
+  .btn-row{display:flex; gap:10px; margin-top:10px;}
+  .btn-row button{flex:1;}
+
+  .card{
+    background:var(--card); border-radius:16px; padding:14px; margin-bottom:12px;
+    box-shadow:0 3px 10px rgba(0,0,0,.25);
+  }
+  .center{text-align:center;}
+  .mini{font-size:12px; color:var(--sub);}
+
+  .stat-row{display:flex; justify-content:space-between; font-size:13px; margin:4px 0;}
+  .stat-bar-bg{background:rgba(255,255,255,.12); border-radius:8px; height:8px; overflow:hidden; margin-top:2px;}
+  .stat-bar{height:100%; border-radius:8px; background:linear-gradient(90deg,var(--good),var(--accent));}
+
+  .grid{display:grid; grid-template-columns:repeat(3,1fr); gap:10px;}
+  .mon-card{
+    background:var(--card); border-radius:14px; padding:8px; text-align:center; position:relative;
+    border:2px solid transparent;
+  }
+  .mon-card.selected{border-color:var(--accent);}
+  .mon-card .lv{font-size:11px; color:var(--sub);}
+  .mon-card .nm{font-size:12px; font-weight:700; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .mon-card .del{
+    position:absolute; top:2px; right:4px; background:none; color:var(--sub); font-size:14px;
+    padding:2px 6px; min-height:auto;
+  }
+
+  .toast{
+    position:fixed; top:10px; left:50%; transform:translateX(-50%); background:var(--accent);
+    color:#2a1147; padding:10px 18px; border-radius:20px; font-size:13px; font-weight:700;
+    box-shadow:0 4px 12px rgba(0,0,0,.3); z-index:50; max-width:90%; text-align:center;
+    animation:toastIn .3s ease;
+  }
+  @keyframes toastIn{from{opacity:0; transform:translate(-50%,-10px);} to{opacity:1; transform:translate(-50%,0);}}
+
+  .hpbar-wrap{margin:6px 0 14px;}
+  .hpbar-bg{background:rgba(0,0,0,.35); border-radius:8px; height:12px; overflow:hidden;}
+  .hpbar{height:100%; background:linear-gradient(90deg,#5ecb5e,#9be15d); transition:width .4s;}
+  .hpbar.low{background:linear-gradient(90deg,#ff6b4a,#ffb347);}
+
+  .battle-field{display:flex; justify-content:space-between; align-items:flex-end; margin:10px 0 4px;}
+  .fighter{width:47%; text-align:center;}
+  .log{
+    background:rgba(0,0,0,.25); border-radius:12px; padding:10px 12px; height:110px; overflow-y:auto;
+    font-size:13px; margin:10px 0; line-height:1.5;
+  }
+  .actions{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px;}
+  .actions button{background:var(--card2); color:var(--text);}
+  .actions button:active{background:var(--accent); color:#2a1147;}
+
+  nav.tabs{
+    position:fixed; bottom:0; left:50%; transform:translateX(-50%); width:100%; max-width:480px;
+    display:flex; background:rgba(20,10,45,.95); backdrop-filter:blur(6px); z-index:10;
+    border-top:1px solid rgba(255,255,255,.08);
+  }
+  nav.tabs button{
+    flex:1; background:none; color:var(--sub); border-radius:0; padding:10px 4px 12px; font-size:11px;
+    display:flex; flex-direction:column; align-items:center; gap:2px; font-weight:600;
+  }
+  nav.tabs button.active{color:var(--accent);}
+  nav.tabs .ic{font-size:18px;}
+  .hidden{display:none !important;}
+  .badge{display:inline-block; background:var(--card2); color:var(--sub); font-size:11px; padding:3px 9px; border-radius:10px; margin-left:6px;}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>🧬 モンスターファーム</h1>
+    <div class="sub" id="headerSub">名前と誕生日から仲間が生まれる</div>
+  </header>
+  <main id="main">
+
+    <!-- 生成画面 -->
+    <section class="screen" id="screen-create">
+      <div class="card">
+        <label>なまえ（きみの名前）</label>
+        <input type="text" id="inputName" maxlength="12" placeholder="例）ゲンタロウ">
+        <label>誕生日</label>
+        <input type="date" id="inputBirthday">
+        <button class="btn-main" id="btnGenerate">モンスターを生み出す</button>
+        <div class="mini center" style="margin-top:10px;">同じ名前と誕生日なら、いつでも同じ仲間が生まれるよ</div>
+      </div>
+    </section>
+
+    <!-- 誕生演出画面 -->
+    <section class="screen" id="screen-reveal">
+      <div class="card center">
+        <div class="mini">仲間が生まれた!</div>
+        <div id="revealSvg" style="margin:10px 0;"></div>
+        <div id="revealElement" class="badge"></div>
+        <div id="revealNature" class="badge"></div>
+        <label>ニックネーム</label>
+        <input type="text" id="inputNickname" maxlength="10">
+        <div class="card" style="background:var(--card2); margin-top:14px; text-align:left;">
+          <div class="stat-row"><span>HP</span><span id="rHp"></span></div>
+          <div class="stat-row"><span>こうげき</span><span id="rAtk"></span></div>
+          <div class="stat-row"><span>ぼうぎょ</span><span id="rDef"></span></div>
+          <div class="stat-row"><span>すばやさ</span><span id="rSpd"></span></div>
+        </div>
+        <button class="btn-main" id="btnAdopt">牧場に迎える</button>
+      </div>
+    </section>
+
+    <!-- ホーム（コレクション）画面 -->
+    <section class="screen" id="screen-home">
+      <div class="card">
+        <div class="mini" style="margin-bottom:8px;">タップして戦う仲間を選ぼう</div>
+        <div class="grid" id="collectionGrid"></div>
+        <div class="mini center" id="emptyMsg" style="padding:20px 0; display:none;">まだ仲間がいないよ。「生み出す」タブから最初の1匹を迎えよう!</div>
+      </div>
+      <button class="btn-main" id="btnGoBattle">選んだ仲間でバトルへ</button>
+    </section>
+
+    <!-- バトル画面 -->
+    <section class="screen" id="screen-battle">
+      <div class="card">
+        <div class="battle-field">
+          <div class="fighter">
+            <div class="mini" id="enemyName">やせいの ???</div>
+            <div id="enemySvg"></div>
+            <div class="hpbar-wrap"><div class="hpbar-bg"><div class="hpbar" id="enemyHpBar"></div></div></div>
+            <div class="mini" id="enemyHpText"></div>
+          </div>
+          <div class="fighter">
+            <div class="mini" id="playerName">-</div>
+            <div id="playerSvg"></div>
+            <div class="hpbar-wrap"><div class="hpbar-bg"><div class="hpbar" id="playerHpBar"></div></div></div>
+            <div class="mini" id="playerHpText"></div>
+          </div>
+        </div>
+        <div class="log" id="battleLog"></div>
+        <div class="actions" id="battleActions">
+          <button id="actAttack">たたかう</button>
+          <button id="actSpecial">とくぎ</button>
+          <button id="actDefend">まもる</button>
+          <button id="actRun">にげる</button>
+        </div>
+        <button class="btn-main hidden" id="btnBattleResult">けっかへ</button>
+      </div>
+    </section>
+
+  </main>
+
+  <div id="toastArea"></div>
+
+  <nav class="tabs">
+    <button data-screen="screen-create" class="tabbtn active"><span class="ic">✨</span>生み出す</button>
+    <button data-screen="screen-home" class="tabbtn"><span class="ic">🏠</span>牧場</button>
+    <button data-screen="screen-battle" class="tabbtn" id="tabBattle"><span class="ic">⚔️</span>バトル</button>
+  </nav>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------- 基礎データ ---------- */
+  const ELEMENTS = [
+    {name:"炎", c1:"#ff6b4a", c2:"#ffcf94", skill:"ほのおのキバ"},
+    {name:"水", c1:"#4aa8ff", c2:"#bfeaff", skill:"うずしお"},
+    {name:"草", c1:"#5ecb5e", c2:"#c8f2ad", skill:"はっぱカッター"},
+    {name:"雷", c1:"#ffd93d", c2:"#fff6b8", skill:"でんげき"},
+    {name:"氷", c1:"#7fe7ef", c2:"#e7fdff", skill:"ふぶき"},
+    {name:"土", c1:"#c68b4a", c2:"#ecd2a6", skill:"じしん"},
+    {name:"鋼", c1:"#9aa5b1", c2:"#e3e7ea", skill:"てっこうざん"},
+    {name:"風", c1:"#8fd9c4", c2:"#dcf7ee", skill:"かぜのはどう"},
+    {name:"毒", c1:"#b06bd9", c2:"#e9cdf5", skill:"どくばり"},
+    {name:"超", c1:"#ff6bb5", c2:"#ffd6e9", skill:"ねんりき"},
+    {name:"闇", c1:"#5b4b8a", c2:"#b3a4e6", skill:"あんこくは"},
+    {name:"光", c1:"#fff2a8", c2:"#ffffff", skill:"ひかりのつるぎ"}
+  ];
+  const NATURES = [
+    {name:"げんき", up:"atk", down:"spd"},
+    {name:"いじっぱり", up:"atk", down:"def"},
+    {name:"ずぶとい", up:"def", down:"spd"},
+    {name:"おだやか", up:"def", down:"atk"},
+    {name:"ようき", up:"spd", down:"def"},
+    {name:"おくびょう", up:"spd", down:"atk"},
+    {name:"がんばりや", up:"hp", down:"atk"},
+    {name:"わんぱく", up:"hp", down:"spd"},
+    {name:"しんちょう", up:"def", down:"hp"},
+    {name:"てれや", up:"atk", down:"hp"}
+  ];
+  const SUFFIX = ["ゴン","タン","ロン","ピー","マル","ジー","ノス","キュー","ダー","ミィ","ラ","ボン","フィ","ズ"];
+  const STORAGE_KEY = "monsterFarmData_v1";
+
+  /* ---------- 乱数（決定論的シード） ---------- */
+  function xmur3(str){
+    let h = 1779033703 ^ str.length;
+    for (let i = 0; i < str.length; i++){
+      h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
+      h = (h << 13) | (h >>> 19);
+    }
+    return function(){
+      h = Math.imul(h ^ (h >>> 16), 2246822507);
+      h = Math.imul(h ^ (h >>> 13), 3266489909);
+      return (h ^= h >>> 16) >>> 0;
+    };
+  }
+  function mulberry32(seed){
+    let a = seed;
+    return function(){
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function makeRng(seedStr){
+    const seedFn = xmur3(seedStr);
+    return mulberry32(seedFn());
+  }
+
+  /* ---------- モンスター生成 ---------- */
+  function genStats(rng, poolMin, poolMax){
+    const w = [rng(), rng(), rng(), rng()];
+    const sum = w[0]+w[1]+w[2]+w[3];
+    const pool = poolMin + rng() * (poolMax - poolMin);
+    const n = w.map(x => x/sum*pool);
+    return {
+      hp:  Math.round(40 + n[0]*0.65),
+      atk: Math.round(14 + n[1]*0.32),
+      def: Math.round(14 + n[2]*0.32),
+      spd: Math.round(14 + n[3]*0.32)
+    };
+  }
+
+  function generateMonster(ownerName, birthday, opts){
+    opts = opts || {};
+    const seedStr = (ownerName||"") + "|" + (birthday||"") + "|" + (opts.saltIndex||0);
+    const rng = makeRng(seedStr);
+
+    let elementIdx;
+    if (birthday && !opts.forceRandomElement){
+      const month = parseInt(birthday.split("-")[1], 10);
+      elementIdx = ((month||1) - 1 + Math.floor(rng()*0)) % 12; // 誕生月で属性決定
+    } else {
+      elementIdx = Math.floor(rng()*12);
+    }
+    const natureIdx = Math.floor(rng()*NATURES.length);
+    const nature = NATURES[natureIdx];
+
+    const body = {
+      bodyType: Math.floor(rng()*5),
+      earType: Math.floor(rng()*5),
+      eyeType: Math.floor(rng()*3),
+      patternType: Math.floor(rng()*4)
+    };
+
+    let stats = genStats(rng, opts.poolMin || 170, opts.poolMax || 235);
+    stats[nature.up]   = Math.round(stats[nature.up] * 1.15);
+    stats[nature.down] = Math.round(stats[nature.down] * 0.86);
+
+    const nickname = ELEMENTS[elementIdx].name + SUFFIX[Math.floor(rng()*SUFFIX.length)];
+
+    return {
+      id: Date.now() + "_" + Math.floor(rng()*1e6),
+      ownerName: ownerName,
+      birthday: birthday,
+      nickname: nickname,
+      element: elementIdx,
+      nature: natureIdx,
+      body: body,
+      baseStats: stats,
+      level: 1,
+      exp: 0,
+      wins: 0,
+      losses: 0,
+      createdAt: Date.now()
+    };
+  }
+
+  function effectiveStats(mon){
+    const mult = 1 + (mon.level - 1) * 0.08;
+    return {
+      hp:  Math.round(mon.baseStats.hp  * mult),
+      atk: Math.round(mon.baseStats.atk * mult),
+      def: Math.round(mon.baseStats.def * mult),
+      spd: Math.round(mon.baseStats.spd * mult)
+    };
+  }
+
+  /* ---------- SVG見た目生成 ---------- */
+  function renderMonsterSvg(mon, size){
+    size = size || 120;
+    const el = ELEMENTS[mon.element];
+    const gid = "g" + mon.id.replace(/[^a-zA-Z0-9]/g,"");
+    let body = "";
+    switch(mon.body.bodyType){
+      case 0: body = `<circle cx="60" cy="70" r="38" fill="url(#${gid})"/>`; break;
+      case 1: body = `<rect x="22" y="32" width="76" height="76" rx="28" fill="url(#${gid})"/>`; break;
+      case 2: body = `<ellipse cx="60" cy="68" rx="32" ry="42" fill="url(#${gid})"/>`; break;
+      case 3: body = `<path d="M60 26 L82 40 L94 66 L82 96 L60 110 L38 96 L26 66 L38 40 Z" fill="url(#${gid})"/>`; break;
+      default: body = `<circle cx="42" cy="72" r="24" fill="url(#${gid})"/><circle cx="60" cy="60" r="30" fill="url(#${gid})"/><circle cx="80" cy="74" r="22" fill="url(#${gid})"/>`;
+    }
+    let ears = "";
+    switch(mon.body.earType){
+      case 1: ears = `<circle cx="34" cy="32" r="11" fill="${el.c1}"/><circle cx="86" cy="32" r="11" fill="${el.c1}"/>`; break;
+      case 2: ears = `<path d="M32 40 L22 12 L46 30 Z" fill="${el.c1}"/><path d="M88 40 L98 12 L74 30 Z" fill="${el.c1}"/>`; break;
+      case 3: ears = `<line x1="60" y1="30" x2="60" y2="10" stroke="${el.c1}" stroke-width="4"/><circle cx="60" cy="8" r="6" fill="${el.c2}"/>`; break;
+      case 4: ears = `<ellipse cx="18" cy="70" rx="16" ry="26" fill="${el.c2}" opacity="0.85" transform="rotate(-18 18 70)"/><ellipse cx="102" cy="70" rx="16" ry="26" fill="${el.c2}" opacity="0.85" transform="rotate(18 102 70)"/>`; break;
+      default: ears = "";
+    }
+    let eyes;
+    if (mon.body.eyeType === 1){
+      eyes = `<path d="M40 64 Q46 58 52 64" stroke="#2a1147" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M68 64 Q74 58 80 64" stroke="#2a1147" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+    } else if (mon.body.eyeType === 2){
+      eyes = `<circle cx="46" cy="64" r="7" fill="#fff"/><circle cx="46" cy="64" r="3" fill="#2a1147"/><circle cx="74" cy="64" r="7" fill="#fff"/><circle cx="74" cy="64" r="3" fill="#2a1147"/><circle cx="43" cy="61" r="1.6" fill="#fff"/><circle cx="71" cy="61" r="1.6" fill="#fff"/>`;
+    } else {
+      eyes = `<circle cx="46" cy="64" r="6" fill="#2a1147"/><circle cx="74" cy="64" r="6" fill="#2a1147"/><circle cx="44" cy="62" r="1.6" fill="#fff"/><circle cx="72" cy="62" r="1.6" fill="#fff"/>`;
+    }
+    const mouth = `<path d="M50 88 Q60 95 70 88" stroke="#2a1147" stroke-width="2.5" fill="none" stroke-linecap="round"/>`;
+    let pattern = "";
+    if (mon.body.patternType === 1){
+      pattern = `<circle cx="45" cy="80" r="5" fill="${el.c2}" opacity="0.7"/><circle cx="75" cy="55" r="4" fill="${el.c2}" opacity="0.7"/><circle cx="70" cy="90" r="4" fill="${el.c2}" opacity="0.7"/>`;
+    } else if (mon.body.patternType === 2){
+      pattern = `<path d="M30 60 L45 45" stroke="${el.c2}" stroke-width="4" opacity="0.6"/><path d="M75 45 L90 60" stroke="${el.c2}" stroke-width="4" opacity="0.6"/>`;
+    } else if (mon.body.patternType === 3){
+      pattern = `<ellipse cx="60" cy="82" rx="16" ry="20" fill="${el.c2}" opacity="0.6"/>`;
+    }
+    return `<svg width="${size}" height="${size}" viewBox="0 0 120 120">
+      <defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="${el.c1}"/><stop offset="100%" stop-color="${el.c2}"/>
+      </linearGradient></defs>
+      ${ears}${body}${pattern}${eyes}${mouth}
+    </svg>`;
+  }
+
+  /* ---------- 永続化 ---------- */
+  function loadData(){
+    try{
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return {monsters:[], lastVisit: Date.now()};
+      const d = JSON.parse(raw);
+      if (!d.monsters) d.monsters = [];
+      if (!d.lastVisit) d.lastVisit = Date.now();
+      return d;
+    }catch(e){ return {monsters:[], lastVisit: Date.now()}; }
+  }
+  function saveData(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+  let state = loadData();
+  let selectedId = state.monsters[0] ? state.monsters[0].id : null;
+
+  /* ---------- 放置成長ボーナス ---------- */
+  function applyIdleGrowth(){
+    const now = Date.now();
+    const hours = Math.min(72, (now - state.lastVisit) / 3600000);
+    const points = Math.floor(hours / 3);
+    if (points > 0 && state.monsters.length > 0){
+      const keys = ["hp","atk","def","spd"];
+      state.monsters.forEach(m => {
+        for (let i=0;i<points;i++){
+          const k = keys[Math.floor(Math.random()*keys.length)];
+          m.baseStats[k] += 1;
+        }
+      });
+      saveData();
+      const h = Math.floor(hours);
+      showToast(`${h}時間ぶり!みんな少し成長したよ (+${points})`);
+    }
+    state.lastVisit = now;
+    saveData();
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden"){
+      state.lastVisit = Date.now();
+      saveData();
+    } else {
+      applyIdleGrowth();
+    }
+  });
+  window.addEventListener("beforeunload", () => {
+    state.lastVisit = Date.now();
+    saveData();
+  });
+
+  /* ---------- トースト ---------- */
+  function showToast(msg){
+    const el = document.createElement("div");
+    el.className = "toast";
+    el.textContent = msg;
+    document.getElementById("toastArea").appendChild(el);
+    setTimeout(()=>el.remove(), 3200);
+  }
+
+  /* ---------- 画面切り替え ---------- */
+  function showScreen(id){
+    document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+    document.getElementById(id).classList.add("active");
+    document.querySelectorAll(".tabbtn").forEach(b=>b.classList.toggle("active", b.dataset.screen===id));
+    if (id === "screen-home") renderCollection();
+  }
+  document.querySelectorAll(".tabbtn").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      if (btn.dataset.screen === "screen-battle" && !selectedId){
+        showToast("まず牧場で仲間を選んでね");
+        showScreen("screen-home");
+        return;
+      }
+      if (btn.dataset.screen === "screen-battle") startBattle();
+      showScreen(btn.dataset.screen);
+    });
+  });
+
+  /* ---------- 生成フロー ---------- */
+  let pendingMonster = null;
+  document.getElementById("btnGenerate").addEventListener("click", ()=>{
+    const name = document.getElementById("inputName").value.trim();
+    const birthday = document.getElementById("inputBirthday").value;
+    if (!name || !birthday){
+      showToast("なまえと誕生日を入力してね");
+      return;
+    }
+    const salt = state.monsters.filter(m=>m.ownerName===name && m.birthday===birthday).length;
+    pendingMonster = generateMonster(name, birthday, {saltIndex: salt});
+    document.getElementById("revealSvg").innerHTML = renderMonsterSvg(pendingMonster, 140);
+    document.getElementById("revealElement").textContent = "属性: " + ELEMENTS[pendingMonster.element].name;
+    document.getElementById("revealNature").textContent = "性格: " + NATURES[pendingMonster.nature].name;
+    document.getElementById("inputNickname").value = pendingMonster.nickname;
+    document.getElementById("rHp").textContent = pendingMonster.baseStats.hp;
+    document.getElementById("rAtk").textContent = pendingMonster.baseStats.atk;
+    document.getElementById("rDef").textContent = pendingMonster.baseStats.def;
+    document.getElementById("rSpd").textContent = pendingMonster.baseStats.spd;
+    showScreen("screen-reveal");
+  });
+
+  document.getElementById("btnAdopt").addEventListener("click", ()=>{
+    if (!pendingMonster) return;
+    const nick = document.getElementById("inputNickname").value.trim();
+    pendingMonster.nickname = nick || pendingMonster.nickname;
+    state.monsters.push(pendingMonster);
+    selectedId = pendingMonster.id;
+    saveData();
+    showToast(`${pendingMonster.nickname} が牧場に加わった!`);
+    pendingMonster = null;
+    document.getElementById("inputName").value = "";
+    document.getElementById("inputBirthday").value = "";
+    showScreen("screen-home");
+  });
+
+  /* ---------- コレクション表示 ---------- */
+  function renderCollection(){
+    const grid = document.getElementById("collectionGrid");
+    grid.innerHTML = "";
+    document.getElementById("emptyMsg").style.display = state.monsters.length ? "none" : "block";
+    state.monsters.forEach(m=>{
+      const div = document.createElement("div");
+      div.className = "mon-card" + (m.id===selectedId ? " selected" : "");
+      div.innerHTML = `
+        <button class="del" data-id="${m.id}">×</button>
+        ${renderMonsterSvg(m, 64)}
+        <div class="nm">${escapeHtml(m.nickname)}</div>
+        <div class="lv">Lv.${m.level} ${ELEMENTS[m.element].name}</div>
+      `;
+      div.addEventListener("click", (e)=>{
+        if (e.target.classList.contains("del")) return;
+        selectedId = m.id;
+        renderCollection();
+      });
+      div.querySelector(".del").addEventListener("click", (e)=>{
+        e.stopPropagation();
+        if (confirm(`${m.nickname} を牧場から手放す?`)){
+          state.monsters = state.monsters.filter(x=>x.id!==m.id);
+          if (selectedId===m.id) selectedId = state.monsters[0] ? state.monsters[0].id : null;
+          saveData();
+          renderCollection();
+        }
+      });
+      grid.appendChild(div);
+    });
+  }
+  function escapeHtml(s){
+    return s.replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  }
+  document.getElementById("btnGoBattle").addEventListener("click", ()=>{
+    if (!selectedId){ showToast("仲間を選んでね"); return; }
+    startBattle();
+    showScreen("screen-battle");
+  });
+
+  /* ---------- バトルロジック ---------- */
+  let battle = null;
+  function startBattle(){
+    const player = state.monsters.find(m=>m.id===selectedId);
+    if (!player) return;
+    const pStats = effectiveStats(player);
+    const enemySeed = "wild_" + Date.now() + "_" + Math.floor(Math.random()*1e6);
+    const enemyMon = generateMonster(enemySeed, randomBirthday(), {
+      forceRandomElement:true,
+      poolMin: 150 + player.level*8,
+      poolMax: 210 + player.level*10
+    });
+    enemyMon.nickname = "やせいの" + ELEMENTS[enemyMon.element].name + "モンスター";
+    const eStats = effectiveStats(enemyMon);
+
+    battle = {
+      player: player, playerStats: pStats, playerHp: pStats.hp, playerShield: false,
+      enemy: enemyMon, enemyStats: eStats, enemyHp: eStats.hp, enemyShield: false,
+      over: false
+    };
+    document.getElementById("playerSvg").innerHTML = renderMonsterSvg(player, 90);
+    document.getElementById("enemySvg").innerHTML = renderMonsterSvg(enemyMon, 90);
+    document.getElementById("playerName").textContent = `${player.nickname} Lv.${player.level}`;
+    document.getElementById("enemyName").textContent = enemyMon.nickname;
+    document.getElementById("battleLog").innerHTML = "";
+    document.getElementById("btnBattleResult").classList.add("hidden");
+    document.getElementById("battleActions").style.display = "grid";
+    logMsg(`やせいの${ELEMENTS[enemyMon.element].name}モンスターが あらわれた!`);
+    updateBars();
+  }
+  function randomBirthday(){
+    const m = 1 + Math.floor(Math.random()*12);
+    const d = 1 + Math.floor(Math.random()*28);
+    return `2020-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+  }
+  function logMsg(msg){
+    const log = document.getElementById("battleLog");
+    const p = document.createElement("div");
+    p.textContent = msg;
+    log.appendChild(p);
+    log.scrollTop = log.scrollHeight;
+  }
+  function updateBars(){
+    const pPct = Math.max(0, battle.playerHp / battle.playerStats.hp * 100);
+    const ePct = Math.max(0, battle.enemyHp / battle.enemyStats.hp * 100);
+    const pBar = document.getElementById("playerHpBar");
+    const eBar = document.getElementById("enemyHpBar");
+    pBar.style.width = pPct + "%";
+    eBar.style.width = ePct + "%";
+    pBar.classList.toggle("low", pPct < 30);
+    eBar.classList.toggle("low", ePct < 30);
+    document.getElementById("playerHpText").textContent = `${Math.max(0,battle.playerHp)} / ${battle.playerStats.hp}`;
+    document.getElementById("enemyHpText").textContent = `${Math.max(0,battle.enemyHp)} / ${battle.enemyStats.hp}`;
+  }
+  function calcDamage(att, def, mult){
+    const base = Math.max(1, att - def*0.5);
+    const variance = 0.85 + Math.random()*0.3;
+    return Math.max(1, Math.round(base * variance * mult));
+  }
+  function playerAction(type){
+    if (!battle || battle.over) return;
+    const pFirst = (battle.playerStats.spd + Math.random()*10) >= (battle.enemyStats.spd + Math.random()*10) || type==="special_speed";
+    const order = pFirst ? ["player","enemy"] : ["enemy","player"];
+    const enemyAction = pickEnemyAction();
+
+    order.forEach(turn=>{
+      if (battle.over) return;
+      if (turn === "player") doPlayerTurn(type);
+      else doEnemyTurn(enemyAction);
+    });
+    updateBars();
+    checkEnd();
+  }
+  function doPlayerTurn(type){
+    const nature = NATURES[battle.player.nature];
+    if (type === "attack"){
+      const dmg = calcDamage(battle.playerStats.atk, battle.enemyShield ? battle.enemyStats.def*2 : battle.enemyStats.def, 1);
+      battle.enemyHp -= dmg;
+      logMsg(`${battle.player.nickname} のこうげき! ${dmg}のダメージ!`);
+    } else if (type === "special"){
+      const skillName = ELEMENTS[battle.player.element].skill;
+      if (Math.random() < 0.85){
+        const dmg = calcDamage(battle.playerStats.atk, battle.enemyShield ? battle.enemyStats.def*2 : battle.enemyStats.def, 1.5);
+        battle.enemyHp -= dmg;
+        logMsg(`${battle.player.nickname} の${skillName}! ${dmg}のダメージ!`);
+      } else {
+        logMsg(`${battle.player.nickname} の${skillName}は はずれた…`);
+      }
+    } else if (type === "defend"){
+      battle.playerShield = true;
+      logMsg(`${battle.player.nickname} は みをまもっている`);
+    }
+  }
+  function doEnemyTurn(action){
+    if (battle.enemyHp <= 0) return;
+    if (action === "attack"){
+      const dmg = calcDamage(battle.enemyStats.atk, battle.playerShield ? battle.playerStats.def*2 : battle.playerStats.def, 1);
+      battle.playerHp -= dmg;
+      logMsg(`${battle.enemy.nickname} のこうげき! ${dmg}のダメージ!`);
+      battle.playerShield = false;
+    } else if (action === "special"){
+      const skillName = ELEMENTS[battle.enemy.element].skill;
+      if (Math.random() < 0.85){
+        const dmg = calcDamage(battle.enemyStats.atk, battle.playerShield ? battle.playerStats.def*2 : battle.playerStats.def, 1.5);
+        battle.playerHp -= dmg;
+        logMsg(`${battle.enemy.nickname} の${skillName}! ${dmg}のダメージ!`);
+      } else {
+        logMsg(`${battle.enemy.nickname} の${skillName}は はずれた…`);
+      }
+      battle.playerShield = false;
+    } else {
+      battle.enemyShield = true;
+      logMsg(`${battle.enemy.nickname} は みをまもっている`);
+    }
+  }
+  function pickEnemyAction(){
+    if (battle.enemyHp / battle.enemyStats.hp < 0.3 && Math.random() < 0.4) return "defend";
+    const r = Math.random();
+    if (r < 0.55) return "attack";
+    if (r < 0.85) return "special";
+    return "defend";
+  }
+  function checkEnd(){
+    if (battle.enemyHp <= 0 && !battle.over){
+      battle.over = true;
+      document.getElementById("battleActions").style.display = "none";
+      document.getElementById("btnBattleResult").classList.remove("hidden");
+      const expGain = 20 + Math.round((battle.enemyStats.hp+battle.enemyStats.atk+battle.enemyStats.def+battle.enemyStats.spd)/8);
+      logMsg(`${battle.enemy.nickname} をたおした! けいけんち ${expGain} を かくとく!`);
+      grantExp(battle.player, expGain);
+      battle.player.wins++;
+      saveData();
+    } else if (battle.playerHp <= 0 && !battle.over){
+      battle.over = true;
+      document.getElementById("battleActions").style.display = "none";
+      document.getElementById("btnBattleResult").classList.remove("hidden");
+      logMsg(`${battle.player.nickname} は たおれてしまった… でも大丈夫、休めばまた戦える!`);
+      battle.player.losses++;
+      saveData();
+    }
+  }
+  function grantExp(mon, exp){
+    mon.exp += exp;
+    let levelUps = 0;
+    let needed = mon.level * 30;
+    while (mon.exp >= needed){
+      mon.exp -= needed;
+      mon.level++;
+      levelUps++;
+      needed = mon.level * 30;
+    }
+    if (levelUps > 0) logMsg(`${mon.nickname} は レベルが${levelUps}上がった! (Lv.${mon.level})`);
+  }
+  document.getElementById("actAttack").addEventListener("click", ()=>playerAction("attack"));
+  document.getElementById("actSpecial").addEventListener("click", ()=>playerAction("special"));
+  document.getElementById("actDefend").addEventListener("click", ()=>playerAction("defend"));
+  document.getElementById("actRun").addEventListener("click", ()=>{
+    if (!battle || battle.over) return;
+    logMsg("にげだした!");
+    battle.over = true;
+    document.getElementById("battleActions").style.display = "none";
+    document.getElementById("btnBattleResult").classList.remove("hidden");
+  });
+  document.getElementById("btnBattleResult").addEventListener("click", ()=>{
+    showScreen("screen-home");
+  });
+
+  /* ---------- 初期化 ---------- */
+  applyIdleGrowth();
+  showScreen(state.monsters.length ? "screen-home" : "screen-create");
+})();
+</script>
+</body>
+</html>
