@@ -1,0 +1,788 @@
+(function(){
+  "use strict";
+
+  const $ = id => document.getElementById(id);
+
+  /* ---------- 基礎データ ---------- */
+  const INDIVIDUALITIES = [
+    {name:"れんだ", desc:"こうげき時、威力60%の攻撃を2〜4回くり出す", type:"doubleHit", powerEach:0.6},
+    {name:"かいしんのいちげき", desc:"こうげきが70%の確率でダメージ1.6倍になる", type:"crit", chance:0.7, mult:1.6},
+    {name:"きゅうけつ", desc:"与えたダメージの50%だけ自分のHPを回復する", type:"lifesteal", ratio:0.5},
+    {name:"ばくれつ", desc:"こうげき時、1/2の確率で防御を無視した100の追加ダメージ", type:"bonusFixedDamage", chance:0.5, amount:100},
+    {name:"こんじょう", desc:"HPが1/3以下のとき、あたえるダメージが1.4倍になる", type:"lowHpAtkBoost", threshold:0.33, mult:1.4},
+    {name:"ふくしゅうしん", desc:"HPが半分以下のとき、あたえるダメージが1.3倍になる", type:"lowHpAtkBoost", threshold:0.5, mult:1.3},
+    {name:"きあい", desc:"戦闘中1回だけ、たおれるはずの一撃をHP1でたえる", type:"surviveFatal"},
+    {name:"ちょうはんしゃ", desc:"通常こうげきを受けたとき、そのダメージの30%を相手にはね返す", type:"reflectDamage", ratio:0.3},
+    {name:"さいせいりょく", desc:"自分のターン開始時、最大HPの10%を回復する", type:"regenOnTurn", ratio:0.10},
+    {name:"どくのキバ", desc:"こうげき命中時20%の確率で相手を毒状態にする", type:"poisonOnHit", chance:0.2, ratio:0.08},
+    {name:"もうどく", desc:"こうげき命中時15%の確率で相手を猛毒状態にする(毎ターン悪化)", type:"poisonOnHit", chance:0.15, ratio:0.05, growing:true},
+    {name:"せんせいのめ", desc:"すばやさに関係なく必ず先に行動する", type:"alwaysFirst"},
+    {name:"がんじょう", desc:"防御力(%)が+15される", type:"defBonus", flat:15},
+    {name:"みきり", desc:"相手のこうげきを20%の確率で完全に回避する", type:"dodgeChance", chance:0.2},
+    {name:"きあいだめ", desc:"3回に1回、渾身のこうげきで威力が2倍になる", type:"everyNthBoost", n:3, mult:2},
+    {name:"じゃあく", desc:"こうげき時、相手の防御力を無視して計算する", type:"ignoreDefense"},
+    {name:"しんぴのちから", desc:"被弾時25%の確率で、最大HPの10%を回復する", type:"healOnHitTaken", chance:0.25, ratio:0.10},
+    {name:"てっぺき", desc:"相手の会心の一撃を無効化する", type:"critImmune"},
+    {name:"のろいのめ", desc:"こうげき命中時、相手の次のこうげきのダメージを20%下げる", type:"debuffOnHit", ratio:0.2},
+    {name:"あばれんぼう", desc:"ダメージのばらつきが大きくなる代わりに期待値が高い", type:"wildVariance", min:0.6, max:1.8},
+    {name:"つみかさね", desc:"こうげきするたびに、こうげき力が10%上がる(戦闘中ずっと続く)", type:"stackingAtkBoost", ratio:0.1},
+    {name:"あしどめ", desc:"こうげき命中時30%の確率で、相手のすばやさを20%下げる(戦闘中ずっと続く)", type:"spdDownOnHit", chance:0.3, ratio:0.2},
+    {name:"いちげきひっさつ", desc:"こうげき時、8%の確率で相手をHPに関係なく一撃で倒す", type:"instaKill", chance:0.08}
+  ];
+  const BONUS_INDIVIDUALITY_LEVEL = 15;
+  function findIndiv(mon, type){
+    if (INDIVIDUALITIES[mon.individuality].type === type) return INDIVIDUALITIES[mon.individuality];
+    if (mon.individuality2 != null && INDIVIDUALITIES[mon.individuality2].type === type) return INDIVIDUALITIES[mon.individuality2];
+    return null;
+  }
+  function indivName(mon){
+    const name = INDIVIDUALITIES[mon.individuality].name;
+    return mon.individuality2 != null ? name + "・" + INDIVIDUALITIES[mon.individuality2].name : name;
+  }
+  const PREFIX = ["ピカ","モコ","ドス","キラ","ふわ","ずし","バリ","ころ","ぴょん","ごろ","しゅわ","つや","むく","とげ","ぷに"];
+  const SUFFIX = ["ゴン","タン","ロン","ピー","マル","ジー","ノス","キュー","ダー","ミィ","ラ","ボン","フィ","ズ"];
+  const STORAGE_KEY = "monsterFarmData_v3";
+
+  /* ---------- 乱数（決定論的シード） ---------- */
+  function xmur3(str){
+    let h = 1779033703 ^ str.length;
+    for (let i = 0; i < str.length; i++){
+      h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
+      h = (h << 13) | (h >>> 19);
+    }
+    return function(){
+      h = Math.imul(h ^ (h >>> 16), 2246822507);
+      h = Math.imul(h ^ (h >>> 13), 3266489909);
+      return (h ^= h >>> 16) >>> 0;
+    };
+  }
+  function mulberry32(seed){
+    let a = seed;
+    return function(){
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function makeRng(seedStr){
+    const seedFn = xmur3(seedStr);
+    return mulberry32(seedFn());
+  }
+
+  /* ---------- モンスター生成 ---------- */
+  function genStats(rng, hpMin, hpMax, statMin, statMax){
+    return {
+      hp:  Math.round(hpMin + rng()*(hpMax-hpMin)),
+      atk: Math.round(statMin + rng()*(statMax-statMin)),
+      spd: Math.round(statMin + rng()*(statMax-statMin)),
+      defPct: Math.round(5 + rng()*40)
+    };
+  }
+
+  function generateMonster(ownerName, birthday, opts){
+    opts = opts || {};
+    const seedStr = (ownerName||"") + "|" + (birthday||"");
+    const rng = makeRng(seedStr);
+
+    const individualityIdx = Math.floor(rng()*INDIVIDUALITIES.length);
+
+    const hue = Math.floor(rng()*360);
+    const color1 = `hsl(${hue}, 70%, 65%)`;
+    const color2 = `hsl(${(hue+40)%360}, 85%, 88%)`;
+
+    const body = {
+      bodyType: Math.floor(rng()*8),
+      earType: Math.floor(rng()*9),
+      eyeType: Math.floor(rng()*9),
+      patternType: Math.floor(rng()*4),
+      mouthType: Math.floor(rng()*7)
+    };
+
+    const stats = genStats(rng, opts.hpMin || 1, opts.hpMax || 1000, opts.statMin || 1, opts.statMax || 500);
+
+    const nickname = PREFIX[Math.floor(rng()*PREFIX.length)] + SUFFIX[Math.floor(rng()*SUFFIX.length)];
+
+    return {
+      id: Date.now() + "_" + Math.floor(rng()*1e6),
+      ownerName: ownerName,
+      birthday: birthday,
+      nickname: nickname,
+      individuality: individualityIdx,
+      individuality2: null,
+      hue: hue,
+      color1: color1,
+      color2: color2,
+      body: body,
+      baseStats: stats,
+      level: 1,
+      exp: 0,
+      wins: 0,
+      losses: 0,
+      createdAt: Date.now()
+    };
+  }
+
+  function effectiveStats(mon){
+    const mult = 1 + (mon.level - 1) * 0.08;
+    const defBonus = findIndiv(mon, "defBonus");
+    let defPct = mon.baseStats.defPct + (mon.level - 1) * 0.5;
+    if (defBonus) defPct += defBonus.flat;
+    return {
+      hp:  Math.round(mon.baseStats.hp  * mult),
+      atk: Math.round(mon.baseStats.atk * mult),
+      spd: Math.round(mon.baseStats.spd * mult),
+      defPct: Math.min(75, Math.round(defPct))
+    };
+  }
+
+  /* ---------- SVG見た目生成 ---------- */
+  let svgRenderSeq = 0;
+  function renderMonsterSvg(mon, size){
+    size = size || 120;
+    // 同じ仲間が画面上の複数箇所（タイトルのヒーロー表示・牧場一覧・詳細モーダルなど）に
+    // 同時に描画されてもグラデーションIDが衝突しないよう、呼び出しごとに一意なIDにする
+    const gid = "g" + mon.id.replace(/[^a-zA-Z0-9]/g,"") + "_" + (svgRenderSeq++);
+    const hue = mon.hue != null ? mon.hue : parseInt((mon.color1.match(/hsl\((\d+)/) || [0,0])[1], 10);
+    const colorDark = `hsl(${hue}, 55%, 40%)`;
+    const rim = `stroke="${colorDark}" stroke-width="2" stroke-opacity="0.35"`;
+    let body = "";
+    switch(mon.body.bodyType){
+      case 0: body = `<circle cx="60" cy="70" r="38" fill="url(#${gid})" ${rim}/>`; break;
+      case 1: body = `<rect x="22" y="32" width="76" height="76" rx="28" fill="url(#${gid})" ${rim}/>`; break;
+      case 2: body = `<ellipse cx="60" cy="68" rx="32" ry="42" fill="url(#${gid})" ${rim}/>`; break;
+      case 3: body = `<path d="M60 26 L82 40 L94 66 L82 96 L60 110 L38 96 L26 66 L38 40 Z" fill="url(#${gid})" ${rim}/>`; break;
+      case 5: body = `<path d="M60 26 L70 55 L102 55 L76 74 L86 106 L60 87 L34 106 L44 74 L18 55 L50 55 Z" fill="url(#${gid})" ${rim}/>`; break;
+      case 6: body = `<circle cx="40" cy="58" r="18" fill="url(#${gid})" ${rim}/><circle cx="60" cy="50" r="22" fill="url(#${gid})" ${rim}/><circle cx="82" cy="58" r="18" fill="url(#${gid})" ${rim}/><circle cx="50" cy="82" r="24" fill="url(#${gid})" ${rim}/><circle cx="75" cy="82" r="22" fill="url(#${gid})" ${rim}/>`; break;
+      case 7: body = `<path d="M20 34 L100 34 L60 112 Z" fill="url(#${gid})" ${rim}/>`; break;
+      default: body = `<circle cx="42" cy="74" r="28" fill="url(#${gid})" ${rim}/><circle cx="60" cy="62" r="34" fill="url(#${gid})" ${rim}/><circle cx="80" cy="76" r="26" fill="url(#${gid})" ${rim}/>`;
+    }
+    const shadow = `<ellipse cx="60" cy="112" rx="30" ry="7" fill="#000" opacity="0.12"/>`;
+    const gloss = `<ellipse cx="45" cy="48" rx="13" ry="17" fill="#fff" opacity="0.32" transform="rotate(-18 45 48)"/>`;
+    const blush = `<ellipse cx="38" cy="78" rx="7" ry="4" fill="${mon.color1}" opacity="0.55"/><ellipse cx="82" cy="78" rx="7" ry="4" fill="${mon.color1}" opacity="0.55"/>`;
+    let ears = "";
+    switch(mon.body.earType){
+      case 1: ears = `<circle cx="34" cy="32" r="11" fill="${mon.color1}"/><circle cx="86" cy="32" r="11" fill="${mon.color1}"/>`; break;
+      case 2: ears = `<path d="M32 40 L22 12 L46 30 Z" fill="${mon.color1}"/><path d="M88 40 L98 12 L74 30 Z" fill="${mon.color1}"/>`; break;
+      case 3: ears = `<line x1="60" y1="30" x2="60" y2="10" stroke="${mon.color1}" stroke-width="4"/><circle cx="60" cy="8" r="6" fill="${mon.color2}"/>`; break;
+      case 4: ears = `<ellipse cx="26" cy="70" rx="12" ry="20" fill="${mon.color2}" opacity="0.85" transform="rotate(-18 26 70)"/><ellipse cx="94" cy="70" rx="12" ry="20" fill="${mon.color2}" opacity="0.85" transform="rotate(18 94 70)"/>`; break;
+      case 5: ears = `<path d="M40 34 Q30 6 54 24 Z" fill="${mon.color1}"/><path d="M80 34 Q90 6 66 24 Z" fill="${mon.color1}"/>`; break;
+      case 6: ears = `<path d="M24 58 Q12 46 26 74 Z" fill="${mon.color1}"/><path d="M96 58 Q108 46 94 74 Z" fill="${mon.color1}"/>`; break;
+      case 7: ears = `<path d="M40 36 L34 10 L52 28 Z" fill="${mon.color1}"/><path d="M84 36 L94 8 L72 26 Z" fill="${mon.color1}"/>`; break;
+      case 8: ears = `<path d="M60 8 L72 42 L48 42 Z" fill="${mon.color2}"/>`; break;
+      default: ears = "";
+    }
+    let eyes;
+    if (mon.body.eyeType === 1){
+      eyes = `<path d="M40 64 Q46 58 52 64" stroke="#2a1147" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M68 64 Q74 58 80 64" stroke="#2a1147" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+    } else if (mon.body.eyeType === 2){
+      eyes = `<circle cx="46" cy="64" r="7" fill="#fff"/><circle cx="46" cy="64" r="3" fill="#2a1147"/><circle cx="74" cy="64" r="7" fill="#fff"/><circle cx="74" cy="64" r="3" fill="#2a1147"/><circle cx="43" cy="61" r="1.6" fill="#fff"/><circle cx="71" cy="61" r="1.6" fill="#fff"/>`;
+    } else if (mon.body.eyeType === 3){
+      eyes = `<circle cx="46" cy="64" r="6" fill="none" stroke="#2a1147" stroke-width="2"/><circle cx="48" cy="62" r="2.5" fill="#2a1147"/><circle cx="74" cy="64" r="6" fill="none" stroke="#2a1147" stroke-width="2"/><circle cx="76" cy="62" r="2.5" fill="#2a1147"/>`;
+    } else if (mon.body.eyeType === 4){
+      eyes = `<ellipse cx="46" cy="64" rx="6" ry="7" fill="none" stroke="#2a1147" stroke-width="2"/><ellipse cx="74" cy="63" rx="5" ry="9" fill="none" stroke="#2a1147" stroke-width="2" transform="rotate(15 74 63)"/>`;
+    } else if (mon.body.eyeType === 5){
+      eyes = `<path d="M46 58 L46 70 M40 64 L52 64 M42 60 L50 68 M50 60 L42 68" stroke="#2a1147" stroke-width="2"/><path d="M74 58 L74 70 M68 64 L80 64 M70 60 L78 68 M78 60 L70 68" stroke="#2a1147" stroke-width="2"/>`;
+    } else if (mon.body.eyeType === 6){
+      eyes = `<path d="M40 60 L52 66" stroke="#2a1147" stroke-width="3" stroke-linecap="round"/><path d="M80 60 L68 66" stroke="#2a1147" stroke-width="3" stroke-linecap="round"/>`;
+    } else if (mon.body.eyeType === 7){
+      eyes = `<path d="M40 58 L52 64 L40 70" stroke="#2a1147" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M80 58 L68 64 L80 70" stroke="#2a1147" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+    } else if (mon.body.eyeType === 8){
+      eyes = `<circle cx="46" cy="64" r="2.5" fill="#2a1147"/><circle cx="74" cy="64" r="2.5" fill="#2a1147"/>`;
+    } else {
+      eyes = `<circle cx="46" cy="64" r="6" fill="#2a1147"/><circle cx="74" cy="64" r="6" fill="#2a1147"/><circle cx="44" cy="62" r="1.6" fill="#fff"/><circle cx="72" cy="62" r="1.6" fill="#fff"/>`;
+    }
+    let mouth;
+    switch(mon.body.mouthType){
+      case 1: mouth = `<path d="M50 92 Q60 85 70 92" stroke="#2a1147" stroke-width="2.5" fill="none" stroke-linecap="round"/>`; break;
+      case 2: mouth = `<ellipse cx="60" cy="90" rx="8" ry="6" fill="none" stroke="#2a1147" stroke-width="2"/>`; break;
+      case 3: mouth = `<path d="M48 90 L72 90" stroke="#2a1147" stroke-width="2.5" stroke-linecap="round"/>`; break;
+      case 4: mouth = `<path d="M50 88 L70 88 L60 100 Z" fill="#2a1147"/>`; break;
+      case 5: mouth = `<rect x="52" y="86" width="16" height="7" rx="2" fill="none" stroke="#2a1147" stroke-width="2"/>`; break;
+      case 6: mouth = `<circle cx="60" cy="90" r="2" fill="#2a1147"/>`; break;
+      default: mouth = `<path d="M50 88 Q60 95 70 88" stroke="#2a1147" stroke-width="2.5" fill="none" stroke-linecap="round"/>`;
+    }
+    let pattern = "";
+    if (mon.body.patternType === 1){
+      pattern = `<circle cx="45" cy="80" r="5" fill="${mon.color2}" opacity="0.7"/><circle cx="75" cy="55" r="4" fill="${mon.color2}" opacity="0.7"/><circle cx="70" cy="90" r="4" fill="${mon.color2}" opacity="0.7"/>`;
+    } else if (mon.body.patternType === 2){
+      pattern = `<path d="M30 60 L45 45" stroke="${mon.color2}" stroke-width="4" opacity="0.6"/><path d="M75 45 L90 60" stroke="${mon.color2}" stroke-width="4" opacity="0.6"/>`;
+    } else if (mon.body.patternType === 3){
+      pattern = `<ellipse cx="60" cy="82" rx="16" ry="20" fill="${mon.color2}" opacity="0.6"/>`;
+    }
+    return `<svg width="${size}" height="${size}" viewBox="0 0 120 120">
+      <defs><radialGradient id="${gid}" cx="35%" cy="30%" r="75%">
+        <stop offset="0%" stop-color="${mon.color2}"/><stop offset="55%" stop-color="${mon.color1}"/><stop offset="100%" stop-color="${colorDark}"/>
+      </radialGradient></defs>
+      ${shadow}${ears}${body}${gloss}${pattern}${blush}${eyes}${mouth}
+    </svg>`;
+  }
+
+  /* ---------- 永続化 ---------- */
+  function loadData(){
+    try{
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return {monsters:[], lastVisit: Date.now()};
+      const d = JSON.parse(raw);
+      if (!d.monsters) d.monsters = [];
+      if (!d.lastVisit) d.lastVisit = Date.now();
+      return d;
+    }catch(e){ return {monsters:[], lastVisit: Date.now()}; }
+  }
+  function saveData(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+  let state = loadData();
+  let selectedId = state.monsters[0] ? state.monsters[0].id : null;
+  let pickingOpponent = false;
+
+  /* ---------- 放置成長ボーナス ---------- */
+  function applyIdleGrowth(){
+    const now = Date.now();
+    const hours = Math.min(72, (now - state.lastVisit) / 3600000);
+    const points = Math.floor(hours / 3);
+    if (points > 0 && state.monsters.length > 0){
+      const keys = ["hp","atk","defPct","spd"];
+      state.monsters.forEach(m => {
+        for (let i=0;i<points;i++){
+          const k = keys[Math.floor(Math.random()*keys.length)];
+          m.baseStats[k] += 1;
+        }
+      });
+      saveData();
+      const h = Math.floor(hours);
+      showToast(`${h}時間ぶり!みんな少し成長したよ (+${points})`);
+    }
+    state.lastVisit = now;
+    saveData();
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden"){
+      state.lastVisit = Date.now();
+      saveData();
+    } else {
+      applyIdleGrowth();
+    }
+  });
+  window.addEventListener("beforeunload", () => {
+    state.lastVisit = Date.now();
+    saveData();
+  });
+
+  /* ---------- トースト ---------- */
+  function showToast(msg){
+    const el = document.createElement("div");
+    el.className = "toast";
+    el.textContent = msg;
+    $("toastArea").appendChild(el);
+    setTimeout(()=>el.remove(), 3200);
+  }
+
+  /* ---------- 画面切り替え ---------- */
+  function showScreen(id){
+    document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+    $(id).classList.add("active");
+    document.querySelectorAll(".tabbtn").forEach(b=>b.classList.toggle("active", b.dataset.screen===id));
+    if (id === "screen-home"){
+      renderCollection();
+      updateCollectionHint();
+    } else {
+      pickingOpponent = false;
+    }
+  }
+  document.querySelectorAll(".tabbtn").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      if (btn.dataset.screen === "screen-battle" && !selectedId){
+        showToast("まず牧場で仲間を選んでね");
+        showScreen("screen-home");
+        return;
+      }
+      if (btn.dataset.screen === "screen-battle") startBattle();
+      showScreen(btn.dataset.screen);
+    });
+  });
+
+  /* ---------- 生成フロー ---------- */
+  let pendingMonster = null;
+
+  function spawnSparkles(container){
+    container.innerHTML = "";
+    const n = 10;
+    for (let i=0;i<n;i++){
+      const s = document.createElement("span");
+      s.className = "sparkle";
+      s.textContent = Math.random() < 0.5 ? "✦" : "✧";
+      const angle = (Math.PI*2*i/n) + (Math.random()*0.4 - 0.2);
+      const dist = 42 + Math.random()*32;
+      const dx = Math.cos(angle) * dist;
+      const dy = Math.sin(angle) * dist - 24;
+      s.style.setProperty("--dx", dx.toFixed(1) + "px");
+      s.style.setProperty("--dy", dy.toFixed(1) + "px");
+      s.style.animationDelay = (Math.random()*0.15) + "s";
+      container.appendChild(s);
+    }
+  }
+
+  function playGiftReveal(){
+    const box = $("giftBox");
+    const mon = $("revealSvg");
+    const info = $("revealInfo");
+    const sparkles = $("giftSparkles");
+    const hint = $("revealHint");
+
+    box.classList.remove("opened","wiggle");
+    mon.classList.remove("show");
+    info.classList.remove("show");
+    sparkles.innerHTML = "";
+    hint.textContent = "プレゼントが とどいた…!";
+    void box.offsetWidth; // アニメーションをリスタートさせるための強制リフロー
+
+    setTimeout(()=>{ box.classList.add("wiggle"); }, 150);
+    setTimeout(()=>{
+      box.classList.add("opened");
+      mon.classList.add("show");
+      spawnSparkles(sparkles);
+      hint.textContent = "仲間が うまれた!";
+    }, 1550);
+    setTimeout(()=>{ info.classList.add("show"); }, 1950);
+  }
+
+  $("btnGenerate").addEventListener("click", ()=>{
+    const name = $("inputName").value.trim();
+    const birthday = $("inputBirthday").value;
+    if (!name || !birthday){
+      showToast("なまえと誕生日を入力してね");
+      return;
+    }
+    pendingMonster = generateMonster(name, birthday);
+    pendingMonster.nickname = name;
+    $("revealSvg").innerHTML = renderMonsterSvg(pendingMonster, 140);
+    $("revealIndividuality").textContent = "個性: " + INDIVIDUALITIES[pendingMonster.individuality].name;
+    $("revealIndividualityDesc").textContent = INDIVIDUALITIES[pendingMonster.individuality].desc;
+    $("inputNickname").value = pendingMonster.nickname;
+    fillStats("r", pendingMonster.baseStats);
+    showScreen("screen-reveal");
+    playGiftReveal();
+  });
+
+  $("btnAdopt").addEventListener("click", ()=>{
+    if (!pendingMonster) return;
+    const nick = $("inputNickname").value.trim();
+    pendingMonster.nickname = nick || pendingMonster.nickname;
+    state.monsters.push(pendingMonster);
+    selectedId = pendingMonster.id;
+    saveData();
+    showToast(`${pendingMonster.nickname} が牧場に加わった!`);
+    pendingMonster = null;
+    $("inputName").value = "";
+    $("inputBirthday").value = "";
+    showScreen("screen-home");
+  });
+
+  /* ---------- コレクション表示 ---------- */
+  function renderCollection(){
+    const grid = $("collectionGrid");
+    grid.innerHTML = "";
+    $("emptyMsg").style.display = state.monsters.length ? "none" : "block";
+    state.monsters.forEach(m=>{
+      const div = document.createElement("div");
+      div.className = "mon-card" + (m.id===selectedId ? " selected" : "");
+      div.innerHTML = `
+        <button class="del" data-id="${m.id}">×</button>
+        ${renderMonsterSvg(m, 64)}
+        <div class="nm">${escapeHtml(m.nickname)}</div>
+        <div class="lv">Lv.${m.level} ${indivName(m)}</div>
+      `;
+      div.addEventListener("click", (e)=>{
+        if (e.target.classList.contains("del")) return;
+        if (pickingOpponent){
+          if (m.id === selectedId){
+            showToast("ちがう仲間を選んでね");
+            return;
+          }
+          pickingOpponent = false;
+          updateCollectionHint();
+          startBattle(m.id);
+          showScreen("screen-battle");
+          return;
+        }
+        selectedId = m.id;
+        renderCollection();
+      });
+      div.addEventListener("dblclick", (e)=>{
+        if (e.target.classList.contains("del")) return;
+        if (pickingOpponent) return;
+        showMonsterDetail(m);
+      });
+      div.querySelector(".del").addEventListener("click", (e)=>{
+        e.stopPropagation();
+        if (confirm(`${m.nickname} を牧場から手放す?`)){
+          state.monsters = state.monsters.filter(x=>x.id!==m.id);
+          if (selectedId===m.id) selectedId = state.monsters[0] ? state.monsters[0].id : null;
+          saveData();
+          renderCollection();
+        }
+      });
+      grid.appendChild(div);
+    });
+  }
+  function escapeHtml(s){
+    return s.replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  }
+  function fillStats(prefix, stats){
+    $(prefix+"Hp").textContent = stats.hp;
+    $(prefix+"Atk").textContent = stats.atk;
+    $(prefix+"Def").textContent = stats.defPct + "%";
+    $(prefix+"Spd").textContent = stats.spd;
+  }
+  function showMonsterDetail(m){
+    const stats = effectiveStats(m);
+    const indiv = INDIVIDUALITIES[m.individuality];
+    const indiv2 = m.individuality2 != null ? INDIVIDUALITIES[m.individuality2] : null;
+    $("detailSvg").innerHTML = renderMonsterSvg(m, 100);
+    $("detailName").textContent = m.nickname;
+    $("detailLv").textContent = `Lv.${m.level}`;
+    $("detailIndiv").textContent = "個性: " + indiv.name + (indiv2 ? " / " + indiv2.name : "");
+    $("detailIndivDesc").textContent = indiv.desc + (indiv2 ? " ／ " + indiv2.desc : "");
+    fillStats("d", stats);
+    $("dExp").textContent = `${m.exp} / ${m.level*30}`;
+    $("dRecord").textContent = `${m.wins}勝 ${m.losses}敗`;
+    $("monsterDetailModal").classList.remove("hidden");
+  }
+  $("closeMonsterDetail").addEventListener("click", ()=>{
+    $("monsterDetailModal").classList.add("hidden");
+  });
+  $("monsterDetailModal").addEventListener("click", (e)=>{
+    if (e.target.id === "monsterDetailModal") e.currentTarget.classList.add("hidden");
+  });
+  $("btnGoBattle").addEventListener("click", ()=>{
+    if (!selectedId){ showToast("仲間を選んでね"); return; }
+    startBattle();
+    showScreen("screen-battle");
+  });
+  function updateCollectionHint(){
+    $("collectionHint").textContent = pickingOpponent
+      ? "対戦相手にする仲間をタップしてね"
+      : "タップで選択・ダブルタップでステータス確認";
+    $("btnCancelPickOpponent").classList.toggle("hidden", !pickingOpponent);
+  }
+  $("btnBattleVsOwn").addEventListener("click", ()=>{
+    if (!selectedId){ showToast("まず1匹目(自分)を選んでね"); return; }
+    if (state.monsters.length < 2){ showToast("仲間が2匹以上いないと対戦できないよ"); return; }
+    pickingOpponent = true;
+    updateCollectionHint();
+    showToast("対戦相手にする仲間をタップしてね");
+  });
+  $("btnCancelPickOpponent").addEventListener("click", ()=>{
+    pickingOpponent = false;
+    updateCollectionHint();
+  });
+
+  /* ---------- バトルロジック ---------- */
+  let battle = null;
+  function makeCtx(mon, stats){
+    return {
+      mon: mon, stats: stats, hp: stats.hp, maxHp: stats.hp,
+      poison: null, nextAtkDebuff: 0, usedKiai: false
+    };
+  }
+  function startBattle(opponentId){
+    const player = state.monsters.find(m=>m.id===selectedId);
+    if (!player) return;
+    const pStats = effectiveStats(player);
+    let enemyMon, eStats, arriveMsg;
+    if (opponentId){
+      enemyMon = state.monsters.find(m=>m.id===opponentId);
+      if (!enemyMon) return;
+      eStats = effectiveStats(enemyMon);
+      arriveMsg = `${enemyMon.nickname} が しょうぶを うけた!`;
+    } else {
+      const enemySeed = "wild_" + Date.now() + "_" + Math.floor(Math.random()*1e6);
+      enemyMon = generateMonster(enemySeed, randomBirthday(), {
+        hpMin: 1 + (player.level-1)*10,
+        hpMax: 1000 + (player.level-1)*40,
+        statMin: 1 + (player.level-1)*5,
+        statMax: 500 + (player.level-1)*20
+      });
+      enemyMon.nickname = "やせいの" + enemyMon.nickname;
+      eStats = effectiveStats(enemyMon);
+      arriveMsg = `${enemyMon.nickname} が あらわれた!`;
+    }
+
+    battle = { player: makeCtx(player, pStats), enemy: makeCtx(enemyMon, eStats), over: false, vsOwn: !!opponentId };
+    $("playerSvg").innerHTML = renderMonsterSvg(player, 90);
+    $("enemySvg").innerHTML = renderMonsterSvg(enemyMon, 90);
+    $("playerSvg").classList.remove("fainted");
+    $("enemySvg").classList.remove("fainted");
+    $("playerName").textContent = `${player.nickname} Lv.${player.level}`;
+    $("enemyName").textContent = opponentId ? `${enemyMon.nickname} Lv.${enemyMon.level}` : enemyMon.nickname;
+    $("playerIndiv").textContent = "個性: " + indivName(player);
+    $("enemyIndiv").textContent = "個性: " + indivName(enemyMon);
+    $("battleLog").innerHTML = "";
+    $("btnBattleResult").classList.add("hidden");
+    $("battleActions").style.display = "grid";
+    setActionsEnabled(true);
+    logMsg(arriveMsg);
+    updateBars();
+  }
+  function randomBirthday(){
+    const m = 1 + Math.floor(Math.random()*12);
+    const d = 1 + Math.floor(Math.random()*28);
+    return `2020-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+  }
+  function logMsg(msg){
+    const log = $("battleLog");
+    const p = document.createElement("div");
+    p.textContent = msg;
+    log.appendChild(p);
+    log.scrollTop = log.scrollHeight;
+  }
+  function updateBars(){
+    const pPct = Math.max(0, battle.player.hp / battle.player.maxHp * 100);
+    const ePct = Math.max(0, battle.enemy.hp / battle.enemy.maxHp * 100);
+    const pBar = $("playerHpBar");
+    const eBar = $("enemyHpBar");
+    pBar.style.width = pPct + "%";
+    eBar.style.width = ePct + "%";
+    pBar.classList.toggle("low", pPct < 30);
+    eBar.classList.toggle("low", ePct < 30);
+    $("playerHpText").textContent = `${Math.max(0,battle.player.hp)} / ${battle.player.maxHp}`;
+    $("enemyHpText").textContent = `${Math.max(0,battle.enemy.hp)} / ${battle.enemy.maxHp}`;
+  }
+  function calcDamage(atk, defPct, mult, varianceRange){
+    const range = varianceRange || [0.85, 1.15];
+    const variance = range[0] + Math.random()*(range[1]-range[0]);
+    const raw = atk * variance * mult;
+    const reduced = raw * (1 - Math.min(0.9, defPct/100));
+    return Math.max(1, Math.round(reduced));
+  }
+  function startOfTurn(ctx){
+    if (ctx.hp <= 0) return;
+    const regen = findIndiv(ctx.mon, "regenOnTurn");
+    if (regen){
+      const heal = Math.round(ctx.maxHp * regen.ratio);
+      ctx.hp = Math.min(ctx.maxHp, ctx.hp + heal);
+      logMsg(`${ctx.mon.nickname} は じぶんの力で ${heal} HP回復した!`);
+    }
+    if (ctx.poison){
+      const dmg = Math.round(ctx.maxHp * ctx.poison.ratio);
+      ctx.hp -= dmg;
+      logMsg(`${ctx.mon.nickname} は どくのダメージで ${dmg} うしなった!`);
+      if (ctx.poison.growing) ctx.poison.ratio = Math.min(0.3, ctx.poison.ratio + 0.03);
+    }
+  }
+  function resolveAttack(atkCtx, defCtx, basePowerMult, label, isNormalAttack){
+    if (defCtx.hp <= 0) return 0;
+
+    const defDodge = findIndiv(defCtx.mon, "dodgeChance");
+    if (defDodge && Math.random() < defDodge.chance){
+      logMsg(`${defCtx.mon.nickname} は こうげきを みかわした!`);
+      return 0;
+    }
+
+    let totalDmg;
+    const instaKill = findIndiv(atkCtx.mon, "instaKill");
+    if (instaKill && Math.random() < instaKill.chance){
+      totalDmg = defCtx.hp;
+      defCtx.hp = 0;
+      logMsg(`${atkCtx.mon.nickname} の ひっさつわざ! ${defCtx.mon.nickname} を いちげきで たおした!`);
+    } else {
+      let powerMult = basePowerMult;
+      const lowHpBoost = findIndiv(atkCtx.mon, "lowHpAtkBoost");
+      if (lowHpBoost && atkCtx.hp / atkCtx.maxHp <= lowHpBoost.threshold){
+        powerMult *= lowHpBoost.mult;
+      }
+      const nthBoost = findIndiv(atkCtx.mon, "everyNthBoost");
+      if (nthBoost && atkCtx.atkCount && atkCtx.atkCount % nthBoost.n === 0){
+        powerMult *= nthBoost.mult;
+      }
+      if (atkCtx.nextAtkDebuff){
+        powerMult *= (1 - atkCtx.nextAtkDebuff);
+        atkCtx.nextAtkDebuff = 0;
+      }
+
+      let defPct = defCtx.stats.defPct;
+      if (findIndiv(atkCtx.mon, "ignoreDefense")) defPct = 0;
+
+      const wildVar = findIndiv(atkCtx.mon, "wildVariance");
+      const variance = wildVar ? [wildVar.min, wildVar.max] : null;
+      const doubleHit = findIndiv(atkCtx.mon, "doubleHit");
+      const hits = doubleHit ? 2 + Math.floor(Math.random()*3) : 1;
+      const hitPowerMult = doubleHit ? powerMult*doubleHit.powerEach : powerMult;
+
+      const crit = findIndiv(atkCtx.mon, "crit");
+      const critImmune = findIndiv(defCtx.mon, "critImmune");
+      const bonusFixed = findIndiv(atkCtx.mon, "bonusFixedDamage");
+
+      totalDmg = 0;
+      for (let i=0; i<hits; i++){
+        if (defCtx.hp <= 0) break;
+        let dmg = calcDamage(atkCtx.stats.atk, defPct, hitPowerMult, variance);
+        if (crit && !critImmune && Math.random() < crit.chance) dmg = Math.round(dmg * crit.mult);
+        if (bonusFixed && Math.random() < bonusFixed.chance) dmg += bonusFixed.amount;
+        defCtx.hp -= dmg;
+        totalDmg += dmg;
+      }
+      logMsg(`${atkCtx.mon.nickname} の${label}! ${totalDmg}のダメージ!`);
+    }
+
+    const healOnHit = findIndiv(defCtx.mon, "healOnHitTaken");
+    if (healOnHit && defCtx.hp > 0 && Math.random() < healOnHit.chance){
+      const heal = Math.round(defCtx.maxHp * healOnHit.ratio);
+      defCtx.hp = Math.min(defCtx.maxHp, defCtx.hp + heal);
+      logMsg(`${defCtx.mon.nickname} は ${heal} HP回復した!`);
+    }
+
+    const lifesteal = findIndiv(atkCtx.mon, "lifesteal");
+    if (lifesteal){
+      const heal = Math.round(totalDmg * lifesteal.ratio);
+      atkCtx.hp = Math.min(atkCtx.maxHp, atkCtx.hp + heal);
+      logMsg(`${atkCtx.mon.nickname} は ${heal} HP回復した!`);
+    }
+    const reflect = findIndiv(defCtx.mon, "reflectDamage");
+    if (reflect && isNormalAttack && defCtx.hp > 0){
+      const reflectDmg = Math.round(totalDmg * reflect.ratio);
+      if (reflectDmg > 0){
+        atkCtx.hp -= reflectDmg;
+        logMsg(`${defCtx.mon.nickname} が こうげきを はねかえした! ${reflectDmg}のダメージ!`);
+      }
+    }
+    const poisonTrait = findIndiv(atkCtx.mon, "poisonOnHit");
+    if (poisonTrait && !defCtx.poison && Math.random() < poisonTrait.chance){
+      defCtx.poison = {ratio: poisonTrait.ratio, growing: !!poisonTrait.growing};
+      logMsg(`${defCtx.mon.nickname} は 状態異常になった!`);
+    }
+    const debuffTrait = findIndiv(atkCtx.mon, "debuffOnHit");
+    if (debuffTrait){
+      defCtx.nextAtkDebuff = debuffTrait.ratio;
+    }
+    const spdDown = findIndiv(atkCtx.mon, "spdDownOnHit");
+    if (spdDown && defCtx.hp > 0 && Math.random() < spdDown.chance){
+      defCtx.stats.spd = Math.max(1, Math.round(defCtx.stats.spd * (1 - spdDown.ratio)));
+      logMsg(`${defCtx.mon.nickname} の すばやさが さがった!`);
+    }
+    if (defCtx.hp <= 0 && findIndiv(defCtx.mon, "surviveFatal") && !defCtx.usedKiai){
+      defCtx.hp = 1;
+      defCtx.usedKiai = true;
+      logMsg(`${defCtx.mon.nickname} は きあいで もちこたえた!`);
+    }
+    if (atkCtx.hp <= 0 && findIndiv(atkCtx.mon, "surviveFatal") && !atkCtx.usedKiai){
+      atkCtx.hp = 1;
+      atkCtx.usedKiai = true;
+      logMsg(`${atkCtx.mon.nickname} は きあいで もちこたえた!`);
+    }
+    return totalDmg;
+  }
+  function setActionsEnabled(enabled){
+    $("actAttack").disabled = !enabled;
+    $("actRun").disabled = !enabled;
+  }
+  function playerAction(){
+    if (!battle || battle.over) return;
+    const pAlwaysFirst = findIndiv(battle.player.mon, "alwaysFirst");
+    const eAlwaysFirst = findIndiv(battle.enemy.mon, "alwaysFirst");
+    let pFirst;
+    if (pAlwaysFirst && !eAlwaysFirst) pFirst = true;
+    else if (eAlwaysFirst && !pAlwaysFirst) pFirst = false;
+    else pFirst = battle.player.stats.spd >= battle.enemy.stats.spd;
+    const order = pFirst ? ["player","enemy"] : ["enemy","player"];
+
+    setActionsEnabled(false);
+    let i = 0;
+    function stepNext(){
+      if (battle.over || i >= order.length){
+        if (!battle.over) setActionsEnabled(true);
+        return;
+      }
+      const turn = order[i++];
+      if (turn === "player") doTurn(battle.player, battle.enemy);
+      else doTurn(battle.enemy, battle.player);
+      updateBars();
+      checkEnd();
+      if (!battle.over) setTimeout(stepNext, 700);
+    }
+    stepNext();
+  }
+  function doTurn(atkCtx, defCtx){
+    if (atkCtx.hp <= 0) return;
+    startOfTurn(atkCtx);
+    if (atkCtx.hp <= 0) return;
+    atkCtx.atkCount = (atkCtx.atkCount||0) + 1;
+    resolveAttack(atkCtx, defCtx, 1, "こうげき", true);
+    const stackBoost = findIndiv(atkCtx.mon, "stackingAtkBoost");
+    if (stackBoost && atkCtx.hp > 0){
+      atkCtx.stats.atk = Math.round(atkCtx.stats.atk * (1 + stackBoost.ratio));
+      logMsg(`${atkCtx.mon.nickname} の こうげきが あがった!`);
+    }
+  }
+  function showBattleResult(){
+    $("battleActions").style.display = "none";
+    $("btnBattleResult").classList.remove("hidden");
+  }
+  function checkEnd(){
+    if (battle.enemy.hp <= 0 && !battle.over){
+      battle.over = true;
+      showBattleResult();
+      $("enemySvg").classList.add("fainted");
+      battle.player.mon.wins++;
+      if (battle.vsOwn){
+        battle.enemy.mon.losses++;
+        logMsg(`${battle.enemy.mon.nickname} をたおした!`);
+      } else {
+        const es = battle.enemy.stats;
+        const expGain = 20 + Math.round((es.hp+es.atk+es.defPct+es.spd)/8);
+        logMsg(`${battle.enemy.mon.nickname} をたおした! けいけんち ${expGain} を かくとく!`);
+        grantExp(battle.player.mon, expGain);
+      }
+      saveData();
+    } else if (battle.player.hp <= 0 && !battle.over){
+      battle.over = true;
+      showBattleResult();
+      $("playerSvg").classList.add("fainted");
+      logMsg(`${battle.player.mon.nickname} は たおれてしまった… でも大丈夫、休めばまた戦える!`);
+      battle.player.mon.losses++;
+      if (battle.vsOwn) battle.enemy.mon.wins++;
+      saveData();
+    }
+  }
+  function grantExp(mon, exp){
+    mon.exp += exp;
+    let levelUps = 0;
+    let needed = mon.level * 30;
+    while (mon.exp >= needed){
+      mon.exp -= needed;
+      mon.level++;
+      levelUps++;
+      needed = mon.level * 30;
+    }
+    if (levelUps > 0) logMsg(`${mon.nickname} は レベルが${levelUps}上がった! (Lv.${mon.level})`);
+    if (mon.level >= BONUS_INDIVIDUALITY_LEVEL && mon.individuality2 == null){
+      const choices = INDIVIDUALITIES.map((_,i)=>i).filter(i => i !== mon.individuality);
+      mon.individuality2 = choices[Math.floor(Math.random()*choices.length)];
+      logMsg(`${mon.nickname} は あらたな個性「${INDIVIDUALITIES[mon.individuality2].name}」に めざめた!`);
+    }
+  }
+  $("actAttack").addEventListener("click", ()=>playerAction());
+  $("actRun").addEventListener("click", ()=>{
+    if (!battle || battle.over) return;
+    logMsg("にげだした!");
+    battle.over = true;
+    showBattleResult();
+  });
+  $("btnBattleResult").addEventListener("click", ()=>{
+    showScreen("screen-home");
+  });
+
+  /* ---------- 初期化 ---------- */
+  function renderTitleHero(){
+    const heroMon = state.monsters.length
+      ? state.monsters[state.monsters.length - 1]
+      : generateMonster("titledemo_" + Date.now(), randomBirthday());
+    $("titleHero").innerHTML = renderMonsterSvg(heroMon, 160);
+  }
+  renderTitleHero();
+  showScreen(state.monsters.length ? "screen-home" : "screen-create");
+  $("btnTitleStart").addEventListener("click", ()=>{
+    $("titleScreen").classList.add("hidden");
+    applyIdleGrowth();
+  });
+})();

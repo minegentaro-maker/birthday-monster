@@ -1,0 +1,291 @@
+/* ==================== トークン・ベース ==================== */
+:root{
+  /* 夜明けの絵本: 生成りの紙 × 金色の陽ざし × たそがれの青紫 */
+  --bg1:#fff6e2; --bg2:#eaeffb; --card:#fffaf0; --card2:#faeed9;
+  --accent:#e6a03c; --accent2:#7c8fd6; --text:#3c3049; --sub:#8c7e93;
+  --good:#5e9c6d; --bad:#e2735c; --line:#ecdcb9;
+  --font-display:"Yomogi","Zen Maru Gothic","Hiragino Maru Gothic ProN",sans-serif;
+  --font-body:"Zen Maru Gothic","Hiragino Maru Gothic ProN","Rounded Mplus 1c","Yu Gothic",sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{margin:0;padding:0;height:100%;}
+body{
+  font-family:var(--font-body);
+  background:linear-gradient(160deg,var(--bg1),var(--bg2));
+  color:var(--text); min-height:100vh; display:flex; justify-content:center;
+}
+#app{width:100%; max-width:480px; min-height:100vh; display:flex; flex-direction:column; position:relative;}
+
+/* ==================== ヘッダー・画面切り替え ==================== */
+header{
+  padding:14px 16px 10px; text-align:center; position:sticky; top:0; z-index:5;
+  background:rgba(255,250,240,0.92); backdrop-filter:blur(4px); border-bottom:1px dashed var(--line);
+}
+header h1{margin:0; font-size:clamp(19px,5vw,23px); letter-spacing:.5px; font-family:var(--font-display); font-weight:400; color:var(--text);}
+header .sub{font-size:12px; color:var(--sub); margin-top:2px;}
+main{flex:1; padding:14px 16px 90px; overflow-y:auto;}
+.screen{display:none; animation:fade .25s ease;}
+.screen.active{display:block;}
+@keyframes fade{from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:translateY(0);}}
+
+/* ==================== フォーム・ボタン ==================== */
+label{display:block; font-size:13px; color:var(--sub); margin:14px 0 6px; font-family:var(--font-display);}
+input[type=text], input[type=date]{
+  width:100%; padding:12px 14px; border-radius:10px 14px 10px 14px; border:1px dashed var(--line); font-size:16px;
+  background:var(--card2); color:var(--text); outline:2px solid transparent;
+}
+input:focus{outline:2px solid var(--accent); border-style:solid;}
+
+button{
+  font-family:var(--font-body); cursor:pointer; border:none;
+  border-radius:16px 20px 16px 20px;
+  font-size:15px; font-weight:700; padding:13px 16px; min-height:46px;
+}
+.btn-main{
+  width:100%; margin-top:20px; background:linear-gradient(135deg,var(--accent),var(--accent2));
+  color:#352a41; box-shadow:0 4px 14px rgba(230,160,60,.35);
+}
+.btn-main:active{transform:scale(.98);}
+.btn-sub{
+  width:100%; margin-top:10px; background:var(--card2); color:var(--text); border:1px dashed var(--line);
+}
+.btn-row{display:flex; gap:10px; margin-top:10px;}
+.btn-row button{flex:1;}
+
+/* ==================== カード・ステータス表示 ==================== */
+.card{
+  background:var(--card); border-radius:22px 18px 24px 16px; padding:14px; margin-bottom:12px;
+  box-shadow:0 3px 10px rgba(60,48,73,.08); border:1px dashed var(--line);
+}
+.center{text-align:center;}
+.mini{font-size:12px; color:var(--sub);}
+
+.stat-row{display:flex; justify-content:space-between; font-size:13px; margin:4px 0;}
+.stat-bar-bg{background:var(--card2); border-radius:8px; height:8px; overflow:hidden; margin-top:2px;}
+.stat-bar{height:100%; border-radius:8px; background:linear-gradient(90deg,var(--good),var(--accent));}
+
+/* ==================== コレクション一覧 ==================== */
+.grid{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px;}
+.mon-card{
+  background:var(--card); border-radius:18px 14px 20px 12px; padding:8px; text-align:center; position:relative;
+  border:2px dashed var(--line);
+}
+.mon-card.selected{border-color:var(--accent); border-style:solid;}
+.mon-card .lv{font-size:11px; color:var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.mon-card .nm{font-size:12px; font-weight:700; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-family:var(--font-display);}
+.mon-card .del{
+  position:absolute; top:2px; right:4px; background:none; color:var(--sub); font-size:14px;
+  padding:2px 6px; min-height:auto;
+}
+
+/* ==================== トースト ==================== */
+.toast{
+  position:fixed; top:10px; left:50%; transform:translateX(-50%); background:var(--text);
+  color:#fff8ec; padding:10px 18px; border-radius:14px 20px 14px 20px; font-size:13px; font-weight:700;
+  box-shadow:0 4px 12px rgba(60,48,73,.3); z-index:50; max-width:90%; text-align:center;
+  animation:toastIn .3s ease;
+}
+@keyframes toastIn{from{opacity:0; transform:translate(-50%,-10px);} to{opacity:1; transform:translate(-50%,0);}}
+
+/* ==================== HPバー・バトル画面 ==================== */
+.hpbar-wrap{margin:6px 0 14px;}
+.hpbar-bg{background:var(--card2); border-radius:8px; height:12px; overflow:hidden; border:1px dashed var(--line);}
+.hpbar{height:100%; background:linear-gradient(90deg,var(--good),#a3cf8f); transition:width .4s;}
+.hpbar.low{background:linear-gradient(90deg,var(--bad),#eeab55);}
+
+.battle-field{display:flex; justify-content:space-between; align-items:flex-end; margin:10px 0 4px;}
+.fighter{width:47%; text-align:center;}
+.log{
+  background:var(--card2); border-radius:14px 18px 14px 18px; padding:10px 12px; height:110px; overflow-y:auto;
+  font-size:13px; margin:10px 0; line-height:1.5; border:1px dashed var(--line);
+}
+.actions{display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin-top:8px;}
+.actions button{background:var(--card2); color:var(--text); border:1px dashed var(--line);}
+.actions button:active{background:var(--accent); color:#352a41; border-style:solid;}
+.actions button:disabled{opacity:0.45; pointer-events:none;}
+
+/* ==================== ナビゲーション ==================== */
+nav.tabs{
+  position:fixed; bottom:0; left:50%; transform:translateX(-50%); width:100%; max-width:480px;
+  display:flex; background:rgba(255,250,240,.95); backdrop-filter:blur(6px); z-index:10;
+  border-top:1px dashed var(--line);
+}
+nav.tabs button{
+  flex:1; background:none; color:var(--sub); border-radius:0; padding:10px 4px 12px; font-size:11px;
+  display:flex; flex-direction:column; align-items:center; gap:2px; font-weight:600;
+  font-family:var(--font-display);
+}
+nav.tabs button.active{color:var(--accent);}
+nav.tabs .ic{font-size:18px;}
+.hidden{display:none !important;}
+
+/* ==================== タイトル画面・ロゴ ==================== */
+.title-screen{
+  position:fixed; inset:0; z-index:100; overflow:hidden;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:24px; text-align:center;
+  background:
+    radial-gradient(circle at 15% 10%, rgba(255,255,255,.7) 0%, rgba(255,255,255,0) 6%),
+    radial-gradient(circle at 80% 8%, rgba(255,255,255,.6) 0%, rgba(255,255,255,0) 5%),
+    radial-gradient(circle at 55% 5%, rgba(255,255,255,.5) 0%, rgba(255,255,255,0) 4%),
+    linear-gradient(180deg, #ffe3a3 0%, #ffd3c4 16%, #d6dbf1 44%, #eaf6e6 76%, #bce0a4 86%, #8fc76b 100%);
+}
+.title-screen::before{
+  content:""; position:absolute; left:-6%; right:-6%; bottom:14%; height:18%; z-index:0;
+  background:linear-gradient(180deg, rgba(124,143,214,.45), rgba(124,143,214,.16));
+  clip-path:polygon(0% 100%, 0% 55%, 10% 25%, 20% 48%, 32% 10%, 45% 42%, 58% 15%, 72% 46%, 84% 20%, 100% 48%, 100% 100%);
+}
+.title-screen::after{
+  content:""; position:absolute; inset:0; z-index:0; opacity:.9;
+  background:
+    radial-gradient(circle, #fff 1.6px, transparent 1.8px) 12% 8% / 70px 70px,
+    radial-gradient(circle, #fff 1.4px, transparent 1.6px) 75% 12% / 90px 90px,
+    radial-gradient(circle, #fff 1.3px, transparent 1.5px) 40% 15% / 60px 60px,
+    radial-gradient(circle, #fff 1.5px, transparent 1.7px) 88% 30% / 80px 80px,
+    radial-gradient(circle, #fff 1.2px, transparent 1.4px) 22% 35% / 100px 100px,
+    radial-gradient(circle, #fff 1.3px, transparent 1.5px) 60% 40% / 85px 85px;
+}
+.title-screen > *{ position:relative; z-index:1; }
+.title-logo{ position:relative; display:flex; flex-direction:column; align-items:center; padding-top:26px; }
+.title-logo-mon{ position:absolute; top:-26px; left:50%; transform:translateX(-58%); width:74px; height:auto; z-index:2; filter:drop-shadow(0 3px 4px rgba(60,48,73,.18)); }
+.title-logo-star{
+  position:absolute; font-size:15px; color:var(--accent2); z-index:1; opacity:.85;
+  filter:drop-shadow(0 1px 2px rgba(60,48,73,.15));
+}
+.title-logo-star.star1{ top:-18px; right:8%; font-size:20px; color:var(--accent); }
+.title-logo-star.star2{ bottom:38%; left:2%; font-size:13px; }
+.title-logo-star.star3{ bottom:8%; right:4%; font-size:16px; color:var(--good); }
+.title-heading{
+  margin:0; display:flex; flex-direction:column; align-items:center; line-height:1.02;
+}
+.title-heading span{
+  font-family:var(--font-display); font-weight:400; letter-spacing:2px;
+  font-size:clamp(32px,10.5vw,48px);
+  background:linear-gradient(135deg, var(--accent), var(--accent2));
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+  -webkit-text-stroke:1.4px var(--text);
+  filter:drop-shadow(0 3px 4px rgba(60,48,73,.18));
+}
+.title-logo-swoosh{ width:150px; height:auto; margin-top:2px; opacity:.8; }
+.title-tagline{color:var(--sub); font-size:14px; max-width:280px; line-height:1.6;}
+.title-start{max-width:260px; margin-top:12px;}
+.badge{
+  display:inline-block; background:var(--card2); color:var(--sub); font-size:11px; padding:3px 10px;
+  border-radius:10px 14px 10px 14px; margin-left:6px; border:1px dashed var(--line);
+  font-family:var(--font-display);
+}
+
+/* ==================== モンスターステージ(背景演出) ==================== */
+.mon-stage{
+  position:relative; border-radius:20px 16px 22px 14px; overflow:hidden; display:flex; align-items:flex-end; justify-content:center;
+  background:
+    radial-gradient(circle at 22% 24%, rgba(255,255,255,.85) 0%, rgba(255,255,255,0) 13%),
+    radial-gradient(circle at 76% 18%, rgba(255,255,255,.75) 0%, rgba(255,255,255,0) 11%),
+    radial-gradient(circle at 50% 12%, rgba(255,255,255,.6) 0%, rgba(255,255,255,0) 9%),
+    radial-gradient(circle at 90% 40%, rgba(255,255,255,.55) 0%, rgba(255,255,255,0) 9%),
+    linear-gradient(180deg, #ffe9c4 0%, #dbe0f2 26%, #eaf6e6 58%, #bce0a4 62%, #8fc76b 100%);
+}
+.mon-stage::before{
+  content:""; position:absolute; left:-6%; right:-6%; bottom:38%; height:26%; z-index:0;
+  background:linear-gradient(180deg, rgba(124,143,214,.45), rgba(124,143,214,.16));
+  clip-path:polygon(0% 100%, 0% 60%, 10% 32%, 20% 52%, 32% 18%, 45% 48%, 58% 22%, 72% 50%, 84% 26%, 100% 52%, 100% 100%);
+}
+.mon-stage::after{
+  content:""; position:absolute; inset:0; z-index:0; opacity:.85;
+  background:
+    radial-gradient(circle, #fff 1.4px, transparent 1.6px) 14% 14% / 46px 46px,
+    radial-gradient(circle, #fff 1.2px, transparent 1.4px) 68% 10% / 54px 54px,
+    radial-gradient(circle, #fff 1.1px, transparent 1.3px) 42% 20% / 38px 38px,
+    radial-gradient(circle, #fff 1.3px, transparent 1.5px) 86% 26% / 50px 50px,
+    radial-gradient(circle, #fff 1px, transparent 1.2px) 26% 28% / 60px 60px;
+}
+.mon-stage > svg{ position:relative; z-index:1; transition:transform .5s ease, opacity .5s ease; transform-origin:50% 88%; }
+.mon-stage.fainted > svg{ transform:rotate(90deg) translateY(6px); opacity:.6; }
+.title-hero{
+  width:200px; height:170px; margin:6px 0;
+  display:flex; align-items:flex-end; justify-content:center;
+}
+
+/* ==================== 誕生演出: プレゼントボックス ==================== */
+.reveal-info{
+  opacity:0; transform:translateY(10px); pointer-events:none;
+  transition:opacity .5s ease, transform .5s ease;
+}
+.reveal-info.show{ opacity:1; transform:translateY(0); pointer-events:auto; }
+
+.gift-mon{
+  position:relative; z-index:1; width:100%; height:100%;
+  display:flex; align-items:flex-end; justify-content:center;
+  opacity:0; transform:scale(.2) translateY(10px);
+  transition:transform .6s cubic-bezier(.34,1.56,.64,1), opacity .35s ease;
+}
+.gift-mon.show{ opacity:1; transform:scale(1) translateY(0); }
+
+.gift-sparkles{ position:absolute; inset:0; z-index:2; pointer-events:none; }
+.sparkle{
+  position:absolute; left:50%; bottom:38%; font-size:16px; line-height:1; color:var(--accent);
+  transform:translate(-50%,50%) scale(0); animation:sparklePop .8s ease-out forwards;
+}
+.sparkle:nth-child(3n){ color:var(--accent2); }
+.sparkle:nth-child(3n+1){ color:var(--good); }
+@keyframes sparklePop{
+  0%{ transform:translate(-50%,50%) scale(0) rotate(0deg); opacity:0; }
+  30%{ opacity:1; }
+  100%{ transform:translate(calc(-50% + var(--dx)), calc(50% + var(--dy))) scale(1) rotate(80deg); opacity:0; }
+}
+
+.gift-box{
+  position:absolute; left:50%; bottom:8px; transform:translateX(-50%);
+  width:108px; height:120px; z-index:3;
+  transition:opacity .35s ease .55s;
+}
+.gift-box.opened{ opacity:0; pointer-events:none; }
+.gift-box.wiggle{ animation:giftWiggle .5s ease-in-out 3; }
+@keyframes giftWiggle{
+  0%,100%{ transform:translateX(-50%) rotate(0deg); }
+  25%{ transform:translateX(-50%) rotate(-5deg); }
+  50%{ transform:translateX(-50%) rotate(4deg); }
+  75%{ transform:translateX(-50%) rotate(-3deg); }
+}
+.gift-base{
+  position:absolute; left:0; right:0; bottom:0; height:82px;
+  background:linear-gradient(155deg,#97a6e6,var(--accent2));
+  border-radius:8px 16px 8px 16px; box-shadow:0 5px 10px rgba(60,48,73,.22);
+}
+.gift-ribbon-v{
+  position:absolute; left:50%; top:24px; bottom:0; width:18px; transform:translateX(-50%);
+  background:var(--card); opacity:.9;
+}
+.gift-lid{
+  position:absolute; left:-8px; right:-8px; top:20px; height:28px;
+  background:linear-gradient(155deg,#b0bcee,var(--accent2));
+  border-radius:10px 18px 10px 18px; box-shadow:0 3px 7px rgba(60,48,73,.2);
+  transform-origin:50% 100%;
+  transition:transform .55s cubic-bezier(.34,1.56,.64,1), opacity .4s ease;
+}
+.gift-box.opened .gift-lid{ transform:translateY(-64px) rotate(-30deg); opacity:0; }
+.gift-bow{ position:absolute; left:50%; top:-13px; transform:translateX(-50%); width:42px; height:26px; }
+.gift-bow span{
+  position:absolute; top:6px; width:20px; height:16px; background:var(--card);
+  border-radius:50% 50% 50% 4px; box-shadow:0 1px 2px rgba(60,48,73,.15);
+}
+.gift-bow span:first-child{ left:-4px; transform:rotate(-30deg); }
+.gift-bow span:last-child{ right:-4px; transform:rotate(30deg) scaleX(-1); }
+.gift-bow i{
+  position:absolute; left:50%; top:9px; width:10px; height:10px; background:var(--card);
+  border-radius:50%; transform:translateX(-50%);
+}
+
+/* ==================== 詳細モーダル ==================== */
+.modal-overlay{
+  position:fixed; inset:0; z-index:60; background:rgba(60,48,73,.4);
+  display:flex; align-items:center; justify-content:center; padding:20px;
+}
+.modal-card{
+  background:var(--card); border-radius:24px 18px 26px 16px; padding:20px; max-width:340px; width:100%;
+  max-height:85vh; overflow-y:auto; position:relative; box-shadow:0 10px 30px rgba(60,48,73,.32);
+  border:1px dashed var(--line);
+}
+.modal-close{
+  position:absolute; top:6px; right:8px; background:none; color:var(--sub); font-size:18px;
+  padding:4px 10px; min-height:auto;
+}
