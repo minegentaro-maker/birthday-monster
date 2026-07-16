@@ -1,3 +1,7 @@
 .DS_Store
 node_modules/
 *.log
+
+# 未使用の作業用画像（index.htmlには埋め込んでいない）
+d44e8179-0311-4107-9568-4bfaa6c70254.png
+title-art.jpg
