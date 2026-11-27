@@ -2,68 +2,70 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#f1ecff">
 <title>バースデーモンスター</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Yomogi&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="app">
   <div id="titleScreen" class="title-screen">
+    <div class="title-confetti" aria-hidden="true"></div>
     <div class="title-logo">
-      <svg class="title-logo-mon" viewBox="0 0 100 92" xmlns="http://www.w3.org/2000/svg">
-        <ellipse cx="30" cy="84" rx="10" ry="12" fill="#e6a03c" stroke="#3c3049" stroke-width="2" stroke-opacity=".3"/>
-        <ellipse cx="70" cy="84" rx="10" ry="12" fill="#e6a03c" stroke="#3c3049" stroke-width="2" stroke-opacity=".3"/>
-        <circle cx="23" cy="23" r="14" fill="#e6a03c" stroke="#3c3049" stroke-width="2" stroke-opacity=".3"/>
-        <circle cx="77" cy="23" r="14" fill="#e6a03c" stroke="#3c3049" stroke-width="2" stroke-opacity=".3"/>
-        <circle cx="50" cy="46" r="34" fill="#f0b458" stroke="#3c3049" stroke-width="2" stroke-opacity=".3"/>
-        <ellipse cx="32" cy="53" rx="6" ry="3.5" fill="#e2735c" opacity=".45"/>
-        <ellipse cx="68" cy="53" rx="6" ry="3.5" fill="#e2735c" opacity=".45"/>
-        <circle cx="40" cy="44" r="6.5" fill="#fff"/>
-        <circle cx="40" cy="45" r="3" fill="#3c3049"/>
-        <circle cx="38" cy="42" r="1.4" fill="#fff"/>
-        <circle cx="60" cy="44" r="6.5" fill="#fff"/>
-        <circle cx="60" cy="45" r="3" fill="#3c3049"/>
-        <circle cx="58" cy="42" r="1.4" fill="#fff"/>
-        <path d="M42 57 Q50 62 58 57" stroke="#3c3049" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+      <svg class="title-logo-mon" viewBox="0 0 100 92" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <g stroke="#43305e" stroke-width="3" stroke-linejoin="round">
+          <ellipse cx="30" cy="82" rx="10" ry="10" fill="#ff8fb4"/>
+          <ellipse cx="70" cy="82" rx="10" ry="10" fill="#ff8fb4"/>
+          <circle cx="23" cy="24" r="13" fill="#ff8fb4"/>
+          <circle cx="77" cy="24" r="13" fill="#ff8fb4"/>
+          <circle cx="50" cy="47" r="33" fill="#ffb3cc"/>
+        </g>
+        <ellipse cx="31" cy="55" rx="6" ry="3.5" fill="#ff6f9f" opacity=".55"/>
+        <ellipse cx="69" cy="55" rx="6" ry="3.5" fill="#ff6f9f" opacity=".55"/>
+        <circle cx="40" cy="45" r="4.5" fill="#43305e"/>
+        <circle cx="38.5" cy="43.2" r="1.5" fill="#fff"/>
+        <circle cx="60" cy="45" r="4.5" fill="#43305e"/>
+        <circle cx="58.5" cy="43.2" r="1.5" fill="#fff"/>
+        <path d="M43 56 Q50 62 57 56" stroke="#43305e" stroke-width="3" fill="none" stroke-linecap="round"/>
       </svg>
-      <span class="title-logo-star star1">✦</span>
-      <span class="title-logo-star star2">✧</span>
-      <span class="title-logo-star star3">✦</span>
       <h1 class="title-heading"><span>バースデー</span><span>モンスター</span></h1>
-      <svg class="title-logo-swoosh" viewBox="0 0 160 20" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round">
-        <path d="M6 10 Q40 -4 80 10 T154 10"/>
-      </svg>
     </div>
-    <div class="title-tagline">名前と誕生日から、世界に一匹だけの仲間が生まれる。<br>育てて、集めて、戦わせよう。</div>
-    <div class="title-hero" id="titleHero"></div>
+    <p class="title-tagline">名前と誕生日から、<br>世界に一匹だけの仲間が生まれる。<br>育てて、集めて、戦わせよう。</p>
+    <div class="title-hero-wrap"><div class="title-hero" id="titleHero"></div></div>
     <button class="btn-main title-start" id="btnTitleStart">はじめる</button>
   </div>
+
   <header>
-    <h1><span style="color:var(--accent);">✦</span> バースデーモンスター</h1>
-    <div class="sub" id="headerSub">名前と誕生日から仲間が生まれる</div>
+    <h1 class="app-logo"><span>バースデー</span><span>モンスター</span></h1>
   </header>
+
   <main id="main">
 
     <!-- 生成画面 -->
     <section class="screen" id="screen-create">
-      <div class="card">
-        <label>なまえ（きみの名前）</label>
-        <input type="text" id="inputName" maxlength="12" placeholder="例）ゲンタロウ">
-        <label>誕生日</label>
+      <div class="card create-card">
+        <h2 class="card-title">あたらしい仲間をよぶ</h2>
+        <label for="inputName">なまえ</label>
+        <input type="text" id="inputName" maxlength="12" placeholder="例）ゲンタロウ" autocomplete="off">
+        <label for="inputBirthday">誕生日</label>
         <input type="date" id="inputBirthday" min="1900-01-01" max="2100-12-31">
         <button class="btn-main" id="btnGenerate">モンスターを生み出す</button>
-        <div class="mini center" style="margin-top:10px;">同じ名前と誕生日なら、いつでも同じ仲間が生まれるよ</div>
+        <p class="mini center note">同じ名前と誕生日なら、いつでも同じ仲間が生まれるよ</p>
+      </div>
+      <div class="mystery" aria-hidden="true">
+        <p class="mystery-title">だれが うまれるかな?</p>
+        <div class="mystery-row" id="mysteryRow"></div>
       </div>
     </section>
 
     <!-- 誕生演出画面 -->
     <section class="screen" id="screen-reveal">
       <div class="card center">
-        <div class="mini" id="revealHint">プレゼントが とどいた…!</div>
-        <div id="revealStage" class="mon-stage" style="height:180px; margin:10px 0;">
+        <div class="reveal-hint" id="revealHint">プレゼントが とどいた…!</div>
+        <div id="revealStage" class="mon-stage" style="height:200px;">
           <div id="revealSvg" class="gift-mon"></div>
           <div id="giftSparkles" class="gift-sparkles"></div>
           <div id="giftBox" class="gift-box">
@@ -76,14 +78,14 @@
         </div>
         <div id="revealInfo" class="reveal-info">
           <div id="revealIndividuality" class="badge"></div>
-          <div class="mini" id="revealIndividualityDesc" style="margin-top:6px;"></div>
-          <label>ニックネーム</label>
-          <input type="text" id="inputNickname" maxlength="10">
-          <div class="card" style="background:var(--card2); margin-top:14px; text-align:left;">
-            <div class="stat-row"><span>HP</span><span id="rHp"></span></div>
-            <div class="stat-row"><span>こうげき</span><span id="rAtk"></span></div>
-            <div class="stat-row"><span>ぼうぎょ</span><span id="rDef"></span></div>
-            <div class="stat-row"><span>すばやさ</span><span id="rSpd"></span></div>
+          <p class="mini indiv-desc" id="revealIndividualityDesc"></p>
+          <label for="inputNickname">ニックネーム</label>
+          <input type="text" id="inputNickname" maxlength="10" autocomplete="off">
+          <div class="stat-box">
+            <div class="stat-row"><span class="stat-label">HP</span><span class="stat-track"><i class="c-hp" id="rHpBar"></i></span><span class="stat-val" id="rHp"></span></div>
+            <div class="stat-row"><span class="stat-label">こうげき</span><span class="stat-track"><i class="c-atk" id="rAtkBar"></i></span><span class="stat-val" id="rAtk"></span></div>
+            <div class="stat-row"><span class="stat-label">ぼうぎょ</span><span class="stat-track"><i class="c-def" id="rDefBar"></i></span><span class="stat-val" id="rDef"></span></div>
+            <div class="stat-row"><span class="stat-label">すばやさ</span><span class="stat-track"><i class="c-spd" id="rSpdBar"></i></span><span class="stat-val" id="rSpd"></span></div>
           </div>
           <button class="btn-main" id="btnAdopt">牧場に迎える</button>
         </div>
@@ -92,10 +94,16 @@
 
     <!-- ホーム（コレクション）画面 -->
     <section class="screen" id="screen-home">
-      <div class="card">
-        <div class="mini" style="margin-bottom:8px;" id="collectionHint">タップで選択・ダブルタップでステータス確認</div>
+      <div class="card book">
+        <div class="book-head">
+          <h2 class="card-title">なかまのシール帳</h2>
+          <span class="count-chip" id="collectionCount"></span>
+        </div>
+        <p class="mini hint" id="collectionHint">タップで選択・ダブルタップでステータス確認</p>
         <div class="grid" id="collectionGrid"></div>
-        <div class="mini center" id="emptyMsg" style="padding:20px 0; display:none;">まだ仲間がいないよ。「生み出す」タブから最初の1匹を迎えよう!</div>
+        <div class="empty" id="emptyMsg" style="display:none;">
+          <p>まだ仲間がいないよ。<br>「生み出す」から最初の1匹を迎えよう!</p>
+        </div>
       </div>
       <button class="btn-main" id="btnGoBattle">選んだ仲間でバトルへ</button>
       <button class="btn-sub" id="btnBattleVsOwn">仲間同士・対人で戦わせる</button>
@@ -104,27 +112,33 @@
 
     <!-- バトル画面 -->
     <section class="screen" id="screen-battle">
-      <div class="card">
+      <div class="card battle-card">
         <div class="battle-field">
-          <div class="fighter">
-            <div class="mini" id="enemyName">やせいの ???</div>
-            <div class="mini" id="enemyIndiv" style="font-size:10px;"></div>
-            <div id="enemySvg" class="mon-stage" style="height:110px;"></div>
-            <div class="hpbar-wrap"><div class="hpbar-bg"><div class="hpbar" id="enemyHpBar"></div></div></div>
-            <div class="mini" id="enemyHpText"></div>
+          <div class="fighter enemy">
+            <div class="nameplate">
+              <div class="fighter-name" id="enemyName">やせいの ???</div>
+              <div class="fighter-indiv" id="enemyIndiv"></div>
+            </div>
+            <div id="enemySvg" class="mon-stage battle-stage"></div>
+            <div class="hpbar-bg"><div class="hpbar" id="enemyHpBar"></div></div>
+            <div class="hp-text" id="enemyHpText"></div>
           </div>
-          <div class="fighter">
-            <div class="mini" id="playerName">-</div>
-            <div class="mini" id="playerIndiv" style="font-size:10px;"></div>
-            <div id="playerSvg" class="mon-stage" style="height:110px;"></div>
-            <div class="hpbar-wrap"><div class="hpbar-bg"><div class="hpbar" id="playerHpBar"></div></div></div>
-            <div class="mini" id="playerHpText"></div>
+          <div class="vs" aria-hidden="true">VS</div>
+          <div class="result-stamp hidden" id="battleStamp" aria-live="polite"></div>
+          <div class="fighter player">
+            <div class="nameplate">
+              <div class="fighter-name" id="playerName">-</div>
+              <div class="fighter-indiv" id="playerIndiv"></div>
+            </div>
+            <div id="playerSvg" class="mon-stage battle-stage"></div>
+            <div class="hpbar-bg"><div class="hpbar" id="playerHpBar"></div></div>
+            <div class="hp-text" id="playerHpText"></div>
           </div>
         </div>
-        <div class="log" id="battleLog"></div>
+        <div class="log" id="battleLog" aria-live="polite"></div>
         <div class="actions" id="battleActions">
-          <button id="actAttack">たたかう</button>
-          <button id="actRun">にげる</button>
+          <button id="actAttack" class="act-attack">たたかう</button>
+          <button id="actRun" class="act-run">にげる</button>
         </div>
         <button class="btn-main hidden" id="btnBattleResult">けっかへ</button>
       </div>
@@ -135,30 +149,39 @@
   <div id="toastArea"></div>
 
   <div id="monsterDetailModal" class="modal-overlay hidden">
-    <div class="modal-card">
-      <button class="modal-close" id="closeMonsterDetail">×</button>
-      <div class="center mon-stage" id="detailSvg" style="height:130px;"></div>
-      <div class="center" style="font-weight:700; font-size:16px; margin-top:6px;" id="detailName"></div>
-      <div class="center mini" id="detailLv"></div>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="detailName">
+      <button class="modal-close" id="closeMonsterDetail" aria-label="とじる">×</button>
+      <div class="mon-stage" id="detailSvg" style="height:150px;"></div>
+      <div class="detail-name" id="detailName"></div>
+      <div class="center"><span class="lv-chip" id="detailLv"></span></div>
       <div class="center" style="margin-top:8px;">
         <span class="badge" id="detailIndiv"></span>
       </div>
-      <div class="mini center" id="detailIndivDesc" style="margin:6px 0 12px;"></div>
-      <div class="card" style="background:var(--card2); text-align:left; margin-bottom:0;">
-        <div class="stat-row"><span>HP</span><span id="dHp"></span></div>
-        <div class="stat-row"><span>こうげき</span><span id="dAtk"></span></div>
-        <div class="stat-row"><span>ぼうぎょ</span><span id="dDef"></span></div>
-        <div class="stat-row"><span>すばやさ</span><span id="dSpd"></span></div>
-        <div class="stat-row"><span>けいけんち</span><span id="dExp"></span></div>
-        <div class="stat-row"><span>せんせき</span><span id="dRecord"></span></div>
+      <p class="mini indiv-desc" id="detailIndivDesc"></p>
+      <div class="stat-box">
+        <div class="stat-row"><span class="stat-label">HP</span><span class="stat-track"><i class="c-hp" id="dHpBar"></i></span><span class="stat-val" id="dHp"></span></div>
+        <div class="stat-row"><span class="stat-label">こうげき</span><span class="stat-track"><i class="c-atk" id="dAtkBar"></i></span><span class="stat-val" id="dAtk"></span></div>
+        <div class="stat-row"><span class="stat-label">ぼうぎょ</span><span class="stat-track"><i class="c-def" id="dDefBar"></i></span><span class="stat-val" id="dDef"></span></div>
+        <div class="stat-row"><span class="stat-label">すばやさ</span><span class="stat-track"><i class="c-spd" id="dSpdBar"></i></span><span class="stat-val" id="dSpd"></span></div>
+        <div class="stat-row plain"><span class="stat-label">けいけんち</span><span class="stat-val" id="dExp"></span></div>
+        <div class="stat-row plain"><span class="stat-label">せんせき</span><span class="stat-val" id="dRecord"></span></div>
       </div>
     </div>
   </div>
 
-  <nav class="tabs">
-    <button data-screen="screen-create" class="tabbtn active"><span class="ic">✨</span>生み出す</button>
-    <button data-screen="screen-home" class="tabbtn"><span class="ic">🏠</span>牧場</button>
-    <button data-screen="screen-battle" class="tabbtn" id="tabBattle"><span class="ic">⚔️</span>バトル</button>
+  <nav class="tabs" aria-label="メニュー">
+    <button data-screen="screen-create" class="tabbtn active">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.2 6.3 6.3 2.2-6.3 2.2L12 19.5l-2.2-6.3L3.5 11l6.3-2.2z"/><circle cx="19" cy="19" r="2"/></svg>
+      生み出す
+    </button>
+    <button data-screen="screen-home" class="tabbtn">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11L12 4l8.5 7v8.5a1 1 0 0 1-1 1h-5v-6h-5v6h-5a1 1 0 0 1-1-1z"/></svg>
+      牧場
+    </button>
+    <button data-screen="screen-battle" class="tabbtn" id="tabBattle">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3l9 9-2 2-9-9V3zM20 3h2v2l-7.5 7.5-2-2zM6.5 15.5l2 2-3 3-2-2zM17.5 15.5l3 3-2 2-3-3zM8 14l2 2M16 14l-2 2"/></svg>
+      バトル
+    </button>
   </nav>
 </div>
 

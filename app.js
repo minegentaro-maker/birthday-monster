@@ -80,6 +80,37 @@
     };
   }
 
+  /* ---------- 色づくり ----------
+     乱数で決まった色相(0〜359)を、パステルの10系統に均等に割り当てる。
+     12°ずつ30スロットに分け、スロット番号×7 mod 10 で系統を選ぶので
+     どの系統も同じ確率(3スロットずつ)になり、近い色相どうしも別の系統に散らばる。
+     スロット内の位置で色相を少しだけずらし、同じ系統でもまったく同じ色にはならない。
+     見た目だけの変換なので、同じ名前と誕生日からは必ず同じ色になる */
+  const HUE_FAMILIES = [
+    {h:340, s:82, l:74}, // ピンク
+    {h:8,   s:86, l:72}, // コーラル
+    {h:26,  s:92, l:72}, // ピーチ
+    {h:48,  s:95, l:66}, // レモン（黄色はこの1系統だけ）
+    {h:152, s:58, l:64}, // ミント
+    {h:178, s:60, l:60}, // ティール
+    {h:202, s:82, l:70}, // スカイ
+    {h:228, s:82, l:75}, // ペリウィンクル
+    {h:314, s:70, l:73}, // オーキッド（緑系がミント・ティールと重なりすぎるのでリーフから変更）
+    {h:286, s:66, l:70}  // グレープ
+  ];
+  function monsterPalette(rawHue){
+    const raw = ((Math.round(rawHue) % 360) + 360) % 360;
+    const slot = Math.floor(raw / 12);
+    const fam = HUE_FAMILIES[(slot * 7) % HUE_FAMILIES.length];
+    const jitter = Math.round(((raw % 12) / 11 - 0.5) * 12); // -6〜+6°
+    const h = (fam.h + jitter + 360) % 360;
+    return {
+      c1: `hsl(${h}, ${fam.s}%, ${fam.l}%)`,
+      c2: `hsl(${(h + 16) % 360}, 95%, 91%)`,
+      dark: `hsl(${(h + 350) % 360}, ${Math.min(92, fam.s + 6)}%, ${fam.l - 18}%)`
+    };
+  }
+
   function generateMonster(ownerName, birthday, opts){
     opts = opts || {};
     const seedStr = (ownerName||"") + "|" + (birthday||"");
@@ -88,8 +119,9 @@
     const individualityIdx = Math.floor(rng()*INDIVIDUALITIES.length);
 
     const hue = Math.floor(rng()*360);
-    const color1 = `hsl(${hue}, 70%, 65%)`;
-    const color2 = `hsl(${(hue+40)%360}, 85%, 88%)`;
+    const pal = monsterPalette(hue);
+    const color1 = pal.c1;
+    const color2 = pal.c2;
 
     const body = {
       bodyType: Math.floor(rng()*8),
@@ -144,75 +176,85 @@
     // 同時に描画されてもグラデーションIDが衝突しないよう、呼び出しごとに一意なIDにする
     const gid = "g" + mon.id.replace(/[^a-zA-Z0-9]/g,"") + "_" + (svgRenderSeq++);
     const hue = mon.hue != null ? mon.hue : parseInt((mon.color1.match(/hsl\((\d+)/) || [0,0])[1], 10);
-    const colorDark = `hsl(${hue}, 55%, 40%)`;
-    const rim = `stroke="${colorDark}" stroke-width="2" stroke-opacity="0.35"`;
-    let body = "";
-    switch(mon.body.bodyType){
-      case 0: body = `<circle cx="60" cy="70" r="38" fill="url(#${gid})" ${rim}/>`; break;
-      case 1: body = `<rect x="22" y="32" width="76" height="76" rx="28" fill="url(#${gid})" ${rim}/>`; break;
-      case 2: body = `<ellipse cx="60" cy="68" rx="32" ry="42" fill="url(#${gid})" ${rim}/>`; break;
-      case 3: body = `<path d="M60 26 L82 40 L94 66 L82 96 L60 110 L38 96 L26 66 L38 40 Z" fill="url(#${gid})" ${rim}/>`; break;
-      case 5: body = `<path d="M60 26 L70 55 L102 55 L76 74 L86 106 L60 87 L34 106 L44 74 L18 55 L50 55 Z" fill="url(#${gid})" ${rim}/>`; break;
-      case 6: body = `<circle cx="40" cy="58" r="18" fill="url(#${gid})" ${rim}/><circle cx="60" cy="50" r="22" fill="url(#${gid})" ${rim}/><circle cx="82" cy="58" r="18" fill="url(#${gid})" ${rim}/><circle cx="50" cy="82" r="24" fill="url(#${gid})" ${rim}/><circle cx="75" cy="82" r="22" fill="url(#${gid})" ${rim}/>`; break;
-      case 7: body = `<path d="M20 34 L100 34 L60 112 Z" fill="url(#${gid})" ${rim}/>`; break;
-      default: body = `<circle cx="42" cy="74" r="28" fill="url(#${gid})" ${rim}/><circle cx="60" cy="62" r="34" fill="url(#${gid})" ${rim}/><circle cx="80" cy="76" r="26" fill="url(#${gid})" ${rim}/>`;
-    }
-    const shadow = `<ellipse cx="60" cy="112" rx="30" ry="7" fill="#000" opacity="0.12"/>`;
-    const gloss = `<ellipse cx="45" cy="48" rx="13" ry="17" fill="#fff" opacity="0.32" transform="rotate(-18 45 48)"/>`;
-    const blush = `<ellipse cx="38" cy="78" rx="7" ry="4" fill="${mon.color1}" opacity="0.55"/><ellipse cx="82" cy="78" rx="7" ry="4" fill="${mon.color1}" opacity="0.55"/>`;
+    // 保存済みの古い色ではなく、色相から毎回パステル配色を作り直す
+    const pal = monsterPalette(hue);
+    const C1 = pal.c1, C2 = pal.c2, colorDark = pal.dark;
+    const INK = "#43305e";
+    // 輪郭線: 同じ形を太いインク線で下に敷き、上に塗りだけを重ねる。
+    // 円を重ねた体型でも内側に線が出ず、外周だけがシールのように縁取られる
+    const bodyShape = (F) => {
+      switch(mon.body.bodyType){
+        case 0: return `<circle cx="60" cy="70" r="38" ${F}/>`;
+        case 1: return `<rect x="22" y="32" width="76" height="76" rx="28" ${F}/>`;
+        case 2: return `<ellipse cx="60" cy="68" rx="32" ry="42" ${F}/>`;
+        case 3: return `<path d="M60 26 L82 40 L94 66 L82 96 L60 110 L38 96 L26 66 L38 40 Z" stroke-linejoin="round" ${F}/>`;
+        case 5: return `<path d="M60 26 L70 55 L102 55 L76 74 L86 106 L60 87 L34 106 L44 74 L18 55 L50 55 Z" stroke-linejoin="round" ${F}/>`;
+        case 6: return `<circle cx="40" cy="58" r="18" ${F}/><circle cx="60" cy="50" r="22" ${F}/><circle cx="82" cy="58" r="18" ${F}/><circle cx="50" cy="82" r="24" ${F}/><circle cx="75" cy="82" r="22" ${F}/>`;
+        case 7: return `<path d="M20 34 L100 34 L60 112 Z" stroke-linejoin="round" ${F}/>`;
+        default: return `<circle cx="42" cy="74" r="28" ${F}/><circle cx="60" cy="62" r="34" ${F}/><circle cx="80" cy="76" r="26" ${F}/>`;
+      }
+    };
+    const body = bodyShape(`fill="${INK}" stroke="${INK}" stroke-width="5"`) + bodyShape(`fill="url(#${gid})"`);
+    const shadow = "";
+    const gloss = `<ellipse cx="45" cy="48" rx="10" ry="14" fill="#fff" opacity="0.45" transform="rotate(-18 45 48)"/>`;
+    // ほっぺ: 白を下に敷いてからピンクを重ね、黄色や緑の体でも濁らずピンクに見せる
+    const blush = [36, 84].map(cx =>
+      `<ellipse cx="${cx}" cy="76" rx="7.5" ry="4.5" fill="#fff" opacity="0.55"/><ellipse cx="${cx}" cy="76" rx="7" ry="4" fill="#ff5c93" opacity="0.6"/>`
+    ).join("");
     let ears = "";
+    const ES = `stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"`;
     switch(mon.body.earType){
-      case 1: ears = `<circle cx="34" cy="32" r="11" fill="${mon.color1}"/><circle cx="86" cy="32" r="11" fill="${mon.color1}"/>`; break;
-      case 2: ears = `<path d="M32 40 L22 12 L46 30 Z" fill="${mon.color1}"/><path d="M88 40 L98 12 L74 30 Z" fill="${mon.color1}"/>`; break;
-      case 3: ears = `<line x1="60" y1="30" x2="60" y2="10" stroke="${mon.color1}" stroke-width="4"/><circle cx="60" cy="8" r="6" fill="${mon.color2}"/>`; break;
-      case 4: ears = `<ellipse cx="26" cy="70" rx="12" ry="20" fill="${mon.color2}" opacity="0.85" transform="rotate(-18 26 70)"/><ellipse cx="94" cy="70" rx="12" ry="20" fill="${mon.color2}" opacity="0.85" transform="rotate(18 94 70)"/>`; break;
-      case 5: ears = `<path d="M40 34 Q30 6 54 24 Z" fill="${mon.color1}"/><path d="M80 34 Q90 6 66 24 Z" fill="${mon.color1}"/>`; break;
-      case 6: ears = `<path d="M24 58 Q12 46 26 74 Z" fill="${mon.color1}"/><path d="M96 58 Q108 46 94 74 Z" fill="${mon.color1}"/>`; break;
-      case 7: ears = `<path d="M40 36 L34 10 L52 28 Z" fill="${mon.color1}"/><path d="M84 36 L94 8 L72 26 Z" fill="${mon.color1}"/>`; break;
-      case 8: ears = `<path d="M60 8 L72 42 L48 42 Z" fill="${mon.color2}"/>`; break;
+      case 1: ears = `<circle cx="34" cy="32" r="11" fill="${C1}" ${ES}/><circle cx="86" cy="32" r="11" fill="${C1}" ${ES}/>`; break;
+      case 2: ears = `<path d="M32 40 L22 12 L46 30 Z" fill="${C1}" ${ES}/><path d="M88 40 L98 12 L74 30 Z" fill="${C1}" ${ES}/>`; break;
+      case 3: ears = `<line x1="60" y1="32" x2="60" y2="10" stroke="${INK}" stroke-width="3" stroke-linecap="round"/><circle cx="60" cy="8" r="6" fill="${C2}" ${ES}/>`; break;
+      case 4: ears = `<ellipse cx="26" cy="70" rx="12" ry="20" fill="${C2}" transform="rotate(-18 26 70)" ${ES}/><ellipse cx="94" cy="70" rx="12" ry="20" fill="${C2}" transform="rotate(18 94 70)" ${ES}/>`; break;
+      case 5: ears = `<path d="M40 34 Q30 6 54 24 Z" fill="${C1}" ${ES}/><path d="M80 34 Q90 6 66 24 Z" fill="${C1}" ${ES}/>`; break;
+      case 6: ears = `<path d="M24 58 Q12 46 26 74 Z" fill="${C1}" ${ES}/><path d="M96 58 Q108 46 94 74 Z" fill="${C1}" ${ES}/>`; break;
+      case 7: ears = `<path d="M40 36 L34 10 L52 28 Z" fill="${C1}" ${ES}/><path d="M84 36 L94 8 L72 26 Z" fill="${C1}" ${ES}/>`; break;
+      case 8: ears = `<path d="M60 8 L72 42 L48 42 Z" fill="${C2}" ${ES}/>`; break;
       default: ears = "";
     }
     let eyes;
     if (mon.body.eyeType === 1){
-      eyes = `<path d="M40 64 Q46 58 52 64" stroke="#2a1147" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M68 64 Q74 58 80 64" stroke="#2a1147" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+      eyes = `<path d="M40 64 Q46 58 52 64" stroke="${INK}" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M68 64 Q74 58 80 64" stroke="${INK}" stroke-width="3" fill="none" stroke-linecap="round"/>`;
     } else if (mon.body.eyeType === 2){
-      eyes = `<circle cx="46" cy="64" r="7" fill="#fff"/><circle cx="46" cy="64" r="3" fill="#2a1147"/><circle cx="74" cy="64" r="7" fill="#fff"/><circle cx="74" cy="64" r="3" fill="#2a1147"/><circle cx="43" cy="61" r="1.6" fill="#fff"/><circle cx="71" cy="61" r="1.6" fill="#fff"/>`;
+      eyes = `<circle cx="46" cy="64" r="7" fill="#fff"/><circle cx="46" cy="64" r="3" fill="${INK}"/><circle cx="74" cy="64" r="7" fill="#fff"/><circle cx="74" cy="64" r="3" fill="${INK}"/><circle cx="43" cy="61" r="1.6" fill="#fff"/><circle cx="71" cy="61" r="1.6" fill="#fff"/>`;
     } else if (mon.body.eyeType === 3){
-      eyes = `<circle cx="46" cy="64" r="6" fill="none" stroke="#2a1147" stroke-width="2"/><circle cx="48" cy="62" r="2.5" fill="#2a1147"/><circle cx="74" cy="64" r="6" fill="none" stroke="#2a1147" stroke-width="2"/><circle cx="76" cy="62" r="2.5" fill="#2a1147"/>`;
+      eyes = `<circle cx="46" cy="64" r="6" fill="none" stroke="${INK}" stroke-width="2"/><circle cx="48" cy="62" r="2.5" fill="${INK}"/><circle cx="74" cy="64" r="6" fill="none" stroke="${INK}" stroke-width="2"/><circle cx="76" cy="62" r="2.5" fill="${INK}"/>`;
     } else if (mon.body.eyeType === 4){
-      eyes = `<ellipse cx="46" cy="64" rx="6" ry="7" fill="none" stroke="#2a1147" stroke-width="2"/><ellipse cx="74" cy="63" rx="5" ry="9" fill="none" stroke="#2a1147" stroke-width="2" transform="rotate(15 74 63)"/>`;
+      eyes = `<ellipse cx="46" cy="64" rx="6" ry="7" fill="none" stroke="${INK}" stroke-width="2"/><ellipse cx="74" cy="63" rx="5" ry="9" fill="none" stroke="${INK}" stroke-width="2" transform="rotate(15 74 63)"/>`;
     } else if (mon.body.eyeType === 5){
-      eyes = `<path d="M46 58 L46 70 M40 64 L52 64 M42 60 L50 68 M50 60 L42 68" stroke="#2a1147" stroke-width="2"/><path d="M74 58 L74 70 M68 64 L80 64 M70 60 L78 68 M78 60 L70 68" stroke="#2a1147" stroke-width="2"/>`;
+      eyes = `<path d="M46 58 L46 70 M40 64 L52 64 M42 60 L50 68 M50 60 L42 68" stroke="${INK}" stroke-width="2"/><path d="M74 58 L74 70 M68 64 L80 64 M70 60 L78 68 M78 60 L70 68" stroke="${INK}" stroke-width="2"/>`;
     } else if (mon.body.eyeType === 6){
-      eyes = `<path d="M40 60 L52 66" stroke="#2a1147" stroke-width="3" stroke-linecap="round"/><path d="M80 60 L68 66" stroke="#2a1147" stroke-width="3" stroke-linecap="round"/>`;
+      eyes = `<path d="M40 60 L52 66" stroke="${INK}" stroke-width="3" stroke-linecap="round"/><path d="M80 60 L68 66" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
     } else if (mon.body.eyeType === 7){
-      eyes = `<path d="M40 58 L52 64 L40 70" stroke="#2a1147" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M80 58 L68 64 L80 70" stroke="#2a1147" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+      eyes = `<path d="M40 58 L52 64 L40 70" stroke="${INK}" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M80 58 L68 64 L80 70" stroke="${INK}" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
     } else if (mon.body.eyeType === 8){
-      eyes = `<circle cx="46" cy="64" r="2.5" fill="#2a1147"/><circle cx="74" cy="64" r="2.5" fill="#2a1147"/>`;
+      eyes = `<circle cx="46" cy="64" r="2.5" fill="${INK}"/><circle cx="74" cy="64" r="2.5" fill="${INK}"/>`;
     } else {
-      eyes = `<circle cx="46" cy="64" r="6" fill="#2a1147"/><circle cx="74" cy="64" r="6" fill="#2a1147"/><circle cx="44" cy="62" r="1.6" fill="#fff"/><circle cx="72" cy="62" r="1.6" fill="#fff"/>`;
+      eyes = `<circle cx="46" cy="64" r="6" fill="${INK}"/><circle cx="74" cy="64" r="6" fill="${INK}"/><circle cx="44" cy="62" r="1.6" fill="#fff"/><circle cx="72" cy="62" r="1.6" fill="#fff"/>`;
     }
     let mouth;
     switch(mon.body.mouthType){
-      case 1: mouth = `<path d="M50 92 Q60 85 70 92" stroke="#2a1147" stroke-width="2.5" fill="none" stroke-linecap="round"/>`; break;
-      case 2: mouth = `<ellipse cx="60" cy="90" rx="8" ry="6" fill="none" stroke="#2a1147" stroke-width="2"/>`; break;
-      case 3: mouth = `<path d="M48 90 L72 90" stroke="#2a1147" stroke-width="2.5" stroke-linecap="round"/>`; break;
-      case 4: mouth = `<path d="M50 88 L70 88 L60 100 Z" fill="#2a1147"/>`; break;
-      case 5: mouth = `<rect x="52" y="86" width="16" height="7" rx="2" fill="none" stroke="#2a1147" stroke-width="2"/>`; break;
-      case 6: mouth = `<circle cx="60" cy="90" r="2" fill="#2a1147"/>`; break;
-      default: mouth = `<path d="M50 88 Q60 95 70 88" stroke="#2a1147" stroke-width="2.5" fill="none" stroke-linecap="round"/>`;
+      case 1: mouth = `<path d="M50 92 Q60 85 70 92" stroke="${INK}" stroke-width="2.5" fill="none" stroke-linecap="round"/>`; break;
+      case 2: mouth = `<ellipse cx="60" cy="90" rx="8" ry="6" fill="none" stroke="${INK}" stroke-width="2"/>`; break;
+      case 3: mouth = `<path d="M48 90 L72 90" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/>`; break;
+      case 4: mouth = `<path d="M50 88 L70 88 L60 100 Z" fill="${INK}"/>`; break;
+      case 5: mouth = `<rect x="52" y="86" width="16" height="7" rx="2" fill="none" stroke="${INK}" stroke-width="2"/>`; break;
+      case 6: mouth = `<circle cx="60" cy="90" r="2" fill="${INK}"/>`; break;
+      default: mouth = `<path d="M50 88 Q60 95 70 88" stroke="${INK}" stroke-width="2.5" fill="none" stroke-linecap="round"/>`;
     }
     let pattern = "";
     if (mon.body.patternType === 1){
-      pattern = `<circle cx="45" cy="80" r="5" fill="${mon.color2}" opacity="0.7"/><circle cx="75" cy="55" r="4" fill="${mon.color2}" opacity="0.7"/><circle cx="70" cy="90" r="4" fill="${mon.color2}" opacity="0.7"/>`;
+      pattern = `<circle cx="45" cy="80" r="5" fill="${C2}" opacity="0.7"/><circle cx="75" cy="55" r="4" fill="${C2}" opacity="0.7"/><circle cx="70" cy="90" r="4" fill="${C2}" opacity="0.7"/>`;
     } else if (mon.body.patternType === 2){
-      pattern = `<path d="M30 60 L45 45" stroke="${mon.color2}" stroke-width="4" opacity="0.6"/><path d="M75 45 L90 60" stroke="${mon.color2}" stroke-width="4" opacity="0.6"/>`;
+      pattern = `<path d="M30 60 L45 45" stroke="${C2}" stroke-width="4" opacity="0.6"/><path d="M75 45 L90 60" stroke="${C2}" stroke-width="4" opacity="0.6"/>`;
     } else if (mon.body.patternType === 3){
-      pattern = `<ellipse cx="60" cy="82" rx="16" ry="20" fill="${mon.color2}" opacity="0.6"/>`;
+      pattern = `<ellipse cx="60" cy="82" rx="16" ry="20" fill="${C2}" opacity="0.6"/>`;
     }
     return `<svg width="${size}" height="${size}" viewBox="0 0 120 120">
       <defs><radialGradient id="${gid}" cx="35%" cy="30%" r="75%">
-        <stop offset="0%" stop-color="${mon.color2}"/><stop offset="55%" stop-color="${mon.color1}"/><stop offset="100%" stop-color="${colorDark}"/>
+        <stop offset="0%" stop-color="${C2}"/><stop offset="55%" stop-color="${C1}"/><stop offset="100%" stop-color="${colorDark}"/>
       </radialGradient></defs>
       ${shadow}${ears}${body}${gloss}${pattern}${blush}${eyes}${mouth}
     </svg>`;
@@ -281,7 +323,7 @@
   function showScreen(id){
     document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
     $(id).classList.add("active");
-    document.querySelectorAll(".tabbtn").forEach(b=>b.classList.toggle("active", b.dataset.screen===id));
+    document.querySelectorAll(".tabbtn").forEach(b=>b.classList.toggle("active", b.dataset.screen===(id==="screen-reveal" ? "screen-create" : id)));
     if (id === "screen-home"){
       renderCollection();
       updateCollectionHint();
@@ -383,15 +425,21 @@
     const grid = $("collectionGrid");
     grid.innerHTML = "";
     $("emptyMsg").style.display = state.monsters.length ? "none" : "block";
+    $("collectionCount").textContent = state.monsters.length + "ひき";
     state.monsters.forEach(m=>{
       const div = document.createElement("div");
       div.className = "mon-card" + (m.id===selectedId ? " selected" : "");
       div.innerHTML = `
-        <button class="del" data-id="${m.id}">×</button>
-        ${renderMonsterSvg(m, 64)}
+        <button class="del" data-id="${m.id}" aria-label="${escapeHtml(m.nickname)} を手放す">×</button>
+        ${renderMonsterSvg(m, 84)}
         <div class="nm">${escapeHtml(m.nickname)}</div>
-        <div class="lv">Lv.${m.level} ${indivName(m)}</div>
+        <div class="lv"><b>Lv.${m.level}</b><span>${indivName(m)}</span></div>
+        <button class="more" type="button"><span>くわしく</span></button>
       `;
+      div.querySelector(".more").addEventListener("click", (e)=>{
+        e.stopPropagation();
+        showMonsterDetail(m);
+      });
       div.addEventListener("click", (e)=>{
         if (e.target.classList.contains("del")) return;
         if (pickingOpponent){
@@ -428,11 +476,18 @@
   function escapeHtml(s){
     return s.replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   }
+  // バーの長さはLv1時点のおおよその上限(HP1000/こうげき・すばやさ500/ぼうぎょ75%)を満タンとする
+  const STAT_BAR_MAX = {Hp:1000, Atk:500, Def:75, Spd:500};
   function fillStats(prefix, stats){
-    $(prefix+"Hp").textContent = stats.hp;
-    $(prefix+"Atk").textContent = stats.atk;
-    $(prefix+"Def").textContent = stats.defPct + "%";
-    $(prefix+"Spd").textContent = stats.spd;
+    const vals = {Hp:stats.hp, Atk:stats.atk, Def:stats.defPct, Spd:stats.spd};
+    Object.keys(vals).forEach(k=>{
+      $(prefix+k).textContent = k === "Def" ? vals[k] + "%" : vals[k];
+      const bar = $(prefix+k+"Bar");
+      if (!bar) return;
+      bar.style.width = "0%";
+      const pct = Math.max(4, Math.min(100, vals[k] / STAT_BAR_MAX[k] * 100));
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{ bar.style.width = pct + "%"; }));
+    });
   }
   function showMonsterDetail(m){
     const stats = effectiveStats(m);
@@ -462,15 +517,16 @@
   function updateCollectionHint(){
     $("collectionHint").textContent = pickingOpponent
       ? "対戦相手にする仲間をタップしてね"
-      : "タップで選択・ダブルタップでステータス確認";
+      : "タップでえらぶ・「くわしく」でステータスを見る";
     $("btnCancelPickOpponent").classList.toggle("hidden", !pickingOpponent);
+    $("collectionGrid").classList.toggle("picking", pickingOpponent);
+    $("collectionHint").classList.toggle("picking", pickingOpponent);
   }
   $("btnBattleVsOwn").addEventListener("click", ()=>{
     if (!selectedId){ showToast("まず1匹目(自分)を選んでね"); return; }
     if (state.monsters.length < 2){ showToast("仲間が2匹以上いないと対戦できないよ"); return; }
     pickingOpponent = true;
     updateCollectionHint();
-    showToast("対戦相手にする仲間をタップしてね");
   });
   $("btnCancelPickOpponent").addEventListener("click", ()=>{
     pickingOpponent = false;
@@ -509,16 +565,17 @@
     }
 
     battle = { player: makeCtx(player, pStats), enemy: makeCtx(enemyMon, eStats), over: false, vsOwn: !!opponentId };
-    $("playerSvg").innerHTML = renderMonsterSvg(player, 90);
-    $("enemySvg").innerHTML = renderMonsterSvg(enemyMon, 90);
-    $("playerSvg").classList.remove("fainted");
-    $("enemySvg").classList.remove("fainted");
+    $("playerSvg").innerHTML = renderMonsterSvg(player, 112);
+    $("enemySvg").innerHTML = renderMonsterSvg(enemyMon, 112);
+    $("playerSvg").classList.remove("fainted","attack-left","attack-right","hit-shake");
+    $("enemySvg").classList.remove("fainted","attack-left","attack-right","hit-shake");
     $("playerName").textContent = `${player.nickname} Lv.${player.level}`;
     $("enemyName").textContent = opponentId ? `${enemyMon.nickname} Lv.${enemyMon.level}` : enemyMon.nickname;
     $("playerIndiv").textContent = "個性: " + indivName(player);
     $("enemyIndiv").textContent = "個性: " + indivName(enemyMon);
     $("battleLog").innerHTML = "";
     $("btnBattleResult").classList.add("hidden");
+    setStamp(null);
     $("battleActions").style.display = "grid";
     setActionsEnabled(true);
     logMsg(arriveMsg);
@@ -676,6 +733,25 @@
     $("actAttack").disabled = !enabled;
     $("actRun").disabled = !enabled;
   }
+  const ATTACK_ANIM_MS = 220;
+  function clearAttackAnim(stage){
+    // attack-left/attack-right/hit-shakeは同じsvgに対するCSSアニメーションを
+    // 奪い合うので、常にどれか1つだけが付いている状態にする
+    stage.classList.remove("attack-left","attack-right","hit-shake");
+  }
+  function playAttackMotion(turn){
+    const atkStage = turn === "player" ? $("playerSvg") : $("enemySvg");
+    const defStage = turn === "player" ? $("enemySvg") : $("playerSvg");
+    const lungeClass = turn === "player" ? "attack-left" : "attack-right";
+    clearAttackAnim(atkStage);
+    void atkStage.offsetWidth; // アニメーションをリスタートさせるための強制リフロー
+    atkStage.classList.add(lungeClass);
+    setTimeout(()=>{
+      clearAttackAnim(defStage);
+      void defStage.offsetWidth;
+      defStage.classList.add("hit-shake");
+    }, ATTACK_ANIM_MS);
+  }
   function playerAction(){
     if (!battle || battle.over) return;
     const pAlwaysFirst = findIndiv(battle.player.mon, "alwaysFirst");
@@ -694,11 +770,14 @@
         return;
       }
       const turn = order[i++];
-      if (turn === "player") doTurn(battle.player, battle.enemy);
-      else doTurn(battle.enemy, battle.player);
-      updateBars();
-      checkEnd();
-      if (!battle.over) setTimeout(stepNext, 700);
+      playAttackMotion(turn);
+      setTimeout(()=>{
+        if (turn === "player") doTurn(battle.player, battle.enemy);
+        else doTurn(battle.enemy, battle.player);
+        updateBars();
+        checkEnd();
+        if (!battle.over) setTimeout(stepNext, 480);
+      }, ATTACK_ANIM_MS);
     }
     stepNext();
   }
@@ -714,6 +793,12 @@
       logMsg(`${atkCtx.mon.nickname} の こうげきが あがった!`);
     }
   }
+  // 決着時にバトル場の上へ「かち!」などのシールを貼る（表示のみ）
+  function setStamp(kind){
+    const el = $("battleStamp");
+    el.className = "result-stamp" + (kind ? " " + kind : " hidden");
+    el.textContent = kind === "win" ? "かち!" : kind === "lose" ? "まけ…" : kind === "run" ? "にげた" : "";
+  }
   function showBattleResult(){
     $("battleActions").style.display = "none";
     $("btnBattleResult").classList.remove("hidden");
@@ -723,6 +808,7 @@
       battle.over = true;
       showBattleResult();
       $("enemySvg").classList.add("fainted");
+      setStamp("win");
       battle.player.mon.wins++;
       if (battle.vsOwn){
         battle.enemy.mon.losses++;
@@ -738,6 +824,7 @@
       battle.over = true;
       showBattleResult();
       $("playerSvg").classList.add("fainted");
+      setStamp("lose");
       logMsg(`${battle.player.mon.nickname} は たおれてしまった… でも大丈夫、休めばまた戦える!`);
       battle.player.mon.losses++;
       if (battle.vsOwn) battle.enemy.mon.wins++;
@@ -766,6 +853,7 @@
     if (!battle || battle.over) return;
     logMsg("にげだした!");
     battle.over = true;
+    setStamp("run");
     showBattleResult();
   });
   $("btnBattleResult").addEventListener("click", ()=>{
@@ -780,6 +868,14 @@
     $("titleHero").innerHTML = renderMonsterSvg(heroMon, 160);
   }
   renderTitleHero();
+  // 生み出す画面の「だれが うまれるかな?」シルエット（毎回同じ3匹）
+  function renderMysteryRow(){
+    const seeds = [["mystery_a","2001-04-01"],["mystery_b","1999-08-08"],["mystery_c","2012-11-23"]];
+    $("mysteryRow").innerHTML = seeds.map(([n,b]) =>
+      `<div class="mystery-mon">${renderMonsterSvg(generateMonster(n,b), 72)}<span class="q" aria-hidden="true">?</span></div>`
+    ).join("");
+  }
+  renderMysteryRow();
   showScreen(state.monsters.length ? "screen-home" : "screen-create");
   $("btnTitleStart").addEventListener("click", ()=>{
     $("titleScreen").classList.add("hidden");
