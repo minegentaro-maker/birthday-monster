@@ -48,6 +48,10 @@
     <section class="screen" id="screen-create">
       <div class="card create-card">
         <h2 class="card-title">あたらしい仲間をよぶ</h2>
+        <div class="egg-bar">
+          <div class="egg-row" id="eggRow" role="img"></div>
+          <p class="egg-text" id="eggText"></p>
+        </div>
         <label for="inputName">なまえ</label>
         <input type="text" id="inputName" maxlength="12" placeholder="例）ゲンタロウ" autocomplete="off">
         <label for="inputBirthday">誕生日</label>
@@ -153,7 +157,7 @@
       <button class="modal-close" id="closeMonsterDetail" aria-label="とじる">×</button>
       <div class="mon-stage" id="detailSvg" style="height:150px;"></div>
       <div class="detail-name" id="detailName"></div>
-      <div class="center"><span class="lv-chip" id="detailLv"></span></div>
+      <div class="center"><span class="lv-chip" id="detailLv"></span> <i class="hidden" id="detailRarity"></i></div>
       <div class="center" style="margin-top:8px;">
         <span class="badge" id="detailIndiv"></span>
       </div>

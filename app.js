@@ -31,6 +31,22 @@
   ];
   const BONUS_INDIVIDUALITY_LEVEL = 15;
   const MAX_LEVEL = 50;        // レベル上限
+  /* たまご: 仲間を1匹呼ぶたびに1個つかう。10分ごとに1個たまり、最大5個まで */
+  const EGG_MAX = 5;
+  const EGG_INTERVAL_MS = 10 * 60 * 1000;
+  /* レア度: 孵化のたびに抽選（名前＋誕生日では決まらない）。HP・こうげき・すばやさに倍率がかかる */
+  const RARITIES = {
+    normal: {label:"",        mult:1.0},
+    kira:   {label:"キラ",     mult:1.1, chance:0.08},
+    gold:   {label:"ゴールド", mult:1.2, chance:0.03}
+  };
+  function rollRarity(){
+    const r = Math.random();
+    if (r < RARITIES.gold.chance) return "gold";
+    if (r < RARITIES.gold.chance + RARITIES.kira.chance) return "kira";
+    return "normal";
+  }
+  function rarityOf(mon){ return RARITIES[mon.rarity] ? mon.rarity : "normal"; }
   const VS_FLAT_LEVEL = 50;    // 仲間同士・対人戦では全員このレベルとして戦う（育成量の差をなくす）
   function findIndiv(mon, type){
     if (INDIVIDUALITIES[mon.individuality].type === type) return INDIVIDUALITIES[mon.individuality];
@@ -164,7 +180,7 @@
   }
   function effectiveStats(mon, levelOverride){
     const level = Math.min(MAX_LEVEL, levelOverride || mon.level);
-    const mult = levelMult(level);
+    const mult = levelMult(level) * RARITIES[rarityOf(mon)].mult;
     const defBonus = findIndiv(mon, "defBonus");
     let defPct = mon.baseStats.defPct + (level - 1) * 0.5;
     if (defBonus) defPct += defBonus.flat;
@@ -260,11 +276,32 @@
     } else if (mon.body.patternType === 3){
       pattern = `<ellipse cx="60" cy="82" rx="16" ry="20" fill="${C2}" opacity="0.6"/>`;
     }
-    return `<svg width="${size}" height="${size}" viewBox="0 0 120 120">
+    const rarity = rarityOf(mon);
+    const star = (x, y, r, fill, delay) =>
+      `<path class="twk" style="animation-delay:${delay}s" d="M${x} ${y-r} Q${x+r*0.18} ${y-r*0.18} ${x+r} ${y} Q${x+r*0.18} ${y+r*0.18} ${x} ${y+r} Q${x-r*0.18} ${y+r*0.18} ${x-r} ${y} Q${x-r*0.18} ${y-r*0.18} ${x} ${y-r} Z" fill="${fill}" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>`;
+    let rareDefs = "", rareOver = "";
+    if (rarity === "kira"){
+      // ホログラムシール: 体の形にそって虹色の光沢を重ね、まわりで星がまたたく
+      rareDefs = `<linearGradient id="${gid}h" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#ff9ec4"/><stop offset="25%" stop-color="#fff2a1"/><stop offset="50%" stop-color="#a6f0d4"/><stop offset="75%" stop-color="#a9d8ff"/><stop offset="100%" stop-color="#d4c2ff"/>
+      </linearGradient>`;
+      rareOver = bodyShape(`fill="url(#${gid}h)" opacity="0.5" style="mix-blend-mode:overlay"`)
+        + star(103, 24, 8, "#fff", 0) + star(15, 40, 6, "#fff2a1", 0.5) + star(104, 92, 5, "#fff", 1);
+    } else if (rarity === "gold"){
+      // ゴールドシール: 金色の光沢と王冠
+      rareDefs = `<linearGradient id="${gid}h" x1="0" y1="0" x2="0.4" y2="1">
+        <stop offset="0%" stop-color="#fff6c2"/><stop offset="45%" stop-color="#ffd84a"/><stop offset="100%" stop-color="#e8a316"/>
+      </linearGradient>`;
+      rareOver = bodyShape(`fill="url(#${gid}h)" opacity="0.38" style="mix-blend-mode:overlay"`)
+        + `<g transform="rotate(14 100 14)"><path d="M84 22 L86 6 L94 13 L100 3 L106 13 L114 6 L116 22 Z" fill="#ffd84a" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>`
+        + `<circle cx="100" cy="17" r="2.4" fill="#ff6f9f" stroke="${INK}" stroke-width="1.2"/></g>`
+        + star(14, 44, 6, "#ffd84a", 0.3);
+    }
+    return `<svg class="mon-svg rarity-${rarity}" width="${size}" height="${size}" viewBox="0 0 120 120">
       <defs><radialGradient id="${gid}" cx="35%" cy="30%" r="75%">
         <stop offset="0%" stop-color="${C2}"/><stop offset="55%" stop-color="${C1}"/><stop offset="100%" stop-color="${colorDark}"/>
-      </radialGradient></defs>
-      ${shadow}${ears}${body}${gloss}${pattern}${blush}${eyes}${mouth}
+      </radialGradient>${rareDefs}</defs>
+      ${shadow}${ears}${body}${gloss}${pattern}${rareOver}${blush}${eyes}${mouth}
     </svg>`;
   }
 
@@ -272,12 +309,14 @@
   function loadData(){
     try{
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return {monsters:[], lastVisit: Date.now()};
+      if (!raw) return {monsters:[], lastVisit: Date.now(), eggs: EGG_MAX, eggAt: Date.now()};
       const d = JSON.parse(raw);
       if (!d.monsters) d.monsters = [];
       if (!d.lastVisit) d.lastVisit = Date.now();
+      // たまご導入前のデータは満タンからスタート
+      if (typeof d.eggs !== "number"){ d.eggs = EGG_MAX; d.eggAt = Date.now(); }
       return d;
-    }catch(e){ return {monsters:[], lastVisit: Date.now()}; }
+    }catch(e){ return {monsters:[], lastVisit: Date.now(), eggs: EGG_MAX, eggAt: Date.now()}; }
   }
   function saveData(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
 
@@ -328,6 +367,51 @@
     saveData();
   });
 
+  /* ---------- たまご ---------- */
+  // eggAt = 次のたまごのカウントを始めた時刻。満タンの間はカウントしない
+  function refreshEggs(){
+    const now = Date.now();
+    if (state.eggs >= EGG_MAX){ state.eggs = EGG_MAX; state.eggAt = now; return; }
+    const gained = Math.floor((now - state.eggAt) / EGG_INTERVAL_MS);
+    if (gained > 0){
+      state.eggs = Math.min(EGG_MAX, state.eggs + gained);
+      state.eggAt = state.eggs >= EGG_MAX ? now : state.eggAt + gained * EGG_INTERVAL_MS;
+      saveData();
+    }
+  }
+  function useEgg(){
+    refreshEggs();
+    if (state.eggs <= 0) return false;
+    if (state.eggs >= EGG_MAX) state.eggAt = Date.now(); // 満タンから減ったらここからカウント開始
+    state.eggs--;
+    saveData();
+    return true;
+  }
+  function eggIcon(filled){
+    return filled
+      ? `<svg viewBox="0 0 24 30" aria-hidden="true"><path d="M12 2C6.5 2 3 11 3 18a9 9 0 0 0 18 0C21 11 17.5 2 12 2z" fill="#fff8de" stroke="#43305e" stroke-width="2.2"/><circle cx="9" cy="16" r="2" fill="#ff9ec4"/><circle cx="15.5" cy="21" r="1.6" fill="#8fe0c4"/><circle cx="14.5" cy="12" r="1.3" fill="#a9d8ff"/></svg>`
+      : `<svg viewBox="0 0 24 30" aria-hidden="true"><path d="M12 2C6.5 2 3 11 3 18a9 9 0 0 0 18 0C21 11 17.5 2 12 2z" fill="none" stroke="#b6a9cf" stroke-width="2" stroke-dasharray="3 3"/></svg>`;
+  }
+  function fmtRemain(ms){
+    const t = Math.max(0, Math.ceil(ms / 1000));
+    const m = Math.floor(t / 60), sec = t % 60;
+    return `${m}:${String(sec).padStart(2,"0")}`;
+  }
+  function renderEggs(){
+    refreshEggs();
+    let icons = "";
+    for (let i=0;i<EGG_MAX;i++) icons += eggIcon(i < state.eggs);
+    $("eggRow").innerHTML = icons;
+    $("eggRow").setAttribute("aria-label", `たまご ${state.eggs}こ`);
+    $("eggText").textContent = state.eggs >= EGG_MAX
+      ? "たまご まんたん!"
+      : `つぎのたまごまで ${fmtRemain(state.eggAt + EGG_INTERVAL_MS - Date.now())}`;
+    const btn = $("btnGenerate");
+    btn.classList.toggle("is-empty", state.eggs <= 0);
+    btn.textContent = state.eggs > 0 ? "たまごを1こ使って生み出す" : "たまごが たまるまで まってね";
+  }
+  setInterval(()=>{ if ($("screen-create").classList.contains("active")) renderEggs(); }, 1000);
+
   /* ---------- トースト ---------- */
   function showToast(msg){
     const el = document.createElement("div");
@@ -342,6 +426,7 @@
     document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
     $(id).classList.add("active");
     document.querySelectorAll(".tabbtn").forEach(b=>b.classList.toggle("active", b.dataset.screen===(id==="screen-reveal" ? "screen-create" : id)));
+    if (id === "screen-create") renderEggs();
     if (id === "screen-home"){
       renderCollection();
       updateCollectionHint();
@@ -351,6 +436,8 @@
   }
   document.querySelectorAll(".tabbtn").forEach(btn=>{
     btn.addEventListener("click", ()=>{
+      // たまごを使って生まれた子は、迎えるボタンを押さずに画面を移っても牧場に入る（引き直し防止）
+      if (pendingMonster) adoptPending(false);
       if (btn.dataset.screen === "screen-battle" && !selectedId){
         showToast("まず牧場で仲間を選んでね");
         showScreen("screen-home");
@@ -382,7 +469,7 @@
     }
   }
 
-  function playGiftReveal(){
+  function playGiftReveal(rarity){
     const box = $("giftBox");
     const mon = $("revealSvg");
     const info = $("revealInfo");
@@ -394,6 +481,7 @@
     info.classList.remove("show");
     sparkles.innerHTML = "";
     hint.textContent = "プレゼントが とどいた…!";
+    hint.classList.remove("rare");
     void box.offsetWidth; // アニメーションをリスタートさせるための強制リフロー
 
     setTimeout(()=>{ box.classList.add("wiggle"); }, 150);
@@ -401,7 +489,10 @@
       box.classList.add("opened");
       mon.classList.add("show");
       spawnSparkles(sparkles);
-      hint.textContent = "仲間が うまれた!";
+      if (rarity !== "normal") setTimeout(()=>spawnSparkles(sparkles), 350);
+      hint.textContent = rarity === "gold" ? "ゴールドの仲間が うまれた!!"
+        : rarity === "kira" ? "キラキラの仲間が うまれた!" : "仲間が うまれた!";
+      hint.classList.toggle("rare", rarity !== "normal");
     }, 1550);
     setTimeout(()=>{ info.classList.add("show"); }, 1950);
   }
@@ -413,18 +504,26 @@
       showToast("なまえと誕生日を入力してね");
       return;
     }
+    if (!useEgg()){
+      renderEggs();
+      showToast("たまごがないよ。たまるまで まってね");
+      return;
+    }
     pendingMonster = generateMonster(name, birthday);
     pendingMonster.nickname = name;
+    pendingMonster.rarity = rollRarity();
     $("revealSvg").innerHTML = renderMonsterSvg(pendingMonster, 140);
-    $("revealIndividuality").textContent = "個性: " + INDIVIDUALITIES[pendingMonster.individuality].name;
+    const rLabel = RARITIES[pendingMonster.rarity].label;
+    $("revealIndividuality").textContent = (rLabel ? rLabel + " ・ " : "") + "個性: " + INDIVIDUALITIES[pendingMonster.individuality].name;
+    $("revealIndividuality").className = "badge" + (rLabel ? " badge-" + pendingMonster.rarity : "");
     $("revealIndividualityDesc").textContent = INDIVIDUALITIES[pendingMonster.individuality].desc;
     $("inputNickname").value = pendingMonster.nickname;
-    fillStats("r", pendingMonster.baseStats);
+    fillStats("r", effectiveStats(pendingMonster));
     showScreen("screen-reveal");
-    playGiftReveal();
+    playGiftReveal(pendingMonster.rarity);
   });
 
-  $("btnAdopt").addEventListener("click", ()=>{
+  function adoptPending(goHome){
     if (!pendingMonster) return;
     const nick = $("inputNickname").value.trim();
     pendingMonster.nickname = nick || pendingMonster.nickname;
@@ -435,8 +534,9 @@
     pendingMonster = null;
     $("inputName").value = "";
     $("inputBirthday").value = "";
-    showScreen("screen-home");
-  });
+    if (goHome) showScreen("screen-home");
+  }
+  $("btnAdopt").addEventListener("click", ()=>adoptPending(true));
 
   /* ---------- コレクション表示 ---------- */
   function renderCollection(){
@@ -451,7 +551,7 @@
         <button class="del" data-id="${m.id}" aria-label="${escapeHtml(m.nickname)} を手放す">×</button>
         ${renderMonsterSvg(m, 84)}
         <div class="nm">${escapeHtml(m.nickname)}</div>
-        <div class="lv"><b>Lv.${m.level}</b><span>${indivName(m)}</span></div>
+        <div class="lv"><b>Lv.${m.level}</b>${rarityOf(m) !== "normal" ? `<i class="rar rar-${rarityOf(m)}">${RARITIES[rarityOf(m)].label}</i>` : ""}<span>${indivName(m)}</span></div>
         <button class="more" type="button"><span>くわしく</span></button>
       `;
       div.querySelector(".more").addEventListener("click", (e)=>{
@@ -514,6 +614,9 @@
     $("detailSvg").innerHTML = renderMonsterSvg(m, 100);
     $("detailName").textContent = m.nickname;
     $("detailLv").textContent = `Lv.${m.level}`;
+    const rar = rarityOf(m);
+    $("detailRarity").className = rar === "normal" ? "hidden" : "rar rar-" + rar;
+    $("detailRarity").textContent = RARITIES[rar].label;
     $("detailIndiv").textContent = "個性: " + indiv.name + (indiv2 ? " / " + indiv2.name : "");
     $("detailIndivDesc").textContent = indiv.desc + (indiv2 ? " ／ " + indiv2.desc : "");
     fillStats("d", stats);

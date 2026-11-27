@@ -544,3 +544,47 @@ nav.tabs button.active .ic{stroke:var(--ink);}
   position:absolute; left:50%; top:52%; transform:translate(-50%,-50%);
   font-family:var(--font-display); font-size:26px; line-height:1; color:var(--lav);
 }
+
+/* ==================== たまご ==================== */
+.egg-bar{
+  display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
+  margin-top:12px; padding:8px 12px; background:var(--lemon-soft); border-radius:16px;
+}
+.egg-row{display:flex; gap:4px;}
+.egg-row svg{width:22px; height:28px; display:block;}
+.egg-row svg:nth-child(odd){transform:rotate(-6deg);}
+.egg-row svg:nth-child(even){transform:rotate(5deg);}
+.egg-text{font-family:var(--font-display); font-size:12px; font-variant-numeric:tabular-nums;}
+#btnGenerate.is-empty{background:#e3dcf0; color:var(--ink-soft); text-shadow:none;}
+
+/* ==================== レア度 ==================== */
+/* ゴールド: 金フチのシール */
+svg.mon-svg.rarity-gold{
+  filter:
+    drop-shadow(3px 0 0 #ffd84a) drop-shadow(-3px 0 0 #ffd84a)
+    drop-shadow(0 3px 0 #ffd84a) drop-shadow(0 -3px 0 #ffd84a)
+    drop-shadow(0 0 6px rgba(255,200,40,.7))
+    drop-shadow(0 3px 2px rgba(67,48,94,.28)) !important;
+}
+/* キラ: 白フチ＋ふんわり虹色の光 */
+svg.mon-svg.rarity-kira{
+  filter:
+    drop-shadow(2.5px 0 0 #fff) drop-shadow(-2.5px 0 0 #fff)
+    drop-shadow(0 2.5px 0 #fff) drop-shadow(0 -2.5px 0 #fff)
+    drop-shadow(0 0 7px rgba(166,140,255,.65))
+    drop-shadow(0 3px 2px rgba(67,48,94,.28)) !important;
+}
+.mon-svg .twk{transform-box:fill-box; transform-origin:center; animation:twinkle 1.8s ease-in-out infinite;}
+@keyframes twinkle{0%,100%{transform:scale(1); opacity:1;} 50%{transform:scale(.55); opacity:.6;}}
+
+.rar{
+  display:inline-block; font-style:normal; font-family:var(--font-display); font-weight:400;
+  font-size:10px; line-height:1.5; padding:0 6px; margin-left:3px; vertical-align:top;
+  border:1.5px solid var(--ink); border-radius:999px; color:var(--ink);
+}
+.rar-kira{background:linear-gradient(110deg,#ffd0e2,#fff2a1,#c4f5e2,#cfe8ff,#e3d8ff);}
+.rar-gold{background:linear-gradient(160deg,#fff6c2,#ffd84a 55%,#f2b62a);}
+#detailRarity.rar{font-size:12px; padding:1px 10px; margin-top:6px; border-width:2px;}
+.badge.badge-kira{background:linear-gradient(110deg,#ffd0e2,#fff2a1,#c4f5e2,#cfe8ff,#e3d8ff);}
+.badge.badge-gold{background:linear-gradient(160deg,#fff6c2,#ffd84a 55%,#f2b62a);}
+.reveal-hint.rare{font-size:19px; color:var(--pink); text-shadow:0 2px 0 var(--ink);}
