@@ -30,6 +30,8 @@
     {name:"いちげきひっさつ", desc:"こうげき時、8%の確率で相手をHPに関係なく一撃で倒す", type:"instaKill", chance:0.08}
   ];
   const BONUS_INDIVIDUALITY_LEVEL = 15;
+  const MAX_LEVEL = 50;        // レベル上限
+  const VS_FLAT_LEVEL = 50;    // 仲間同士・対人戦では全員このレベルとして戦う（育成量の差をなくす）
   function findIndiv(mon, type){
     if (INDIVIDUALITIES[mon.individuality].type === type) return INDIVIDUALITIES[mon.individuality];
     if (mon.individuality2 != null && INDIVIDUALITIES[mon.individuality2].type === type) return INDIVIDUALITIES[mon.individuality2];
@@ -155,10 +157,16 @@
     };
   }
 
-  function effectiveStats(mon){
-    const mult = 1 + (mon.level - 1) * 0.08;
+  /* 成長カーブ: Lv1で1倍 → Lv50で3倍。序盤はぐんぐん伸び、上限に近づくほどゆるやかになる */
+  function levelMult(level){
+    const t = (Math.min(level, MAX_LEVEL) - 1) / (MAX_LEVEL - 1);
+    return 1 + 2 * (1 - (1 - t) * (1 - t));
+  }
+  function effectiveStats(mon, levelOverride){
+    const level = Math.min(MAX_LEVEL, levelOverride || mon.level);
+    const mult = levelMult(level);
     const defBonus = findIndiv(mon, "defBonus");
-    let defPct = mon.baseStats.defPct + (mon.level - 1) * 0.5;
+    let defPct = mon.baseStats.defPct + (level - 1) * 0.5;
     if (defBonus) defPct += defBonus.flat;
     return {
       hp:  Math.round(mon.baseStats.hp  * mult),
@@ -274,25 +282,35 @@
   function saveData(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
 
   let state = loadData();
+  // レベル上限導入前のデータで上限を超えている子はLv50にそろえる
+  state.monsters.forEach(m => {
+    if (m.level > MAX_LEVEL){ m.level = MAX_LEVEL; m.exp = 0; }
+  });
   let selectedId = state.monsters[0] ? state.monsters[0].id : null;
   let pickingOpponent = false;
 
   /* ---------- 放置成長ボーナス ---------- */
+  const IDLE_BONUS_CAP = 50; // 放置ボーナスで1体が伸びる合計の上限
   function applyIdleGrowth(){
     const now = Date.now();
     const hours = Math.min(72, (now - state.lastVisit) / 3600000);
     const points = Math.floor(hours / 3);
     if (points > 0 && state.monsters.length > 0){
       const keys = ["hp","atk","defPct","spd"];
+      let grownCount = 0;
       state.monsters.forEach(m => {
-        for (let i=0;i<points;i++){
+        const used = m.idleBonus || 0;
+        const gain = Math.min(points, IDLE_BONUS_CAP - used);
+        if (gain <= 0) return;
+        for (let i=0;i<gain;i++){
           const k = keys[Math.floor(Math.random()*keys.length)];
           m.baseStats[k] += 1;
         }
+        m.idleBonus = used + gain;
+        grownCount++;
       });
-      saveData();
       const h = Math.floor(hours);
-      showToast(`${h}時間ぶり!みんな少し成長したよ (+${points})`);
+      if (grownCount > 0) showToast(`${h}時間ぶり!みんな少し成長したよ (+${points})`);
     }
     state.lastVisit = now;
     saveData();
@@ -499,7 +517,7 @@
     $("detailIndiv").textContent = "個性: " + indiv.name + (indiv2 ? " / " + indiv2.name : "");
     $("detailIndivDesc").textContent = indiv.desc + (indiv2 ? " ／ " + indiv2.desc : "");
     fillStats("d", stats);
-    $("dExp").textContent = `${m.exp} / ${m.level*30}`;
+    $("dExp").textContent = m.level >= MAX_LEVEL ? "MAX" : `${m.exp} / ${m.level*30}`;
     $("dRecord").textContent = `${m.wins}勝 ${m.losses}敗`;
     $("monsterDetailModal").classList.remove("hidden");
   }
@@ -544,13 +562,14 @@
   function startBattle(opponentId){
     const player = state.monsters.find(m=>m.id===selectedId);
     if (!player) return;
-    const pStats = effectiveStats(player);
+    // 仲間同士・対人戦はレベル差が出ないよう、両者ともLv50として計算する
+    const pStats = effectiveStats(player, opponentId ? VS_FLAT_LEVEL : null);
     let enemyMon, eStats, arriveMsg;
     if (opponentId){
       enemyMon = state.monsters.find(m=>m.id===opponentId);
       if (!enemyMon) return;
-      eStats = effectiveStats(enemyMon);
-      arriveMsg = `${enemyMon.nickname} が しょうぶを うけた!`;
+      eStats = effectiveStats(enemyMon, VS_FLAT_LEVEL);
+      arriveMsg = `${enemyMon.nickname} が しょうぶを うけた! (Lv.${VS_FLAT_LEVEL}ルール: みんな同じレベルで戦うよ)`;
     } else {
       const enemySeed = "wild_" + Date.now() + "_" + Math.floor(Math.random()*1e6);
       enemyMon = generateMonster(enemySeed, randomBirthday(), {
@@ -569,8 +588,8 @@
     $("enemySvg").innerHTML = renderMonsterSvg(enemyMon, 112);
     $("playerSvg").classList.remove("fainted","attack-left","attack-right","hit-shake");
     $("enemySvg").classList.remove("fainted","attack-left","attack-right","hit-shake");
-    $("playerName").textContent = `${player.nickname} Lv.${player.level}`;
-    $("enemyName").textContent = opponentId ? `${enemyMon.nickname} Lv.${enemyMon.level}` : enemyMon.nickname;
+    $("playerName").textContent = `${player.nickname} Lv.${opponentId ? VS_FLAT_LEVEL : player.level}`;
+    $("enemyName").textContent = opponentId ? `${enemyMon.nickname} Lv.${VS_FLAT_LEVEL}` : enemyMon.nickname;
     $("playerIndiv").textContent = "個性: " + indivName(player);
     $("enemyIndiv").textContent = "個性: " + indivName(enemyMon);
     $("battleLog").innerHTML = "";
@@ -832,16 +851,18 @@
     }
   }
   function grantExp(mon, exp){
+    if (mon.level >= MAX_LEVEL){ mon.exp = 0; return; }
     mon.exp += exp;
     let levelUps = 0;
     let needed = mon.level * 30;
-    while (mon.exp >= needed){
+    while (mon.level < MAX_LEVEL && mon.exp >= needed){
       mon.exp -= needed;
       mon.level++;
       levelUps++;
       needed = mon.level * 30;
     }
-    if (levelUps > 0) logMsg(`${mon.nickname} は レベルが${levelUps}上がった! (Lv.${mon.level})`);
+    if (mon.level >= MAX_LEVEL) mon.exp = 0;
+    if (levelUps > 0) logMsg(`${mon.nickname} は レベルが${levelUps}上がった! (Lv.${mon.level}${mon.level >= MAX_LEVEL ? " MAX" : ""})`);
     if (mon.level >= BONUS_INDIVIDUALITY_LEVEL && mon.individuality2 == null){
       const choices = INDIVIDUALITIES.map((_,i)=>i).filter(i => i !== mon.individuality);
       mon.individuality2 = choices[Math.floor(Math.random()*choices.length)];
