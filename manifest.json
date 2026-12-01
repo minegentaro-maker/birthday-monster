@@ -1,0 +1,17 @@
+{
+  "name": "バースデーモンスター",
+  "short_name": "バースデーモンスター",
+  "description": "名前と誕生日から、世界に一匹だけの仲間が生まれる。育てて、集めて、戦わせよう。",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f1ecff",
+  "theme_color": "#f1ecff",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
