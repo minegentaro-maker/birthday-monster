@@ -34,11 +34,13 @@
   /* たまご: 仲間を1匹呼ぶたびに1個つかう。10分ごとに1個たまり、最大5個まで */
   const EGG_MAX = 5;
   const EGG_INTERVAL_MS = 10 * 60 * 1000;
-  /* レア度: 孵化のたびに抽選（名前＋誕生日では決まらない）。HP・こうげき・すばやさに倍率がかかる */
+  /* レア度: 孵化のたびに抽選（名前＋誕生日では決まらない）。HP・こうげき・すばやさに倍率がかかり、特別な能力を持つ
+     キラ     … バトル開始時から「ため ×2」
+     ゴールド … 生まれつき個性が2つ（ふつうはLv15で目覚める2つ目を最初から持つ） */
   const RARITIES = {
     normal: {label:"",        mult:1.0},
-    kira:   {label:"キラ",     mult:1.1, chance:0.08},
-    gold:   {label:"ゴールド", mult:1.2, chance:0.03}
+    kira:   {label:"キラ",     mult:1.15, chance:0.08, perk:"バトル開始から ため×2"},
+    gold:   {label:"ゴールド", mult:1.3,  chance:0.03, perk:"生まれつき 個性が2つ"}
   };
   function rollRarity(){
     const r = Math.random();
@@ -47,6 +49,12 @@
     return "normal";
   }
   function rarityOf(mon){ return RARITIES[mon.rarity] ? mon.rarity : "normal"; }
+  // ゴールドの子に2つ目の個性を持たせる（すでに持っていれば何もしない）
+  function grantGoldIndividuality(mon){
+    if (rarityOf(mon) !== "gold" || mon.individuality2 != null) return;
+    const choices = INDIVIDUALITIES.map((_,i)=>i).filter(i => i !== mon.individuality);
+    mon.individuality2 = choices[Math.floor(Math.random()*choices.length)];
+  }
   const VS_FLAT_LEVEL = 50;    // 仲間同士・対人戦では全員このレベルとして戦う（育成量の差をなくす）
   function findIndiv(mon, type){
     if (INDIVIDUALITIES[mon.individuality].type === type) return INDIVIDUALITIES[mon.individuality];
@@ -316,7 +324,10 @@
     if (typeof d.eggs !== "number"){ d.eggs = EGG_MAX; d.eggAt = Date.now(); }
     if (typeof d.savedAt !== "number") d.savedAt = 0;
     // レベル上限導入前のデータで上限を超えている子はLv50にそろえる
-    d.monsters.forEach(m => { if (m.level > MAX_LEVEL){ m.level = MAX_LEVEL; m.exp = 0; } });
+    d.monsters.forEach(m => {
+      if (m.level > MAX_LEVEL){ m.level = MAX_LEVEL; m.exp = 0; }
+      grantGoldIndividuality(m); // ゴールドの能力を追加する前に生まれた子にも付ける
+    });
     return d;
   }
   function loadData(){
@@ -537,11 +548,14 @@
     pendingMonster = generateMonster(name, birthday);
     pendingMonster.nickname = name;
     pendingMonster.rarity = rollRarity();
+    grantGoldIndividuality(pendingMonster);
     $("revealSvg").innerHTML = renderMonsterSvg(pendingMonster, 140);
     const rLabel = RARITIES[pendingMonster.rarity].label;
-    $("revealIndividuality").textContent = (rLabel ? rLabel + " ・ " : "") + "個性: " + INDIVIDUALITIES[pendingMonster.individuality].name;
+    $("revealIndividuality").textContent = (rLabel ? rLabel + " ・ " : "") + "個性: " + indivName(pendingMonster);
     $("revealIndividuality").className = "badge" + (rLabel ? " badge-" + pendingMonster.rarity : "");
-    $("revealIndividualityDesc").textContent = INDIVIDUALITIES[pendingMonster.individuality].desc;
+    $("revealIndividualityDesc").textContent = INDIVIDUALITIES[pendingMonster.individuality].desc
+      + (pendingMonster.individuality2 != null ? " ／ " + INDIVIDUALITIES[pendingMonster.individuality2].desc : "")
+      + (rLabel ? `（${rLabel}の ちから: ${RARITIES[pendingMonster.rarity].perk}）` : "");
     $("inputNickname").value = pendingMonster.nickname;
     fillStats("r", effectiveStats(pendingMonster));
     showScreen("screen-reveal");
@@ -642,6 +656,7 @@
     const rar = rarityOf(m);
     $("detailRarity").className = rar === "normal" ? "hidden" : "rar rar-" + rar;
     $("detailRarity").textContent = RARITIES[rar].label;
+    $("detailRarityPerk").textContent = rar === "normal" ? "" : `${RARITIES[rar].label}の ちから: ${RARITIES[rar].perk}`;
     $("detailIndiv").textContent = "個性: " + indiv.name + (indiv2 ? " / " + indiv2.name : "");
     $("detailIndivDesc").textContent = indiv.desc + (indiv2 ? " ／ " + indiv2.desc : "");
     fillStats("d", stats);
@@ -685,7 +700,8 @@
     return {
       mon: mon, stats: stats, hp: stats.hp, maxHp: stats.hp,
       poison: null, nextAtkDebuff: 0, usedKiai: false,
-      charge: 0 // ためる成功で2(相手がまもるなら3)。次のこうげきの倍率になり、使うと0に戻る
+      // ためる成功で2(相手がまもるなら3)。次のこうげきの倍率になり、使うと0に戻る。キラはため×2でスタート
+      charge: rarityOf(mon) === "kira" ? CHARGE_MULT : 0
     };
   }
   function startBattle(opponentId){
@@ -731,7 +747,13 @@
     $("rpsHint").classList.remove("hidden");
     setActionsEnabled(true);
     logMsg(arriveMsg);
+    announceKira();
     updateBars();
+  }
+  function announceKira(){
+    [battle.player, battle.enemy].forEach(ctx => {
+      if (rarityOf(ctx.mon) === "kira") logMsg(`キラの ちから! ${ctx.mon.nickname} は さいしょから ちからを ためている! (ため×${CHARGE_MULT})`);
+    });
   }
   function randomBirthday(){
     const m = 1 + Math.floor(Math.random()*12);
@@ -786,7 +808,8 @@
       if (ctx.poison.growing) ctx.poison.ratio = Math.min(0.3, ctx.poison.ratio + 0.03);
     }
   }
-  function resolveAttack(atkCtx, defCtx, basePowerMult, label, isNormalAttack, noInstaKill){
+  // guardMult: まもられたときの倍率。会心・ばくれつの追加ダメージも含めた最終ダメージにかける
+  function resolveAttack(atkCtx, defCtx, basePowerMult, label, isNormalAttack, noInstaKill, guardMult){
     if (defCtx.hp <= 0) return 0;
 
     const defDodge = findIndiv(defCtx.mon, "dodgeChance");
@@ -835,6 +858,7 @@
         let dmg = calcDamage(atkCtx.stats.atk, defPct, hitPowerMult, variance);
         if (crit && !critImmune && battleRand() < crit.chance) dmg = Math.round(dmg * crit.mult);
         if (bonusFixed && battleRand() < bonusFixed.chance) dmg += bonusFixed.amount;
+        if (guardMult) dmg = Math.max(1, Math.round(dmg * guardMult));
         defCtx.hp -= dmg;
         totalDmg += dmg;
       }
@@ -915,14 +939,13 @@
   /* ---------- 三すくみコマンド ----------
      こうげき は ためる に強い … ためている相手に割り込み、1.3倍のダメージ＋ためを崩す
      ためる   は まもる に強い … 相手がまもっている隙に深くためる（次のこうげき×3。ふだんは×2）
-     まもる   は こうげき に強い … 受けるダメージを1/4にして、威力0.5の反撃
-     ためたこうげき（ためこうげき）は まもる を貫く */
+     まもる   は こうげき に強い … 受けるダメージを1/10にして、威力0.5の反撃（ためこうげきも止める） */
   const CMD = {
     attack: {label:"こうげき"},
     charge: {label:"ためる"},
     guard:  {label:"まもる"}
   };
-  const GUARD_DAMAGE_MULT = 0.25;
+  const GUARD_DAMAGE_MULT = 0.1;
   const GUARD_COUNTER_MULT = 0.5;
   const INTERRUPT_MULT = 1.3;
   const CHARGE_MULT = 2;
@@ -1008,19 +1031,16 @@
           let mult = 1, label = "こうげき";
           if (charged){
             mult *= charged; label = "ためこうげき";
-            atk.charge = 0;
-            if (defCmd === "guard") logMsg(`ためこうげきが まもりを つらぬいた!`);
-          } else if (defCmd === "guard"){
-            mult *= GUARD_DAMAGE_MULT;
-            logMsg(`${def.mon.nickname} は しっかり まもった!`);
+            atk.charge = 0; // まもられても、ためは使い切る
           }
+          const guarded = defCmd === "guard";
+          if (guarded) logMsg(`${def.mon.nickname} は しっかり まもった!`);
           if (defCmd === "charge" && !broken[foeOf(side)]){
             mult *= INTERRUPT_MULT;
             broken[foeOf(side)] = true;
             logMsg(`ためている すきを ついた!`);
           }
-          const guarded = defCmd === "guard" && !charged;
-          resolveAttack(atk, def, mult, label, true, guarded);
+          resolveAttack(atk, def, mult, label, true, guarded, guarded ? GUARD_DAMAGE_MULT : 0);
           const stackBoost = findIndiv(atk.mon, "stackingAtkBoost");
           if (stackBoost && atk.hp > 0){
             atk.stats.atk = Math.round(atk.stats.atk * (1 + stackBoost.ratio));
@@ -1270,6 +1290,7 @@
     setBattleLayout(role === "guest", role);
     $("onlineCode").textContent = online.code;
     logMsg((battle.online.round > 1 ? `${battle.online.round}せんめ ` : "") + `オンライン対戦 スタート! (Lv.${VS_FLAT_LEVEL}ルール)`);
+    announceKira();
     setOnlineStatus("コマンドを えらんでね");
     setActionsEnabled(true);
     updateBars();

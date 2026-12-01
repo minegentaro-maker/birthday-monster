@@ -765,3 +765,6 @@ svg.mon-svg.rarity-kira{
 .rematch .online-status{margin:4px 0 0;}
 .rematch .btn-main{margin-top:10px;}
 .rematch .btn-main:disabled{background:var(--mint); opacity:1;}
+
+.rarity-perk{text-align:center; margin:6px 0 0; font-family:var(--font-display); font-size:12px; color:#c9930a;}
+.rarity-perk:empty{display:none;}
