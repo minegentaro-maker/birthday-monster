@@ -35,12 +35,12 @@
   const EGG_MAX = 5;
   const EGG_INTERVAL_MS = 10 * 60 * 1000;
   /* レア度: 孵化のたびに抽選（名前＋誕生日では決まらない）。HP・こうげき・すばやさに倍率がかかり、特別な能力を持つ
-     キラ     … バトル開始時から「ため ×2」
-     ゴールド … 生まれつき個性が2つ（ふつうはLv15で目覚める2つ目を最初から持つ） */
+     キラ     … 生まれつき個性が2つ（ふつうはLv15で目覚める2つ目を最初から持つ）
+     ゴールド … 生まれつき個性が2つ ＋ バトル開始時から「ため ×2」 */
   const RARITIES = {
     normal: {label:"",        mult:1.0},
-    kira:   {label:"キラ",     mult:1.15, chance:0.08, perk:"バトル開始から ため×2"},
-    gold:   {label:"ゴールド", mult:1.3,  chance:0.03, perk:"生まれつき 個性が2つ"}
+    kira:   {label:"キラ",     mult:1.15, chance:0.08, perk:"生まれつき 個性が2つ"},
+    gold:   {label:"ゴールド", mult:1.3,  chance:0.03, perk:"生まれつき 個性が2つ ＋ バトル開始から ため×2"}
   };
   function rollRarity(){
     const r = Math.random();
@@ -49,9 +49,9 @@
     return "normal";
   }
   function rarityOf(mon){ return RARITIES[mon.rarity] ? mon.rarity : "normal"; }
-  // ゴールドの子に2つ目の個性を持たせる（すでに持っていれば何もしない）
-  function grantGoldIndividuality(mon){
-    if (rarityOf(mon) !== "gold" || mon.individuality2 != null) return;
+  // レア（キラ・ゴールド）の子に2つ目の個性を持たせる（すでに持っていれば何もしない）
+  function grantRareIndividuality(mon){
+    if (rarityOf(mon) === "normal" || mon.individuality2 != null) return;
     const choices = INDIVIDUALITIES.map((_,i)=>i).filter(i => i !== mon.individuality);
     mon.individuality2 = choices[Math.floor(Math.random()*choices.length)];
   }
@@ -326,7 +326,7 @@
     // レベル上限導入前のデータで上限を超えている子はLv50にそろえる
     d.monsters.forEach(m => {
       if (m.level > MAX_LEVEL){ m.level = MAX_LEVEL; m.exp = 0; }
-      grantGoldIndividuality(m); // ゴールドの能力を追加する前に生まれた子にも付ける
+      grantRareIndividuality(m); // レアの能力を追加する前に生まれた子にも付ける
     });
     return d;
   }
@@ -548,7 +548,7 @@
     pendingMonster = generateMonster(name, birthday);
     pendingMonster.nickname = name;
     pendingMonster.rarity = rollRarity();
-    grantGoldIndividuality(pendingMonster);
+    grantRareIndividuality(pendingMonster);
     $("revealSvg").innerHTML = renderMonsterSvg(pendingMonster, 140);
     const rLabel = RARITIES[pendingMonster.rarity].label;
     $("revealIndividuality").textContent = (rLabel ? rLabel + " ・ " : "") + "個性: " + indivName(pendingMonster);
@@ -700,8 +700,8 @@
     return {
       mon: mon, stats: stats, hp: stats.hp, maxHp: stats.hp,
       poison: null, nextAtkDebuff: 0, usedKiai: false,
-      // ためる成功で2(相手がまもるなら3)。次のこうげきの倍率になり、使うと0に戻る。キラはため×2でスタート
-      charge: rarityOf(mon) === "kira" ? CHARGE_MULT : 0
+      // ためる成功で2(相手がまもるなら3)。次のこうげきの倍率になり、使うと0に戻る。ゴールドはため×2でスタート
+      charge: rarityOf(mon) === "gold" ? CHARGE_MULT : 0
     };
   }
   function startBattle(opponentId){
@@ -747,12 +747,12 @@
     $("rpsHint").classList.remove("hidden");
     setActionsEnabled(true);
     logMsg(arriveMsg);
-    announceKira();
+    announceGoldCharge();
     updateBars();
   }
-  function announceKira(){
+  function announceGoldCharge(){
     [battle.player, battle.enemy].forEach(ctx => {
-      if (rarityOf(ctx.mon) === "kira") logMsg(`キラの ちから! ${ctx.mon.nickname} は さいしょから ちからを ためている! (ため×${CHARGE_MULT})`);
+      if (rarityOf(ctx.mon) === "gold") logMsg(`ゴールドの ちから! ${ctx.mon.nickname} は さいしょから ちからを ためている! (ため×${CHARGE_MULT})`);
     });
   }
   function randomBirthday(){
@@ -1290,7 +1290,7 @@
     setBattleLayout(role === "guest", role);
     $("onlineCode").textContent = online.code;
     logMsg((battle.online.round > 1 ? `${battle.online.round}せんめ ` : "") + `オンライン対戦 スタート! (Lv.${VS_FLAT_LEVEL}ルール)`);
-    announceKira();
+    announceGoldCharge();
     setOnlineStatus("コマンドを えらんでね");
     setActionsEnabled(true);
     updateBars();
