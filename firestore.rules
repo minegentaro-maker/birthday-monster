@@ -1,0 +1,40 @@
+rules_version = '2';
+
+// バースデーモンスター Firestore セキュリティルール
+// Firebase コンソール > Firestore Database > ルール に貼り付けて「公開」する
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 牧場のセーブデータ: 本人だけが読み書きできる
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // オンライン対戦の部屋（4桁の合言葉）
+    match /rooms/{code} {
+      // ログインしていれば読める（合言葉を知っている相手と対戦するため）
+      allow read: if request.auth != null;
+
+      // 部屋を作る: 自分がホストであること
+      allow create: if request.auth != null
+        && request.resource.data.host.uid == request.auth.uid
+        && request.resource.data.status == "waiting";
+
+      allow update: if request.auth != null && (
+        // ホストまたはゲスト本人（コマンドの送信・決着）
+        request.auth.uid == resource.data.host.uid
+        || (resource.data.guest != null && request.auth.uid == resource.data.guest.uid)
+        // 空いている部屋にゲストとして入る（ホストは書き換えられない）
+        || (resource.data.guest == null
+            && resource.data.status == "waiting"
+            && request.resource.data.guest.uid == request.auth.uid
+            && request.resource.data.host == resource.data.host)
+        // 終わった部屋・1時間放置された部屋は、新しいホストが作り直せる
+        || ((resource.data.status == "ended"
+             || resource.data.updatedAt < request.time - duration.value(1, 'h'))
+            && request.resource.data.host.uid == request.auth.uid
+            && request.resource.data.status == "waiting")
+      );
+    }
+  }
+}

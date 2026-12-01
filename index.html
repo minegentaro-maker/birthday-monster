@@ -110,14 +110,26 @@
         </div>
       </div>
       <button class="btn-main" id="btnGoBattle">選んだ仲間でバトルへ</button>
+      <button class="btn-sub btn-online" id="btnOnline">オンラインで たいせん</button>
       <button class="btn-sub" id="btnBattleVsOwn">仲間同士・対人で戦わせる</button>
       <button class="btn-sub hidden" id="btnCancelPickOpponent">対戦相手えらびをやめる</button>
+
+      <div class="card account hidden" id="accountBox">
+        <div class="account-row">
+          <span class="account-label">データのほぞん</span>
+          <span class="account-status" id="accountStatus">つないでいます…</span>
+        </div>
+        <p class="mini" id="accountNote"></p>
+        <button class="btn-sub btn-google hidden" id="btnGoogleLogin">Googleでログインして ひきつぐ</button>
+        <button class="btn-text hidden" id="btnLogout">ログアウト</button>
+      </div>
     </section>
 
     <!-- バトル画面 -->
     <section class="screen" id="screen-battle">
       <div class="card battle-card">
-        <div class="battle-field">
+        <div class="online-bar hidden" id="onlineBar">オンライン対戦 ・ 合言葉 <b id="onlineCode"></b></div>
+        <div class="battle-field" id="battleField">
           <div class="fighter enemy">
             <div class="nameplate">
               <div class="fighter-name" id="enemyName">やせいの ???</div>
@@ -149,6 +161,7 @@
           </div>
         </div>
         <div class="log" id="battleLog" aria-live="polite"></div>
+        <p class="online-status" id="onlineStatus" aria-live="polite"></p>
         <div class="actions" id="battleActions">
           <button id="actAttack" class="cmd-btn act-attack">こうげき</button>
           <button id="actCharge" class="cmd-btn act-charge">ためる</button>
@@ -159,6 +172,7 @@
           <span class="rps-cycle"><b class="k-attack">こうげき</b>→<b class="k-charge">ためる</b>→<b class="k-guard">まもる</b>→<b class="k-attack">こうげき</b></span>
           <span class="rps-cap">やじるしの さきの あいてに つよい</span>
         </p>
+        <button class="btn-sub hidden" id="btnOnlineGiveUp">あいてが うごかない… しょうぶを おわる</button>
         <button class="btn-main hidden" id="btnBattleResult">けっかへ</button>
       </div>
     </section>
@@ -166,6 +180,31 @@
   </main>
 
   <div id="toastArea"></div>
+
+  <div id="onlineModal" class="modal-overlay hidden">
+    <div class="modal-card online-card" role="dialog" aria-modal="true" aria-labelledby="onlineTitle">
+      <button class="modal-close" id="closeOnlineModal" aria-label="とじる">×</button>
+      <h2 class="card-title center" id="onlineTitle">オンラインで たいせん</h2>
+      <div class="online-me">
+        <div id="onlineMon"></div>
+        <p><b id="onlineMonName"></b> で たたかうよ<br><span class="mini">Lv.50ルール・けいけんちは入りません</span></p>
+      </div>
+      <div id="onlineStart">
+        <button class="btn-main" id="btnCreateRoom">へやを つくる</button>
+        <p class="online-or">または 合言葉で はいる</p>
+        <div class="join-row">
+          <input type="text" id="inputRoomCode" inputmode="numeric" maxlength="4" placeholder="4けたの数字" autocomplete="off" aria-label="合言葉">
+          <button class="btn-sub" id="btnJoinRoom">はいる</button>
+        </div>
+      </div>
+      <div id="onlineWaiting" class="hidden center">
+        <p class="mini">あいてに この合言葉を つたえてね</p>
+        <div class="room-code" id="roomCodeBig"></div>
+        <p class="waiting-dots">あいてを まっています</p>
+        <button class="btn-sub" id="btnOnlineCancelWait">やめる</button>
+      </div>
+    </div>
+  </div>
 
   <div id="levelUp" class="levelup-overlay hidden">
     <div class="levelup-card" role="dialog" aria-modal="true" aria-labelledby="lvTitle">
@@ -219,6 +258,11 @@
   </nav>
 </div>
 
+<!-- Firebase（アカウント・クラウド保存・オンライン対戦）。読み込めなくてもアプリは端末だけで動く -->
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="net.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

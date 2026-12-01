@@ -306,25 +306,49 @@
   }
 
   /* ---------- 永続化 ---------- */
+  function freshState(){ return {monsters:[], lastVisit: Date.now(), eggs: EGG_MAX, eggAt: Date.now(), savedAt: 0}; }
+  // 古い形式のデータや、クラウドから読み込んだデータの足りない項目を補う
+  function normalizeState(d){
+    if (!d || typeof d !== "object") return freshState();
+    if (!Array.isArray(d.monsters)) d.monsters = [];
+    if (!d.lastVisit) d.lastVisit = Date.now();
+    // たまご導入前のデータは満タンからスタート
+    if (typeof d.eggs !== "number"){ d.eggs = EGG_MAX; d.eggAt = Date.now(); }
+    if (typeof d.savedAt !== "number") d.savedAt = 0;
+    // レベル上限導入前のデータで上限を超えている子はLv50にそろえる
+    d.monsters.forEach(m => { if (m.level > MAX_LEVEL){ m.level = MAX_LEVEL; m.exp = 0; } });
+    return d;
+  }
   function loadData(){
     try{
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return {monsters:[], lastVisit: Date.now(), eggs: EGG_MAX, eggAt: Date.now()};
-      const d = JSON.parse(raw);
-      if (!d.monsters) d.monsters = [];
-      if (!d.lastVisit) d.lastVisit = Date.now();
-      // たまご導入前のデータは満タンからスタート
-      if (typeof d.eggs !== "number"){ d.eggs = EGG_MAX; d.eggAt = Date.now(); }
-      return d;
-    }catch(e){ return {monsters:[], lastVisit: Date.now(), eggs: EGG_MAX, eggAt: Date.now()}; }
+      return raw ? normalizeState(JSON.parse(raw)) : freshState();
+    }catch(e){ return freshState(); }
   }
-  function saveData(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+  function saveData(){
+    state.savedAt = Date.now();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    scheduleCloudSave();
+  }
+
+  /* ---------- クラウド保存（Firebase） ----------
+     端末に保存したあと、少し待ってからまとめてクラウドにも送る。
+     Firebase が使えない環境では何もしない（これまで通り端末だけで動く） */
+  const CLOUD_SAVE_DELAY_MS = 3000;
+  let cloudTimer = null;
+  let cloudReady = false; // ログイン後、クラウドとの突き合わせが終わるまでは送らない
+  function scheduleCloudSave(){
+    if (!window.BMNet || !cloudReady) return;
+    clearTimeout(cloudTimer);
+    cloudTimer = setTimeout(flushCloudSave, CLOUD_SAVE_DELAY_MS);
+  }
+  function flushCloudSave(){
+    clearTimeout(cloudTimer);
+    if (!window.BMNet || !cloudReady) return;
+    BMNet.saveCloud(JSON.stringify(state), state.savedAt).catch(err => console.warn("[cloud] save failed", err));
+  }
 
   let state = loadData();
-  // レベル上限導入前のデータで上限を超えている子はLv50にそろえる
-  state.monsters.forEach(m => {
-    if (m.level > MAX_LEVEL){ m.level = MAX_LEVEL; m.exp = 0; }
-  });
   let selectedId = state.monsters[0] ? state.monsters[0].id : null;
   let pickingOpponent = false;
 
@@ -358,6 +382,7 @@
     if (document.visibilityState === "hidden"){
       state.lastVisit = Date.now();
       saveData();
+      flushCloudSave(); // アプリを閉じる・切り替える前にすぐ送る
     } else {
       applyIdleGrowth();
     }
@@ -443,7 +468,7 @@
         showScreen("screen-home");
         return;
       }
-      if (btn.dataset.screen === "screen-battle") startBattle();
+      if (btn.dataset.screen === "screen-battle" && !(battle && battle.online && !battle.over)) startBattle();
       showScreen(btn.dataset.screen);
     });
   });
@@ -687,7 +712,9 @@
       arriveMsg = `${enemyMon.nickname} が あらわれた!`;
     }
 
+    leaveOnlineBattle();
     battle = { player: makeCtx(player, pStats), enemy: makeCtx(enemyMon, eStats), over: false, vsOwn: !!opponentId };
+    setBattleLayout(false, null);
     $("playerSvg").innerHTML = renderMonsterSvg(player, 112);
     $("enemySvg").innerHTML = renderMonsterSvg(enemyMon, 112);
     $("playerSvg").classList.remove("fainted","attack-left","attack-right","hit-shake","level-up");
@@ -735,9 +762,11 @@
       chip.textContent = `ため ×${ctx.charge}`;
     });
   }
+  // オンライン対戦では部屋ごとの種から作った乱数を使い、両方の端末で同じ結果を計算する
+  function battleRand(){ return battle && battle.rng ? battle.rng() : Math.random(); }
   function calcDamage(atk, defPct, mult, varianceRange){
     const range = varianceRange || [0.85, 1.15];
-    const variance = range[0] + Math.random()*(range[1]-range[0]);
+    const variance = range[0] + battleRand()*(range[1]-range[0]);
     const raw = atk * variance * mult;
     const reduced = raw * (1 - Math.min(0.9, defPct/100));
     return Math.max(1, Math.round(reduced));
@@ -761,14 +790,14 @@
     if (defCtx.hp <= 0) return 0;
 
     const defDodge = findIndiv(defCtx.mon, "dodgeChance");
-    if (defDodge && Math.random() < defDodge.chance){
+    if (defDodge && battleRand() < defDodge.chance){
       logMsg(`${defCtx.mon.nickname} は こうげきを みかわした!`);
       return 0;
     }
 
     let totalDmg;
     const instaKill = findIndiv(atkCtx.mon, "instaKill");
-    if (instaKill && !noInstaKill && Math.random() < instaKill.chance){
+    if (instaKill && !noInstaKill && battleRand() < instaKill.chance){
       totalDmg = defCtx.hp;
       defCtx.hp = 0;
       logMsg(`${atkCtx.mon.nickname} の ひっさつわざ! ${defCtx.mon.nickname} を いちげきで たおした!`);
@@ -793,7 +822,7 @@
       const wildVar = findIndiv(atkCtx.mon, "wildVariance");
       const variance = wildVar ? [wildVar.min, wildVar.max] : null;
       const doubleHit = findIndiv(atkCtx.mon, "doubleHit");
-      const hits = doubleHit ? 2 + Math.floor(Math.random()*3) : 1;
+      const hits = doubleHit ? 2 + Math.floor(battleRand()*3) : 1;
       const hitPowerMult = doubleHit ? powerMult*doubleHit.powerEach : powerMult;
 
       const crit = findIndiv(atkCtx.mon, "crit");
@@ -804,8 +833,8 @@
       for (let i=0; i<hits; i++){
         if (defCtx.hp <= 0) break;
         let dmg = calcDamage(atkCtx.stats.atk, defPct, hitPowerMult, variance);
-        if (crit && !critImmune && Math.random() < crit.chance) dmg = Math.round(dmg * crit.mult);
-        if (bonusFixed && Math.random() < bonusFixed.chance) dmg += bonusFixed.amount;
+        if (crit && !critImmune && battleRand() < crit.chance) dmg = Math.round(dmg * crit.mult);
+        if (bonusFixed && battleRand() < bonusFixed.chance) dmg += bonusFixed.amount;
         defCtx.hp -= dmg;
         totalDmg += dmg;
       }
@@ -813,7 +842,7 @@
     }
 
     const healOnHit = findIndiv(defCtx.mon, "healOnHitTaken");
-    if (healOnHit && defCtx.hp > 0 && Math.random() < healOnHit.chance){
+    if (healOnHit && defCtx.hp > 0 && battleRand() < healOnHit.chance){
       const heal = Math.round(defCtx.maxHp * healOnHit.ratio);
       defCtx.hp = Math.min(defCtx.maxHp, defCtx.hp + heal);
       logMsg(`${defCtx.mon.nickname} は ${heal} HP回復した!`);
@@ -834,7 +863,7 @@
       }
     }
     const poisonTrait = findIndiv(atkCtx.mon, "poisonOnHit");
-    if (poisonTrait && !defCtx.poison && Math.random() < poisonTrait.chance){
+    if (poisonTrait && !defCtx.poison && battleRand() < poisonTrait.chance){
       defCtx.poison = {ratio: poisonTrait.ratio, growing: !!poisonTrait.growing};
       logMsg(`${defCtx.mon.nickname} は 状態異常になった!`);
     }
@@ -843,7 +872,7 @@
       defCtx.nextAtkDebuff = debuffTrait.ratio;
     }
     const spdDown = findIndiv(atkCtx.mon, "spdDownOnHit");
-    if (spdDown && defCtx.hp > 0 && Math.random() < spdDown.chance){
+    if (spdDown && defCtx.hp > 0 && battleRand() < spdDown.chance){
       defCtx.stats.spd = Math.max(1, Math.round(defCtx.stats.spd * (1 - spdDown.ratio)));
       logMsg(`${defCtx.mon.nickname} の すばやさが さがった!`);
     }
@@ -871,7 +900,9 @@
   function playAttackMotion(turn){
     const atkStage = turn === "player" ? $("playerSvg") : $("enemySvg");
     const defStage = turn === "player" ? $("enemySvg") : $("playerSvg");
-    const lungeClass = turn === "player" ? "attack-left" : "attack-right";
+    // ふだんは player が右側。オンラインのゲスト側は左右を入れ替えて表示する
+    const playerOnRight = !(battle && battle.swapped);
+    const lungeClass = (turn === "player") === playerOnRight ? "attack-left" : "attack-right";
     clearAttackAnim(atkStage);
     void atkStage.offsetWidth; // アニメーションをリスタートさせるための強制リフロー
     atkStage.classList.add(lungeClass);
@@ -941,7 +972,11 @@
 
   function playerAction(pCmd){
     if (!battle || battle.over) return;
-    const eCmd = enemyChooseCommand();
+    if (battle.online) return submitOnlineMove(pCmd);
+    runRound(pCmd, enemyChooseCommand());
+  }
+  // pCmd = battle.player のコマンド、eCmd = battle.enemy のコマンド
+  function runRound(pCmd, eCmd){
     const cmds = {player: pCmd, enemy: eCmd};
     const ctxOf = side => side === "player" ? battle.player : battle.enemy;
     const foeOf = side => side === "player" ? "enemy" : "player";
@@ -1026,6 +1061,7 @@
       if (battle.over || i >= steps.length){
         clearStances();
         if (!battle.over) setActionsEnabled(true);
+        if (battle.onRoundEnd) battle.onRoundEnd();
         return;
       }
       const res = steps[i++]();
@@ -1055,6 +1091,7 @@
     $("btnBattleResult").classList.remove("hidden");
   }
   function checkEnd(){
+    if (battle.online) return checkEndOnline();
     if (battle.enemy.hp <= 0 && !battle.over){
       battle.over = true;
       showBattleResult();
@@ -1152,6 +1189,7 @@
   $("actGuard").addEventListener("click", ()=>playerAction("guard"));
   $("actRun").addEventListener("click", ()=>{
     if (!battle || battle.over) return;
+    if (battle.online) return forfeitOnline();
     logMsg("にげだした!");
     battle.over = true;
     setStamp("run");
@@ -1159,6 +1197,336 @@
   });
   $("btnBattleResult").addEventListener("click", ()=>{
     showScreen("screen-home");
+  });
+
+  /* =========================================================
+     オンライン対戦（Firebase の部屋を通して、2人が同時にコマンドを選ぶ）
+     ・両方の端末で同じ計算をするため、battle.player は常にホスト、battle.enemy は常にゲスト。
+       ゲストの端末では左右を入れ替えて、自分が右側に見えるようにする
+     ・乱数は部屋の seed から作るので、同じコマンドなら両端末でまったく同じ結果になる
+     ・Lv50ルールで戦い、経験値は入らない。勝敗だけ自分の子に記録する
+     ========================================================= */
+  const ONLINE_TURN_TIMEOUT_MS = 60 * 1000;
+  let online = null; // { code, role, unsub, myMonId }
+
+  // 相手に送るのは見た目とステータスだけ（名前の元になった本名・誕生日は送らない）
+  function monSnapshot(m){
+    return {
+      id: m.id, nickname: m.nickname, level: m.level,
+      body: m.body, hue: m.hue != null ? m.hue : null, color1: m.color1, color2: m.color2,
+      individuality: m.individuality, individuality2: m.individuality2 != null ? m.individuality2 : null,
+      rarity: rarityOf(m), baseStats: m.baseStats
+    };
+  }
+  function setBattleLayout(swapped, myRole){
+    $("battleField").classList.toggle("swapped", !!swapped);
+    if (!myRole) document.querySelectorAll(".fighter.me").forEach(el => el.classList.remove("me"));
+    $("onlineBar").classList.toggle("hidden", !myRole);
+  }
+  function setOnlineStatus(text){ $("onlineStatus").textContent = text || ""; }
+
+  function leaveOnlineBattle(){
+    if (online && online.unsub) online.unsub();
+    clearTimeout(online && online.timer);
+    online = null;
+    $("btnOnlineGiveUp").classList.add("hidden");
+    if (battle) battle.online = null;
+  }
+
+  function startOnlineBattle(room, role){
+    const hostMon = room.host.mon, guestMon = room.guest.mon;
+    const hostCtx = makeCtx(hostMon, effectiveStats(hostMon, VS_FLAT_LEVEL));
+    const guestCtx = makeCtx(guestMon, effectiveStats(guestMon, VS_FLAT_LEVEL));
+    battle = {
+      player: hostCtx, enemy: guestCtx, over: false, vsOwn: false,
+      online: { role, turn: 1, resolving: false, sent: false, lastRoom: room },
+      rng: mulberry32(room.seed), swapped: role === "guest"
+    };
+    battle.onRoundEnd = onOnlineRoundEnd;
+    const me = role === "host" ? "player" : "enemy";
+    $("playerSvg").innerHTML = renderMonsterSvg(hostMon, 112);
+    $("enemySvg").innerHTML = renderMonsterSvg(guestMon, 112);
+    ["playerSvg","enemySvg"].forEach(id => $(id).classList.remove("fainted","attack-left","attack-right","hit-shake","level-up"));
+    $("playerName").textContent = `${hostMon.nickname} Lv.${VS_FLAT_LEVEL}`;
+    $("enemyName").textContent = `${guestMon.nickname} Lv.${VS_FLAT_LEVEL}`;
+    document.querySelector(".fighter.player").classList.toggle("me", me === "player");
+    document.querySelector(".fighter.enemy").classList.toggle("me", me === "enemy");
+    $("playerIndiv").textContent = "個性: " + indivName(hostMon);
+    $("enemyIndiv").textContent = "個性: " + indivName(guestMon);
+    $("battleLog").innerHTML = "";
+    $("btnBattleResult").classList.add("hidden");
+    setStamp(null);
+    closeLevelUp();
+    $("battleActions").style.display = "grid";
+    $("rpsHint").classList.remove("hidden");
+    setBattleLayout(role === "guest", role);
+    $("onlineCode").textContent = online.code;
+    logMsg(`オンライン対戦 スタート! (Lv.${VS_FLAT_LEVEL}ルール)`);
+    setOnlineStatus("コマンドを えらんでね");
+    setActionsEnabled(true);
+    updateBars();
+    showScreen("screen-battle");
+    armTurnTimer();
+  }
+
+  function submitOnlineMove(cmd){
+    const ob = battle.online;
+    if (ob.sent || ob.resolving) return;
+    ob.sent = true;
+    setActionsEnabled(false);
+    setOnlineStatus(`「${CMD[cmd].label}」を えらんだ! あいてを まっています…`);
+    BMNet.submitMove(online.code, ob.turn, ob.role, cmd).catch(err => {
+      console.warn(err);
+      ob.sent = false;
+      setActionsEnabled(true);
+      setOnlineStatus("おくれなかった… もう一度えらんでね");
+    });
+  }
+
+  function onRoomUpdate(room){
+    if (!online) return;
+    if (!room){ setOnlineStatus("部屋が なくなりました"); return; }
+    // 待っている間（ホスト側）: ゲストが入ったら対戦開始
+    if (!battle || !battle.online){
+      if (room.status === "playing" && room.guest){
+        closeOnlineModal();
+        startOnlineBattle(room, online.role);
+      }
+      return;
+    }
+    const ob = battle.online;
+    ob.lastRoom = room;
+    if (battle.over) return;
+    // KO以外の決着（にげた・時間切れ）
+    if (room.result){
+      finishOnline(room.result.winner, room.result.reason);
+      return;
+    }
+    if (ob.resolving) return;
+    const mv = (room.moves || {})[ob.turn] || {};
+    const oppRole = ob.role === "host" ? "guest" : "host";
+    if (mv.host && mv.guest){
+      ob.resolving = true;
+      clearTimeout(online.timer);
+      setOnlineStatus("");
+      runRound(mv.host, mv.guest);
+    } else if (ob.sent && mv[oppRole] == null){
+      setOnlineStatus("あいてを まっています…");
+    } else if (!ob.sent && mv[oppRole] != null){
+      setOnlineStatus("あいては もう えらんだよ! コマンドを えらんでね");
+    }
+  }
+
+  function onOnlineRoundEnd(){
+    const ob = battle && battle.online;
+    if (!ob || battle.over) return;
+    ob.turn++;
+    ob.sent = false;
+    ob.resolving = false;
+    setOnlineStatus("コマンドを えらんでね");
+    armTurnTimer();
+    onRoomUpdate(ob.lastRoom); // 相手が先に次のコマンドを送っていた場合に備えて
+  }
+
+  // 相手が長い間えらばないときは、勝ちにして終われるようにする
+  function armTurnTimer(){
+    if (!online) return;
+    clearTimeout(online.timer);
+    $("btnOnlineGiveUp").classList.add("hidden");
+    online.timer = setTimeout(()=>{
+      if (battle && battle.online && !battle.over) $("btnOnlineGiveUp").classList.remove("hidden");
+    }, ONLINE_TURN_TIMEOUT_MS);
+  }
+  $("btnOnlineGiveUp").addEventListener("click", ()=>{
+    if (!battle || !battle.online || battle.over) return;
+    const myRole = battle.online.role;
+    BMNet.endRoom(online.code, { winner: myRole, reason: "timeout" }).catch(console.warn);
+    finishOnline(myRole, "timeout");
+  });
+
+  function forfeitOnline(){
+    const myRole = battle.online.role;
+    const oppRole = myRole === "host" ? "guest" : "host";
+    BMNet.endRoom(online.code, { winner: oppRole, reason: "run" }).catch(console.warn);
+    finishOnline(oppRole, "run");
+  }
+
+  function checkEndOnline(){
+    if (battle.over) return;
+    const hostDown = battle.player.hp <= 0, guestDown = battle.enemy.hp <= 0;
+    if (!hostDown && !guestDown) return;
+    // 同時に倒れた場合はホストの負け扱いにせず、先に倒れた側＝HPが低い側の負けとする
+    const winner = hostDown && guestDown ? (battle.player.hp >= battle.enemy.hp ? "host" : "guest")
+                 : (guestDown ? "host" : "guest");
+    finishOnline(winner, "ko");
+  }
+
+  function finishOnline(winnerRole, reason){
+    if (battle.over) return;
+    battle.over = true;
+    const ob = battle.online;
+    const iWon = winnerRole === ob.role;
+    const loserSlot = winnerRole === "host" ? "enemySvg" : "playerSvg";
+    if (reason === "ko") $(loserSlot).classList.add("fainted");
+    setStamp(iWon ? "win" : (reason === "run" ? "run" : "lose"));
+    if (reason === "run") logMsg(iWon ? "あいてが にげだした!" : "にげだした…");
+    else if (reason === "timeout") logMsg(iWon ? "あいてが いなくなったので かちになったよ" : "時間ぎれで まけになったよ");
+    else logMsg(iWon ? "オンライン対戦に かった!" : "オンライン対戦に まけてしまった…");
+    // 勝敗は自分の子にだけ記録する
+    const mine = state.monsters.find(m => m.id === online.myMonId);
+    if (mine){ if (iWon) mine.wins++; else mine.losses++; saveData(); }
+    if (ob.role === "host" && reason === "ko") BMNet.endRoom(online.code, null).catch(console.warn);
+    setOnlineStatus("");
+    clearTimeout(online.timer);
+    $("btnOnlineGiveUp").classList.add("hidden");
+    showBattleResult();
+  }
+
+  /* ---------- オンライン対戦: 部屋を作る／入るモーダル ---------- */
+  function openOnlineModal(){
+    if (!window.BMNet){ showToast("オンラインにつながっていないよ"); return; }
+    const me = state.monsters.find(m => m.id === selectedId);
+    if (!me){ showToast("まず牧場で仲間を選んでね"); return; }
+    $("onlineMon").innerHTML = renderMonsterSvg(me, 84);
+    $("onlineMonName").textContent = me.nickname;
+    $("onlineStart").classList.remove("hidden");
+    $("onlineWaiting").classList.add("hidden");
+    $("inputRoomCode").value = "";
+    $("onlineModal").classList.remove("hidden");
+  }
+  function closeOnlineModal(){ $("onlineModal").classList.add("hidden"); }
+  function cancelWaiting(){
+    if (online && (!battle || !battle.online)){
+      if (online.unsub) online.unsub();
+      BMNet.endRoom(online.code, null).catch(()=>{});
+      online = null;
+    }
+    closeOnlineModal();
+  }
+  $("btnOnline").addEventListener("click", openOnlineModal);
+  $("closeOnlineModal").addEventListener("click", cancelWaiting);
+  $("btnOnlineCancelWait").addEventListener("click", cancelWaiting);
+  $("onlineModal").addEventListener("click", e => { if (e.target.id === "onlineModal") cancelWaiting(); });
+
+  $("btnCreateRoom").addEventListener("click", async ()=>{
+    const me = state.monsters.find(m => m.id === selectedId);
+    if (!me) return;
+    const btn = $("btnCreateRoom");
+    btn.disabled = true;
+    try{
+      leaveOnlineBattle();
+      const code = await BMNet.createRoom(monSnapshot(me));
+      online = { code, role: "host", myMonId: me.id, unsub: null, timer: null };
+      online.unsub = BMNet.watchRoom(code, onRoomUpdate);
+      $("roomCodeBig").textContent = code;
+      $("onlineStart").classList.add("hidden");
+      $("onlineWaiting").classList.remove("hidden");
+    }catch(err){
+      console.warn(err);
+      showToast(err.message || "部屋を作れなかったよ");
+    }finally{ btn.disabled = false; }
+  });
+
+  $("btnJoinRoom").addEventListener("click", async ()=>{
+    const me = state.monsters.find(m => m.id === selectedId);
+    const code = $("inputRoomCode").value.replace(/[^0-9]/g, "");
+    if (!me) return;
+    if (code.length !== 4){ showToast("4けたの合言葉を入れてね"); return; }
+    const btn = $("btnJoinRoom");
+    btn.disabled = true;
+    try{
+      leaveOnlineBattle();
+      online = { code, role: "guest", myMonId: me.id, unsub: null, timer: null };
+      await BMNet.joinRoom(code, monSnapshot(me));
+      online.unsub = BMNet.watchRoom(code, onRoomUpdate);
+    }catch(err){
+      console.warn(err);
+      online = null;
+      showToast(err.message || "部屋に入れなかったよ");
+    }finally{ btn.disabled = false; }
+  });
+
+  /* ---------- アカウント（ログインとクラウド保存） ---------- */
+  function renderAccount(){
+    const box = $("accountBox");
+    if (!window.BMNet){ box.classList.add("hidden"); return; }
+    box.classList.remove("hidden");
+    const u = BMNet.user;
+    if (!u){
+      $("accountStatus").textContent = "つないでいます…";
+      $("btnGoogleLogin").classList.add("hidden");
+      $("btnLogout").classList.add("hidden");
+      return;
+    }
+    if (u.isAnonymous){
+      $("accountStatus").textContent = "ゲスト（この端末だけに保存）";
+      $("accountNote").textContent = "Googleでログインすると、機種変更しても牧場を引き継げるよ";
+      $("btnGoogleLogin").classList.remove("hidden");
+      $("btnLogout").classList.add("hidden");
+    } else {
+      $("accountStatus").textContent = `${u.name} でログイン中`;
+      $("accountNote").textContent = "牧場はクラウドに保存されています。どの端末でも同じGoogleでログインすれば続きから遊べるよ";
+      $("btnGoogleLogin").classList.add("hidden");
+      $("btnLogout").classList.remove("hidden");
+    }
+  }
+
+  // ログインしたら、クラウドのデータと端末のデータを突き合わせる
+  async function syncWithCloud(user){
+    cloudReady = false;
+    renderAccount();
+    let cloud = null;
+    try{ cloud = await BMNet.loadCloud(); }
+    catch(err){ console.warn("[cloud] load failed", err); renderAccount(); return; }
+    if (cloud && cloud.state){
+      const cloudState = normalizeState(cloud.state);
+      const localBelongsHere = state.cloudUid === user.uid;
+      let useCloud;
+      if (localBelongsHere || state.monsters.length === 0){
+        useCloud = (cloud.savedAt || 0) > (state.savedAt || 0) || state.monsters.length === 0;
+      } else {
+        // この端末のデータは別のアカウントのもの: どちらを使うか本人に聞く
+        useCloud = confirm(
+          `このアカウントには ${cloudState.monsters.length}ひき の牧場が保存されています。\n` +
+          `OK: そのデータを読み込む（この端末の ${state.monsters.length}ひき は置きかわります）\n` +
+          `キャンセル: この端末のデータを使う（クラウドの牧場は上書きされます）`);
+      }
+      if (useCloud) applyState(cloudState);
+    }
+    state.cloudUid = user.uid;
+    cloudReady = true;
+    saveData();
+    flushCloudSave();
+    renderAccount();
+  }
+  function applyState(next){
+    state = next;
+    selectedId = state.monsters[0] ? state.monsters[0].id : null;
+    renderTitleHero();
+    const active = document.querySelector(".screen.active");
+    if (active && (active.id === "screen-home" || active.id === "screen-create")) showScreen(active.id);
+    showToast("クラウドの牧場を 読みこんだよ");
+  }
+
+  $("btnGoogleLogin").addEventListener("click", async ()=>{
+    try{
+      const r = await BMNet.signInWithGoogle();
+      if (!r.switched){
+        // 同じアカウントにGoogleがついただけ: データはそのまま
+        renderAccount();
+        showToast("Googleアカウントとつながったよ!");
+      }
+      // 別のアカウントに切り替わった場合は onAuth → syncWithCloud が動く
+    }catch(err){
+      console.warn(err);
+      if (err && err.code === "auth/popup-closed-by-user") return;
+      showToast("ログインできなかったよ");
+    }
+  });
+  $("btnLogout").addEventListener("click", async ()=>{
+    if (!confirm("ログアウトしますか? この端末の牧場はそのまま残ります")) return;
+    flushCloudSave();
+    await BMNet.signOut();
   });
 
   /* ---------- 初期化 ---------- */
@@ -1169,6 +1537,15 @@
     $("titleHero").innerHTML = renderMonsterSvg(heroMon, 160);
   }
   renderTitleHero();
+  if (window.BMNet){
+    let lastUid = null;
+    BMNet.onAuth(user => {
+      if (user.uid === lastUid) return;
+      lastUid = user.uid;
+      syncWithCloud(user);
+    });
+  }
+  renderAccount();
   // 生み出す画面の「だれが うまれるかな?」シルエット（毎回同じ3匹）
   function renderMysteryRow(){
     const seeds = [["mystery_a","2001-04-01"],["mystery_b","1999-08-08"],["mystery_c","2012-11-23"]];
