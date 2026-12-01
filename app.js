@@ -659,7 +659,8 @@
   function makeCtx(mon, stats){
     return {
       mon: mon, stats: stats, hp: stats.hp, maxHp: stats.hp,
-      poison: null, nextAtkDebuff: 0, usedKiai: false
+      poison: null, nextAtkDebuff: 0, usedKiai: false,
+      charge: 0 // ためる成功で2(相手がまもるなら3)。次のこうげきの倍率になり、使うと0に戻る
     };
   }
   function startBattle(opponentId){
@@ -689,7 +690,8 @@
     battle = { player: makeCtx(player, pStats), enemy: makeCtx(enemyMon, eStats), over: false, vsOwn: !!opponentId };
     $("playerSvg").innerHTML = renderMonsterSvg(player, 112);
     $("enemySvg").innerHTML = renderMonsterSvg(enemyMon, 112);
-    $("playerSvg").classList.remove("fainted","attack-left","attack-right","hit-shake");
+    $("playerSvg").classList.remove("fainted","attack-left","attack-right","hit-shake","level-up");
+    closeLevelUp();
     $("enemySvg").classList.remove("fainted","attack-left","attack-right","hit-shake");
     $("playerName").textContent = `${player.nickname} Lv.${opponentId ? VS_FLAT_LEVEL : player.level}`;
     $("enemyName").textContent = opponentId ? `${enemyMon.nickname} Lv.${VS_FLAT_LEVEL}` : enemyMon.nickname;
@@ -699,6 +701,7 @@
     $("btnBattleResult").classList.add("hidden");
     setStamp(null);
     $("battleActions").style.display = "grid";
+    $("rpsHint").classList.remove("hidden");
     setActionsEnabled(true);
     logMsg(arriveMsg);
     updateBars();
@@ -726,6 +729,11 @@
     eBar.classList.toggle("low", ePct < 30);
     $("playerHpText").textContent = `${Math.max(0,battle.player.hp)} / ${battle.player.maxHp}`;
     $("enemyHpText").textContent = `${Math.max(0,battle.enemy.hp)} / ${battle.enemy.maxHp}`;
+    [["player", battle.player], ["enemy", battle.enemy]].forEach(([side, ctx])=>{
+      const chip = $(side + "Charge");
+      chip.classList.toggle("hidden", !ctx.charge);
+      chip.textContent = `ため ×${ctx.charge}`;
+    });
   }
   function calcDamage(atk, defPct, mult, varianceRange){
     const range = varianceRange || [0.85, 1.15];
@@ -749,7 +757,7 @@
       if (ctx.poison.growing) ctx.poison.ratio = Math.min(0.3, ctx.poison.ratio + 0.03);
     }
   }
-  function resolveAttack(atkCtx, defCtx, basePowerMult, label, isNormalAttack){
+  function resolveAttack(atkCtx, defCtx, basePowerMult, label, isNormalAttack, noInstaKill){
     if (defCtx.hp <= 0) return 0;
 
     const defDodge = findIndiv(defCtx.mon, "dodgeChance");
@@ -760,7 +768,7 @@
 
     let totalDmg;
     const instaKill = findIndiv(atkCtx.mon, "instaKill");
-    if (instaKill && Math.random() < instaKill.chance){
+    if (instaKill && !noInstaKill && Math.random() < instaKill.chance){
       totalDmg = defCtx.hp;
       defCtx.hp = 0;
       logMsg(`${atkCtx.mon.nickname} の ひっさつわざ! ${defCtx.mon.nickname} を いちげきで たおした!`);
@@ -852,8 +860,7 @@
     return totalDmg;
   }
   function setActionsEnabled(enabled){
-    $("actAttack").disabled = !enabled;
-    $("actRun").disabled = !enabled;
+    ["actAttack","actCharge","actGuard","actRun"].forEach(id => { $(id).disabled = !enabled; });
   }
   const ATTACK_ANIM_MS = 220;
   function clearAttackAnim(stage){
@@ -874,46 +881,167 @@
       defStage.classList.add("hit-shake");
     }, ATTACK_ANIM_MS);
   }
-  function playerAction(){
-    if (!battle || battle.over) return;
+  /* ---------- 三すくみコマンド ----------
+     こうげき は ためる に強い … ためている相手に割り込み、1.3倍のダメージ＋ためを崩す
+     ためる   は まもる に強い … 相手がまもっている隙に深くためる（次のこうげき×3。ふだんは×2）
+     まもる   は こうげき に強い … 受けるダメージを1/4にして、威力0.5の反撃
+     ためたこうげき（ためこうげき）は まもる を貫く */
+  const CMD = {
+    attack: {label:"こうげき"},
+    charge: {label:"ためる"},
+    guard:  {label:"まもる"}
+  };
+  const GUARD_DAMAGE_MULT = 0.25;
+  const GUARD_COUNTER_MULT = 0.5;
+  const INTERRUPT_MULT = 1.3;
+  const CHARGE_MULT = 2;
+  const CHARGE_MULT_VS_GUARD = 3;
+
+  // 相手の作戦: 基本はこうげき多め。自分がためていれば撃つ、相手がためていれば割り込みを狙う
+  function enemyChooseCommand(){
+    const me = battle.enemy, foe = battle.player;
+    if (me.charge) return Math.random() < 0.8 ? "attack" : "guard";
+    let w = {attack:50, charge:25, guard:25};
+    if (foe.charge) w = {attack:65, charge:15, guard:20}; // ためこうげきはまもれないので撃ち合う
+    if (me.hp / me.maxHp < 0.3) w.guard += 15;
+    const total = w.attack + w.charge + w.guard;
+    let r = Math.random() * total;
+    for (const k of ["attack","charge","guard"]){ if ((r -= w[k]) < 0) return k; }
+    return "attack";
+  }
+
+  function turnOrder(){
     const pAlwaysFirst = findIndiv(battle.player.mon, "alwaysFirst");
     const eAlwaysFirst = findIndiv(battle.enemy.mon, "alwaysFirst");
     let pFirst;
     if (pAlwaysFirst && !eAlwaysFirst) pFirst = true;
     else if (eAlwaysFirst && !pAlwaysFirst) pFirst = false;
     else pFirst = battle.player.stats.spd >= battle.enemy.stats.spd;
-    const order = pFirst ? ["player","enemy"] : ["enemy","player"];
+    return pFirst ? ["player","enemy"] : ["enemy","player"];
+  }
+
+  function showCommandPops(pCmd, eCmd){
+    [["player", pCmd], ["enemy", eCmd]].forEach(([side, cmd])=>{
+      const el = $(side + "Cmd");
+      el.className = "cmd-pop cmd-" + cmd;
+      el.textContent = CMD[cmd].label;
+      void el.offsetWidth;
+      el.classList.add("show");
+      const stage = $(side + "Svg");
+      stage.classList.toggle("guarding", cmd === "guard");
+      stage.classList.toggle("charging", cmd === "charge");
+    });
+  }
+  function clearStances(){
+    ["player","enemy"].forEach(side=>{
+      $(side + "Svg").classList.remove("guarding","charging");
+      $(side + "Cmd").classList.remove("show");
+    });
+  }
+
+  function playerAction(pCmd){
+    if (!battle || battle.over) return;
+    const eCmd = enemyChooseCommand();
+    const cmds = {player: pCmd, enemy: eCmd};
+    const ctxOf = side => side === "player" ? battle.player : battle.enemy;
+    const foeOf = side => side === "player" ? "enemy" : "player";
+    const order = turnOrder();
+    const broken = {player:false, enemy:false};
 
     setActionsEnabled(false);
+    showCommandPops(pCmd, eCmd);
+    logMsg(`${battle.player.mon.nickname}「${CMD[pCmd].label}」 vs ${battle.enemy.mon.nickname}「${CMD[eCmd].label}」`);
+
+    // 1) ターン開始時の効果（さいせいりょく・どく）
+    const steps = [];
+    steps.push(()=>{
+      order.forEach(side => startOfTurn(ctxOf(side)));
+      updateBars(); checkEnd();
+      return 0;
+    });
+    // 2) こうげきを選んだ側が、すばやさ順に攻撃
+    order.forEach(side => {
+      if (cmds[side] !== "attack") return;
+      steps.push(()=>{
+        const atk = ctxOf(side), def = ctxOf(foeOf(side));
+        if (atk.hp <= 0 || def.hp <= 0) return 0;
+        playAttackMotion(side);
+        return { delay: ATTACK_ANIM_MS, run: ()=>{
+          atk.atkCount = (atk.atkCount||0) + 1;
+          const defCmd = cmds[foeOf(side)];
+          const charged = atk.charge;
+          let mult = 1, label = "こうげき";
+          if (charged){
+            mult *= charged; label = "ためこうげき";
+            atk.charge = 0;
+            if (defCmd === "guard") logMsg(`ためこうげきが まもりを つらぬいた!`);
+          } else if (defCmd === "guard"){
+            mult *= GUARD_DAMAGE_MULT;
+            logMsg(`${def.mon.nickname} は しっかり まもった!`);
+          }
+          if (defCmd === "charge" && !broken[foeOf(side)]){
+            mult *= INTERRUPT_MULT;
+            broken[foeOf(side)] = true;
+            logMsg(`ためている すきを ついた!`);
+          }
+          const guarded = defCmd === "guard" && !charged;
+          resolveAttack(atk, def, mult, label, true, guarded);
+          const stackBoost = findIndiv(atk.mon, "stackingAtkBoost");
+          if (stackBoost && atk.hp > 0){
+            atk.stats.atk = Math.round(atk.stats.atk * (1 + stackBoost.ratio));
+            logMsg(`${atk.mon.nickname} の こうげきが あがった!`);
+          }
+          // まもりが成功したら反撃
+          if (guarded && def.hp > 0 && atk.hp > 0){
+            resolveAttack(def, atk, GUARD_COUNTER_MULT, "はんげき", false, true);
+          }
+        }};
+      });
+    });
+    // 3) ためる・まもるの結果
+    steps.push(()=>{
+      ["player","enemy"].forEach(side=>{
+        const me = ctxOf(side), foeCmd = cmds[foeOf(side)];
+        if (me.hp <= 0) return;
+        if (cmds[side] === "charge"){
+          if (broken[side]){
+            me.charge = 0;
+            logMsg(`${me.mon.nickname} の ためが くずれた…`);
+          } else {
+            me.charge = foeCmd === "guard" ? CHARGE_MULT_VS_GUARD : CHARGE_MULT;
+            logMsg(foeCmd === "guard"
+              ? `${me.mon.nickname} は あいてが まもる すきに ふかく ためた! (つぎのこうげき×${me.charge})`
+              : `${me.mon.nickname} は ちからを ためた! (つぎのこうげき×${me.charge})`);
+          }
+        } else if (cmds[side] === "guard" && foeCmd !== "attack"){
+          logMsg(`${me.mon.nickname} は みがまえたが、こうげきは こなかった`);
+        }
+      });
+      updateBars(); checkEnd();
+      return 0;
+    });
+
     let i = 0;
-    function stepNext(){
-      if (battle.over || i >= order.length){
+    function next(){
+      if (battle.over || i >= steps.length){
+        clearStances();
         if (!battle.over) setActionsEnabled(true);
         return;
       }
-      const turn = order[i++];
-      playAttackMotion(turn);
-      setTimeout(()=>{
-        if (turn === "player") doTurn(battle.player, battle.enemy);
-        else doTurn(battle.enemy, battle.player);
-        updateBars();
-        checkEnd();
-        if (!battle.over) setTimeout(stepNext, 480);
-      }, ATTACK_ANIM_MS);
+      const res = steps[i++]();
+      if (res && res.run){
+        setTimeout(()=>{
+          res.run();
+          updateBars(); checkEnd();
+          if (battle.over){ clearStances(); return; }
+          setTimeout(next, 480);
+        }, res.delay);
+      } else {
+        if (battle.over){ clearStances(); return; }
+        setTimeout(next, i === 1 ? 650 : 200);
+      }
     }
-    stepNext();
-  }
-  function doTurn(atkCtx, defCtx){
-    if (atkCtx.hp <= 0) return;
-    startOfTurn(atkCtx);
-    if (atkCtx.hp <= 0) return;
-    atkCtx.atkCount = (atkCtx.atkCount||0) + 1;
-    resolveAttack(atkCtx, defCtx, 1, "こうげき", true);
-    const stackBoost = findIndiv(atkCtx.mon, "stackingAtkBoost");
-    if (stackBoost && atkCtx.hp > 0){
-      atkCtx.stats.atk = Math.round(atkCtx.stats.atk * (1 + stackBoost.ratio));
-      logMsg(`${atkCtx.mon.nickname} の こうげきが あがった!`);
-    }
+    next();
   }
   // 決着時にバトル場の上へ「かち!」などのシールを貼る（表示のみ）
   function setStamp(kind){
@@ -923,6 +1051,7 @@
   }
   function showBattleResult(){
     $("battleActions").style.display = "none";
+    $("rpsHint").classList.add("hidden");
     $("btnBattleResult").classList.remove("hidden");
   }
   function checkEnd(){
@@ -939,7 +1068,8 @@
         const es = battle.enemy.stats;
         const expGain = 20 + Math.round((es.hp+es.atk+es.defPct+es.spd)/8);
         logMsg(`${battle.enemy.mon.nickname} をたおした! けいけんち ${expGain} を かくとく!`);
-        grantExp(battle.player.mon, expGain);
+        const lvInfo = grantExp(battle.player.mon, expGain);
+        if (lvInfo) setTimeout(()=>playLevelUp(lvInfo), 500);
       }
       saveData();
     } else if (battle.player.hp <= 0 && !battle.over){
@@ -953,8 +1083,12 @@
       saveData();
     }
   }
+  // レベルアップした場合は演出用の情報（前後のレベル・ステータス・新しい個性）を返す
   function grantExp(mon, exp){
-    if (mon.level >= MAX_LEVEL){ mon.exp = 0; return; }
+    if (mon.level >= MAX_LEVEL){ mon.exp = 0; return null; }
+    const beforeLevel = mon.level;
+    const beforeStats = effectiveStats(mon);
+    let newIndiv = null;
     mon.exp += exp;
     let levelUps = 0;
     let needed = mon.level * 30;
@@ -970,9 +1104,52 @@
       const choices = INDIVIDUALITIES.map((_,i)=>i).filter(i => i !== mon.individuality);
       mon.individuality2 = choices[Math.floor(Math.random()*choices.length)];
       logMsg(`${mon.nickname} は あらたな個性「${INDIVIDUALITIES[mon.individuality2].name}」に めざめた!`);
+      newIndiv = INDIVIDUALITIES[mon.individuality2];
     }
+    if (levelUps === 0) return null;
+    return { mon, beforeLevel, afterLevel: mon.level, beforeStats, afterStats: effectiveStats(mon), newIndiv };
   }
-  $("actAttack").addEventListener("click", ()=>playerAction());
+
+  /* ---------- レベルアップ演出 ---------- */
+  function playLevelUp(info){
+    if (!info) return;
+    // 1) 自分のモンスターがぴょんと跳ねて、星が飛び散る
+    const stage = $("playerSvg");
+    stage.classList.remove("fainted","level-up");
+    void stage.offsetWidth;
+    stage.classList.add("level-up");
+    spawnSparkles($("playerSparkles"));
+    setTimeout(()=>spawnSparkles($("playerSparkles")), 300);
+    $("playerName").textContent = `${info.mon.nickname} Lv.${info.afterLevel}`;
+    $("playerIndiv").textContent = "個性: " + indivName(info.mon);
+    // 2) 少し遅れてレベルアップカード
+    setTimeout(()=>{
+      $("lvFrom").textContent = `Lv.${info.beforeLevel}`;
+      $("lvTo").textContent = `Lv.${info.afterLevel}${info.afterLevel >= MAX_LEVEL ? " MAX" : ""}`;
+      $("lvMon").innerHTML = renderMonsterSvg(info.mon, 96);
+      const rows = [["HP","hp",""],["こうげき","atk",""],["ぼうぎょ","defPct","%"],["すばやさ","spd",""]];
+      $("lvStats").innerHTML = rows.map(([label, k, unit])=>{
+        const a = info.beforeStats[k], b = info.afterStats[k], d = b - a;
+        return `<div class="lv-row"><span>${label}</span><span class="lv-before">${a}${unit}</span><span class="lv-arrow">→</span><b>${b}${unit}</b><i class="${d > 0 ? "up" : ""}">${d > 0 ? "+" + d : "±0"}</i></div>`;
+      }).join("");
+      const ind = $("lvIndiv");
+      if (info.newIndiv){
+        ind.classList.remove("hidden");
+        $("lvIndivName").textContent = info.newIndiv.name;
+        $("lvIndivDesc").textContent = info.newIndiv.desc;
+      } else {
+        ind.classList.add("hidden");
+      }
+      $("levelUp").classList.remove("hidden");
+      $("btnLevelUpOk").focus();
+    }, 900);
+  }
+  function closeLevelUp(){ $("levelUp").classList.add("hidden"); }
+  $("btnLevelUpOk").addEventListener("click", closeLevelUp);
+  $("levelUp").addEventListener("click", (e)=>{ if (e.target.id === "levelUp") closeLevelUp(); });
+  $("actAttack").addEventListener("click", ()=>playerAction("attack"));
+  $("actCharge").addEventListener("click", ()=>playerAction("charge"));
+  $("actGuard").addEventListener("click", ()=>playerAction("guard"));
   $("actRun").addEventListener("click", ()=>{
     if (!battle || battle.over) return;
     logMsg("にげだした!");

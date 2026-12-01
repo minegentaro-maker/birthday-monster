@@ -330,9 +330,12 @@ button:active{transform:translateY(3px); box-shadow:0 1px 0 var(--ink);}
   content:""; position:absolute; left:10px; top:50%; transform:translateY(-50%);
   border-style:solid; border-width:5px 0 5px 7px; border-color:transparent transparent transparent var(--pink);
 }
-.actions{display:grid; grid-template-columns:2fr 1fr; gap:10px;}
-.act-attack{background:var(--pink); color:#fff; box-shadow:var(--pop); text-shadow:0 1.5px 0 rgba(67,48,94,.35);}
-.act-run{background:#fff; box-shadow:var(--pop-sm); font-size:14px;}
+.actions{display:grid; grid-template-columns:repeat(3,1fr); gap:10px 8px;}
+.cmd-btn{box-shadow:var(--pop); padding:10px 4px; font-size:15px;}
+.act-attack{background:var(--pink); color:#fff; text-shadow:0 1.5px 0 rgba(67,48,94,.35);}
+.act-charge{background:var(--lemon);}
+.act-guard{background:var(--sky); color:#fff; text-shadow:0 1.5px 0 rgba(67,48,94,.35);}
+.act-run{grid-column:1 / -1; justify-self:center; min-height:44px; padding:8px 28px; background:#fff; box-shadow:var(--pop-sm); font-size:13px;}
 .actions button:disabled{opacity:.45; pointer-events:none;}
 #btnBattleResult{margin-top:4px;}
 
@@ -588,3 +591,101 @@ svg.mon-svg.rarity-kira{
 .badge.badge-kira{background:linear-gradient(110deg,#ffd0e2,#fff2a1,#c4f5e2,#cfe8ff,#e3d8ff);}
 .badge.badge-gold{background:linear-gradient(160deg,#fff6c2,#ffd84a 55%,#f2b62a);}
 .reveal-hint.rare{font-size:19px; color:var(--pink); text-shadow:0 2px 0 var(--ink);}
+
+/* ==================== 三すくみ ==================== */
+.stage-wrap{position:relative;}
+.rps-hint{margin-top:12px; text-align:center; font-size:11.5px; color:var(--ink-soft); line-height:1.7;}
+.rps-hint b{font-family:var(--font-display); font-weight:400; padding:0 4px; white-space:nowrap;}
+.rps-cycle{display:block; font-size:13px; white-space:nowrap;}
+.rps-cap{display:block; font-size:11px;}
+.rps-hint .k-attack{color:#e8457d;}
+.rps-hint .k-charge{color:#c9930a;}
+.rps-hint .k-guard{color:#2f9be0;}
+
+/* えらんだコマンドを、それぞれのモンスターの上にシールで出す */
+.cmd-pop{
+  position:absolute; left:50%; top:8px; z-index:3; pointer-events:none;
+  font-family:var(--font-display); font-size:13px; white-space:nowrap;
+  padding:2px 12px; border:2px solid var(--ink); border-radius:999px; box-shadow:0 2px 0 var(--ink);
+  opacity:0; transform:translate(-50%, -6px) scale(.6) rotate(-6deg);
+}
+.cmd-pop.show{animation:cmdPop .35s cubic-bezier(.3,1.7,.6,1) forwards;}
+@keyframes cmdPop{to{opacity:1; transform:translate(-50%,0) scale(1) rotate(-6deg);}}
+.cmd-pop.cmd-attack{background:var(--pink); color:#fff;}
+.cmd-pop.cmd-charge{background:var(--lemon);}
+.cmd-pop.cmd-guard{background:var(--sky); color:#fff;}
+
+/* まもる: 水色のバリア */
+.mon-stage.guarding{box-shadow:inset 0 0 0 4px var(--sky), inset 0 0 24px rgba(108,195,255,.55);}
+/* ためる: レモン色に光って脈打つ */
+.mon-stage.charging{box-shadow:inset 0 0 0 4px var(--lemon), inset 0 0 26px rgba(255,216,74,.6);}
+.mon-stage.charging > svg{animation:chargePulse .5s ease-in-out infinite alternate;}
+@keyframes chargePulse{from{transform:scale(1);} to{transform:scale(1.06) translateY(-3px);}}
+
+/* ため中のチップ */
+.charge-chip{
+  position:absolute; right:-4px; bottom:-8px; z-index:3;
+  font-family:var(--font-display); font-size:11px; padding:1px 8px;
+  background:var(--lemon); border:2px solid var(--ink); border-radius:999px; box-shadow:0 2px 0 var(--ink);
+  transform:rotate(6deg);
+}
+/* ためている最中に攻撃されたら、脈打ちより被弾のよろけを優先 */
+.mon-stage.charging.hit-shake > svg{animation:hitShake .35s ease-in-out;}
+
+/* ==================== レベルアップ ==================== */
+@keyframes lvJump{
+  0%{transform:translateY(0) scale(1);}
+  25%{transform:translateY(-30px) scale(1.1) rotate(-6deg);}
+  50%{transform:translateY(0) scale(.95, 1.05);}
+  68%{transform:translateY(-10px) scale(1.03) rotate(4deg);}
+  100%{transform:translateY(0) scale(1);}
+}
+.mon-stage.level-up{box-shadow:inset 0 0 0 4px var(--lemon), inset 0 0 30px rgba(255,216,74,.7); transition:box-shadow .3s;}
+.mon-stage.level-up > svg{animation:lvJump .9s cubic-bezier(.3,1.4,.6,1);}
+
+.levelup-overlay{
+  position:fixed; inset:0; z-index:70; display:flex; align-items:center; justify-content:center; padding:20px;
+  background:rgba(67,48,94,.35);
+}
+.levelup-card{
+  position:relative; width:100%; max-width:330px; text-align:center;
+  background:#fff; border:var(--line); border-radius:26px; box-shadow:0 6px 0 var(--ink);
+  padding:22px 18px 18px;
+  background-image:
+    radial-gradient(circle, var(--pink-soft) 3px, transparent 3.5px),
+    radial-gradient(circle, var(--lemon-soft) 4px, transparent 4.5px),
+    radial-gradient(circle, var(--mint-soft) 3px, transparent 3.5px);
+  background-size:70px 70px, 90px 90px, 56px 56px;
+  background-position:10px 10px, 40px 50px, 25px 30px;
+  animation:lvCardIn .5s cubic-bezier(.3,1.7,.5,1);
+}
+@keyframes lvCardIn{from{opacity:0; transform:scale(.6) rotate(-6deg);} to{opacity:1; transform:none;}}
+.lv-title{
+  font-family:var(--font-display); font-size:32px; line-height:1.1; color:var(--pink);
+  text-shadow:
+     3px 0 0 #fff, -3px 0 0 #fff, 0 3px 0 #fff, 0 -3px 0 #fff,
+     2px 2px 0 #fff, -2px 2px 0 #fff, 2px -2px 0 #fff, -2px -2px 0 #fff,
+     0 6px 0 var(--ink);
+  transform:rotate(-4deg);
+}
+.lv-mon{display:flex; justify-content:center; margin-top:8px;}
+.lv-mon svg{filter:var(--sticker); overflow:visible; animation:lvJump .9s .2s cubic-bezier(.3,1.4,.6,1) both;}
+.lv-levels{display:flex; align-items:center; justify-content:center; gap:8px; margin-top:6px;}
+.lv-levels .lv-chip{margin-top:0;}
+.lv-chip-new{background:var(--lemon); font-size:15px; padding:2px 14px;}
+.lv-big-arrow{font-family:var(--font-display); font-size:18px;}
+.lv-stats{margin-top:14px; padding:10px 12px; background:var(--lav-soft); border-radius:16px; text-align:left;}
+.lv-row{display:grid; grid-template-columns:4.6em 1fr auto 1fr 3.4em; align-items:center; gap:6px; font-size:13px; margin:5px 0;}
+.lv-row > span:first-child{font-weight:700;}
+.lv-before{color:var(--ink-soft); text-align:right; font-variant-numeric:tabular-nums;}
+.lv-arrow{color:var(--ink-soft);}
+.lv-row b{font-family:var(--font-display); font-weight:400; font-size:14px; font-variant-numeric:tabular-nums;}
+.lv-row i{
+  font-style:normal; font-family:var(--font-display); font-size:11px; text-align:center;
+  border-radius:999px; padding:0 4px; color:var(--ink-soft);
+}
+.lv-row i.up{background:var(--mint); color:#fff; border:1.5px solid var(--ink); text-shadow:0 1px 0 rgba(67,48,94,.35);}
+.lv-indiv{margin-top:14px;}
+.lv-indiv-head{font-family:var(--font-display); font-size:14px; color:var(--pink); margin-bottom:6px;}
+.lv-indiv .mini{margin-top:6px;}
+#btnLevelUpOk{margin-top:16px;}

@@ -123,7 +123,11 @@
               <div class="fighter-name" id="enemyName">やせいの ???</div>
               <div class="fighter-indiv" id="enemyIndiv"></div>
             </div>
-            <div id="enemySvg" class="mon-stage battle-stage"></div>
+            <div class="stage-wrap">
+              <div id="enemySvg" class="mon-stage battle-stage"></div>
+              <div class="cmd-pop" id="enemyCmd" aria-hidden="true"></div>
+              <div class="charge-chip hidden" id="enemyCharge"></div>
+            </div>
             <div class="hpbar-bg"><div class="hpbar" id="enemyHpBar"></div></div>
             <div class="hp-text" id="enemyHpText"></div>
           </div>
@@ -134,16 +138,27 @@
               <div class="fighter-name" id="playerName">-</div>
               <div class="fighter-indiv" id="playerIndiv"></div>
             </div>
-            <div id="playerSvg" class="mon-stage battle-stage"></div>
+            <div class="stage-wrap">
+              <div id="playerSvg" class="mon-stage battle-stage"></div>
+              <div class="cmd-pop" id="playerCmd" aria-hidden="true"></div>
+              <div class="gift-sparkles" id="playerSparkles" aria-hidden="true"></div>
+              <div class="charge-chip hidden" id="playerCharge"></div>
+            </div>
             <div class="hpbar-bg"><div class="hpbar" id="playerHpBar"></div></div>
             <div class="hp-text" id="playerHpText"></div>
           </div>
         </div>
         <div class="log" id="battleLog" aria-live="polite"></div>
         <div class="actions" id="battleActions">
-          <button id="actAttack" class="act-attack">たたかう</button>
+          <button id="actAttack" class="cmd-btn act-attack">こうげき</button>
+          <button id="actCharge" class="cmd-btn act-charge">ためる</button>
+          <button id="actGuard" class="cmd-btn act-guard">まもる</button>
           <button id="actRun" class="act-run">にげる</button>
         </div>
+        <p class="rps-hint" id="rpsHint">
+          <span class="rps-cycle"><b class="k-attack">こうげき</b>→<b class="k-charge">ためる</b>→<b class="k-guard">まもる</b>→<b class="k-attack">こうげき</b></span>
+          <span class="rps-cap">やじるしの さきの あいてに つよい</span>
+        </p>
         <button class="btn-main hidden" id="btnBattleResult">けっかへ</button>
       </div>
     </section>
@@ -151,6 +166,21 @@
   </main>
 
   <div id="toastArea"></div>
+
+  <div id="levelUp" class="levelup-overlay hidden">
+    <div class="levelup-card" role="dialog" aria-modal="true" aria-labelledby="lvTitle">
+      <h2 class="lv-title" id="lvTitle">レベルアップ!</h2>
+      <div class="lv-mon" id="lvMon"></div>
+      <div class="lv-levels"><span class="lv-chip" id="lvFrom"></span><span class="lv-big-arrow">→</span><span class="lv-chip lv-chip-new" id="lvTo"></span></div>
+      <div class="lv-stats" id="lvStats"></div>
+      <div class="lv-indiv hidden" id="lvIndiv">
+        <p class="lv-indiv-head">あたらしい個性に めざめた!</p>
+        <span class="badge" id="lvIndivName"></span>
+        <p class="mini" id="lvIndivDesc"></p>
+      </div>
+      <button class="btn-main" id="btnLevelUpOk">やったね!</button>
+    </div>
+  </div>
 
   <div id="monsterDetailModal" class="modal-overlay hidden">
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="detailName">
