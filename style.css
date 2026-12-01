@@ -741,3 +741,27 @@ svg.mon-svg.rarity-kira{
   font-family:var(--font-display); font-size:10px; line-height:1.5; padding:0 8px;
   background:var(--pink); color:#fff; border:1.5px solid var(--ink); border-radius:999px; transform:rotate(-4deg);
 }
+
+/* ==================== 仲間えらび・連戦 ==================== */
+.picker-label{margin-top:14px; font-family:var(--font-display); font-size:13px; text-align:center;}
+.picker{
+  display:flex; gap:8px; overflow-x:auto; padding:10px 4px 12px; margin:6px -4px 4px;
+  scroll-snap-type:x mandatory; -webkit-overflow-scrolling:touch;
+}
+.pick{
+  flex:none; width:78px; min-height:0; padding:8px 4px 6px; scroll-snap-align:center;
+  display:flex; flex-direction:column; align-items:center; gap:4px;
+  background:#fff; border:2.5px dashed transparent; border-radius:18px; box-shadow:none;
+  font-family:var(--font-body); font-size:11px;
+}
+.pick:active{transform:scale(.96); box-shadow:none;}
+.pick svg{filter:var(--sticker); overflow:visible;}
+.pick.on{background:var(--lemon-soft); border-color:var(--ink);}
+.pick-name{font-family:var(--font-display); font-size:10.5px; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+
+.rematch{margin-top:6px; padding:14px 12px 6px; background:var(--lav-soft); border-radius:20px; text-align:center;}
+.rematch-title{font-family:var(--font-display); font-size:16px;}
+.rematch .picker{background:none;}
+.rematch .online-status{margin:4px 0 0;}
+.rematch .btn-main{margin-top:10px;}
+.rematch .btn-main:disabled{background:var(--mint); opacity:1;}

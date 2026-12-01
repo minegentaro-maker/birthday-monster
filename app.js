@@ -1226,6 +1226,12 @@
   function setOnlineStatus(text){ $("onlineStatus").textContent = text || ""; }
 
   function leaveOnlineBattle(){
+    // 対戦が終わったあとに部屋を出る場合は、相手に「でた」と知らせる
+    if (online && battle && battle.online){
+      // 対戦の途中で出る場合は降参あつかい
+      const opp = battle.online.role === "host" ? "guest" : "host";
+      BMNet.endRoom(online.code, battle.over ? null : { winner: opp, reason: "run" }).catch(()=>{});
+    }
     if (online && online.unsub) online.unsub();
     clearTimeout(online && online.timer);
     online = null;
@@ -1239,11 +1245,13 @@
     const guestCtx = makeCtx(guestMon, effectiveStats(guestMon, VS_FLAT_LEVEL));
     battle = {
       player: hostCtx, enemy: guestCtx, over: false, vsOwn: false,
-      online: { role, turn: 1, resolving: false, sent: false, lastRoom: room },
+      online: { role, turn: 1, resolving: false, sent: false, lastRoom: room, round: room.round || 1, rematchSent: false },
       rng: mulberry32(room.seed), swapped: role === "guest"
     };
     battle.onRoundEnd = onOnlineRoundEnd;
     const me = role === "host" ? "player" : "enemy";
+    online.myMonId = (role === "host" ? hostMon : guestMon).id;
+    $("rematchBox").classList.add("hidden");
     $("playerSvg").innerHTML = renderMonsterSvg(hostMon, 112);
     $("enemySvg").innerHTML = renderMonsterSvg(guestMon, 112);
     ["playerSvg","enemySvg"].forEach(id => $(id).classList.remove("fainted","attack-left","attack-right","hit-shake","level-up"));
@@ -1261,7 +1269,7 @@
     $("rpsHint").classList.remove("hidden");
     setBattleLayout(role === "guest", role);
     $("onlineCode").textContent = online.code;
-    logMsg(`オンライン対戦 スタート! (Lv.${VS_FLAT_LEVEL}ルール)`);
+    logMsg((battle.online.round > 1 ? `${battle.online.round}せんめ ` : "") + `オンライン対戦 スタート! (Lv.${VS_FLAT_LEVEL}ルール)`);
     setOnlineStatus("コマンドを えらんでね");
     setActionsEnabled(true);
     updateBars();
@@ -1296,10 +1304,20 @@
     }
     const ob = battle.online;
     ob.lastRoom = room;
-    if (battle.over) return;
+    // 次の試合が始まった
+    if ((room.round || 1) > ob.round && room.status === "playing"){
+      startOnlineBattle(room, ob.role);
+      return;
+    }
+    if (battle.over){ updateRematch(room); return; }
     // KO以外の決着（にげた・時間切れ）
     if (room.result){
       finishOnline(room.result.winner, room.result.reason);
+      return;
+    }
+    // 対戦の途中で相手が部屋を出た
+    if (room.status === "ended"){
+      finishOnline(ob.role, "left");
       return;
     }
     if (ob.resolving) return;
@@ -1371,24 +1389,110 @@
     setStamp(iWon ? "win" : (reason === "run" ? "run" : "lose"));
     if (reason === "run") logMsg(iWon ? "あいてが にげだした!" : "にげだした…");
     else if (reason === "timeout") logMsg(iWon ? "あいてが いなくなったので かちになったよ" : "時間ぎれで まけになったよ");
+    else if (reason === "left") logMsg("あいてが へやを でたので かちになったよ");
     else logMsg(iWon ? "オンライン対戦に かった!" : "オンライン対戦に まけてしまった…");
     // 勝敗は自分の子にだけ記録する
     const mine = state.monsters.find(m => m.id === online.myMonId);
     if (mine){ if (iWon) mine.wins++; else mine.losses++; saveData(); }
-    if (ob.role === "host" && reason === "ko") BMNet.endRoom(online.code, null).catch(console.warn);
+    if (ob.role === "host" && reason === "ko") BMNet.finishRoom(online.code, null).catch(console.warn);
     setOnlineStatus("");
     clearTimeout(online.timer);
     $("btnOnlineGiveUp").classList.add("hidden");
     showBattleResult();
+    // オンラインは「けっかへ」の代わりに、連戦するか部屋を出るかを選ぶ
+    $("btnBattleResult").classList.add("hidden");
+    showRematchBox(reason === "left");
   }
+
+  /* ---------- 連戦 ---------- */
+  function showRematchBox(opponentLeft){
+    onlinePickId = state.monsters.some(m => m.id === online.myMonId) ? online.myMonId : (state.monsters[0] && state.monsters[0].id);
+    renderPicker("rematchPicker");
+    $("rematchBox").classList.remove("hidden");
+    $("btnRematch").disabled = false;
+    $("btnRematch").textContent = "この子で もういっかい!";
+    $("rematchPicker").classList.remove("hidden");
+    $("rematchTitle").textContent = "もういっかい たたかう?";
+    $("rematchStatus").textContent = "";
+    if (opponentLeft) markOpponentLeft();
+    else updateRematch(battle.online.lastRoom);
+    // 下のタブに隠れないよう、連戦ボックスが見える位置までスクロール
+    setTimeout(()=>$("rematchBox").scrollIntoView({behavior:"smooth", block:"center"}), 600);
+  }
+  function markOpponentLeft(){
+    $("rematchTitle").textContent = "あいては へやを でました";
+    $("rematchPicker").classList.add("hidden");
+    $("btnRematch").classList.add("hidden");
+    $("rematchStatus").textContent = "";
+    $("btnLeaveRoom").textContent = "牧場へ もどる";
+  }
+  function updateRematch(room){
+    if (!room || $("rematchBox").classList.contains("hidden")) return;
+    const ob = battle.online;
+    if (room.status === "ended"){ markOpponentLeft(); return; }
+    const oppRole = ob.role === "host" ? "guest" : "host";
+    const rm = room.rematch || {};
+    if (rm.host && rm.guest){
+      $("rematchStatus").textContent = "つぎの しあいを はじめるよ!";
+      if (ob.role === "host") BMNet.startRematch(online.code, room).catch(console.warn);
+    } else if (rm[ob.role]){
+      $("rematchStatus").textContent = "あいての へんじを まっています…";
+    } else if (rm[oppRole]){
+      $("rematchStatus").textContent = "あいては もういっかい したいみたい!";
+    }
+  }
+  $("btnRematch").addEventListener("click", ()=>{
+    if (!battle || !battle.online || !online) return;
+    const me = pickedMon();
+    if (!me){ showToast("たたかう仲間を えらんでね"); return; }
+    $("btnRematch").disabled = true;
+    $("btnRematch").textContent = "じゅんび OK!";
+    $("rematchPicker").classList.add("hidden");
+    BMNet.requestRematch(online.code, battle.online.role, monSnapshot(me)).catch(err => {
+      console.warn(err);
+      $("btnRematch").disabled = false;
+      $("btnRematch").textContent = "この子で もういっかい!";
+      $("rematchPicker").classList.remove("hidden");
+      showToast("おくれなかったよ。もう一度ためしてね");
+    });
+  });
+  $("btnLeaveRoom").addEventListener("click", ()=>{
+    leaveOnlineBattle();
+    $("rematchBox").classList.add("hidden");
+    $("btnRematch").classList.remove("hidden");
+    $("btnLeaveRoom").textContent = "おわる";
+    showScreen("screen-home");
+  });
+
+  /* ---------- 仲間えらび（オンライン対戦・連戦で使う） ---------- */
+  let onlinePickId = null;
+  function renderPicker(containerId){
+    const box = $(containerId);
+    box.innerHTML = "";
+    state.monsters.forEach(m => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "pick" + (m.id === onlinePickId ? " on" : "");
+      b.setAttribute("aria-pressed", m.id === onlinePickId ? "true" : "false");
+      b.innerHTML = `${renderMonsterSvg(m, 56)}<span class="pick-name">${escapeHtml(m.nickname)}</span>`;
+      b.addEventListener("click", () => {
+        onlinePickId = m.id;
+        box.querySelectorAll(".pick").forEach(el => { el.classList.remove("on"); el.setAttribute("aria-pressed","false"); });
+        b.classList.add("on"); b.setAttribute("aria-pressed","true");
+      });
+      box.appendChild(b);
+    });
+    const on = box.querySelector(".pick.on");
+    if (on) on.scrollIntoView({block:"nearest", inline:"center"});
+  }
+  function pickedMon(){ return state.monsters.find(m => m.id === onlinePickId); }
 
   /* ---------- オンライン対戦: 部屋を作る／入るモーダル ---------- */
   function openOnlineModal(){
     if (!window.BMNet){ showToast("オンラインにつながっていないよ"); return; }
-    const me = state.monsters.find(m => m.id === selectedId);
-    if (!me){ showToast("まず牧場で仲間を選んでね"); return; }
-    $("onlineMon").innerHTML = renderMonsterSvg(me, 84);
-    $("onlineMonName").textContent = me.nickname;
+    if (!state.monsters.length){ showToast("まず「生み出す」で仲間を迎えてね"); return; }
+    onlinePickId = state.monsters.some(m => m.id === selectedId) ? selectedId : state.monsters[0].id;
+    renderPicker("onlinePicker");
     $("onlineStart").classList.remove("hidden");
     $("onlineWaiting").classList.add("hidden");
     $("inputRoomCode").value = "";
@@ -1409,8 +1513,8 @@
   $("onlineModal").addEventListener("click", e => { if (e.target.id === "onlineModal") cancelWaiting(); });
 
   $("btnCreateRoom").addEventListener("click", async ()=>{
-    const me = state.monsters.find(m => m.id === selectedId);
-    if (!me) return;
+    const me = pickedMon();
+    if (!me){ showToast("たたかう仲間を えらんでね"); return; }
     const btn = $("btnCreateRoom");
     btn.disabled = true;
     try{
@@ -1428,7 +1532,7 @@
   });
 
   $("btnJoinRoom").addEventListener("click", async ()=>{
-    const me = state.monsters.find(m => m.id === selectedId);
+    const me = pickedMon();
     const code = $("inputRoomCode").value.replace(/[^0-9]/g, "");
     if (!me) return;
     if (code.length !== 4){ showToast("4けたの合言葉を入れてね"); return; }

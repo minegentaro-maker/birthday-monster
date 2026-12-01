@@ -182,6 +182,13 @@
         </p>
         <button class="btn-sub hidden" id="btnOnlineGiveUp">あいてが うごかない… しょうぶを おわる</button>
         <button class="btn-main hidden" id="btnBattleResult">けっかへ</button>
+        <div class="rematch hidden" id="rematchBox">
+          <p class="rematch-title" id="rematchTitle">もういっかい たたかう?</p>
+          <div class="picker" id="rematchPicker"></div>
+          <p class="online-status" id="rematchStatus" aria-live="polite"></p>
+          <button class="btn-main" id="btnRematch">この子で もういっかい!</button>
+          <button class="btn-text" id="btnLeaveRoom">おわる</button>
+        </div>
       </div>
     </section>
 
@@ -193,10 +200,9 @@
     <div class="modal-card online-card" role="dialog" aria-modal="true" aria-labelledby="onlineTitle">
       <button class="modal-close" id="closeOnlineModal" aria-label="とじる">×</button>
       <h2 class="card-title center" id="onlineTitle">オンラインで たいせん</h2>
-      <div class="online-me">
-        <div id="onlineMon"></div>
-        <p><b id="onlineMonName"></b> で たたかうよ<br><span class="mini">Lv.50ルール・けいけんちは入りません</span></p>
-      </div>
+      <p class="picker-label">たたかう仲間を えらんでね</p>
+      <div class="picker" id="onlinePicker"></div>
+      <p class="mini center">Lv.50ルール・けいけんちは入りません</p>
       <div id="onlineStart">
         <button class="btn-main" id="btnCreateRoom">へやを つくる</button>
         <p class="online-or">または 合言葉で はいる</p>

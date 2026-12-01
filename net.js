@@ -91,8 +91,11 @@
        status: "waiting" → "playing" → "ended"
        host / guest: { uid, mon }   mon は見た目とステータスだけ（名前・誕生日は送らない）
        seed: 乱数の種（両方の端末で同じ乱数を使い、同じ結果を計算する）
-       moves: { "1": { host: "attack", guest: "guard" }, ... }
-       result: { winner: "host"|"guest", reason: "run"|"timeout" }  (KO以外の決着) */
+       moves: { "1": { host: "attack", guest: "guard" }, ... }   ※試合ごとにリセット
+       result: { winner: "host"|"guest", reason: "run"|"timeout" }  (KO以外の決着)
+       round: 何試合目か（連戦のたびに+1）
+       rematch: { host: mon, guest: mon }  もういっかい希望（両方そろったらホストが次の試合を始める）
+       status: "finished" は1試合終わって連戦待ち、"ended" はどちらかが部屋を出た */
   const ROOM_STALE_MS = 60 * 60 * 1000;
   function roomRef(code){ return db.collection("rooms").doc(code); }
   function randomCode(){ return String(Math.floor(1000 + Math.random() * 9000)); }
@@ -114,7 +117,7 @@
           code, status: "waiting",
           host: { uid, mon: monSnapshot }, guest: null,
           seed: Math.floor(Math.random() * 2147483647),
-          moves: {}, result: null,
+          moves: {}, result: null, round: 1, rematch: null,
           createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
         });
         return true;
@@ -145,6 +148,27 @@
   function submitMove(code, turn, role, cmd){
     return roomRef(code).update({ ["moves." + turn + "." + role]: cmd, updatedAt: FieldValue.serverTimestamp() });
   }
+  // 1試合の決着（部屋は残して連戦できるようにする）
+  function finishRoom(code, result){
+    const patch = { status: "finished", updatedAt: FieldValue.serverTimestamp() };
+    if (result) patch.result = result;
+    return roomRef(code).update(patch);
+  }
+  function requestRematch(code, role, monSnapshot){
+    return roomRef(code).update({ ["rematch." + role]: monSnapshot, updatedAt: FieldValue.serverTimestamp() });
+  }
+  // 両者の希望がそろったら、ホストが次の試合を始める
+  function startRematch(code, room){
+    return roomRef(code).update({
+      status: "playing",
+      round: (room.round || 1) + 1,
+      seed: Math.floor(Math.random() * 2147483647),
+      moves: {}, result: null, rematch: null,
+      "host.mon": room.rematch.host, "guest.mon": room.rematch.guest,
+      updatedAt: FieldValue.serverTimestamp()
+    });
+  }
+  // 部屋を出る
   function endRoom(code, result){
     const patch = { status: "ended", updatedAt: FieldValue.serverTimestamp() };
     if (result) patch.result = result;
@@ -156,6 +180,6 @@
     get user(){ return describeUser(auth.currentUser); },
     signInWithGoogle, signOut,
     loadCloud, saveCloud,
-    createRoom, joinRoom, watchRoom, submitMove, endRoom
+    createRoom, joinRoom, watchRoom, submitMove, finishRoom, requestRematch, startRematch, endRoom
   };
 })();
