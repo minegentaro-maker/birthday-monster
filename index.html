@@ -141,15 +141,19 @@
     <section class="screen" id="screen-gacha">
       <div class="card gacha-card">
         <div class="book-head">
-          <h2 class="card-title">いしょうガチャ</h2>
+          <h2 class="card-title" id="gachaTitle">かわいいガチャ</h2>
           <span class="coin-chip"><i class="coin" aria-hidden="true"></i><b id="coinCount">0</b></span>
         </div>
         <p class="mini hint">バトルで コインを あつめて、いしょうを ひこう</p>
+        <div class="gacha-tabs" role="tablist">
+          <button type="button" class="gacha-tab on" data-series="cute">かわいい</button>
+          <button type="button" class="gacha-tab" data-series="cool">かっこいい</button>
+        </div>
         <div class="gacha-machine" id="gachaMachine" aria-hidden="true">
           <svg viewBox="0 0 160 190">
             <g stroke="#43305e" stroke-width="3" stroke-linejoin="round">
-              <rect x="34" y="104" width="92" height="72" rx="14" fill="#ff8fb4"/>
-              <circle cx="80" cy="70" r="52" fill="#e6f6ff"/>
+              <rect class="m-base" x="34" y="104" width="92" height="72" rx="14" fill="#ff8fb4"/>
+              <circle class="m-dome" cx="80" cy="70" r="52" fill="#e6f6ff"/>
               <circle cx="58" cy="78" r="12" fill="#ffd84a"/><circle cx="82" cy="90" r="12" fill="#5fd3ae"/>
               <circle cx="102" cy="74" r="12" fill="#9b84f5"/><circle cx="70" cy="56" r="12" fill="#ff6f9f"/>
               <circle cx="94" cy="50" r="11" fill="#6cc3ff"/><circle cx="56" cy="98" r="10" fill="#ffb3cc"/>
@@ -161,7 +165,7 @@
           </svg>
         </div>
         <button class="btn-main" id="btnGacha">1かい ひく</button>
-        <p class="mini center gacha-rates">N 60% ・ R 28% ・ SR 9% ・ SSR 3%<br>もっている いしょうが でたら 10コイン もどるよ</p>
+        <p class="mini center gacha-rates" id="gachaRates"></p>
       </div>
       <div class="card">
         <div class="book-head">
@@ -272,6 +276,18 @@
     </div>
   </div>
 
+  <div id="colorModal" class="modal-overlay hidden">
+    <div class="modal-card dress-card" role="dialog" aria-modal="true" aria-labelledby="colorTitle">
+      <button class="modal-close" id="closeColor" aria-label="とじる">×</button>
+      <h2 class="card-title center" id="colorTitle">いろをかえる</h2>
+      <div class="mon-stage" id="colorSvg" style="height:140px; margin-top:10px;"></div>
+      <p class="color-left" id="colorLeft"></p>
+      <div class="color-grid" id="colorGrid"></div>
+      <p class="mini center">いろを かえると スプレーを 1こ つかうよ。「もとの いろ」に もどすのは むりょう</p>
+      <button class="btn-main" id="btnColorDone">できた!</button>
+    </div>
+  </div>
+
   <div id="dressModal" class="modal-overlay hidden">
     <div class="modal-card dress-card" role="dialog" aria-modal="true" aria-labelledby="dressTitle">
       <button class="modal-close" id="closeDress" aria-label="とじる">×</button>
@@ -308,6 +324,7 @@
       <div class="center detail-actions">
         <button class="fav-btn" id="btnFavorite" type="button" aria-pressed="false"></button>
         <button class="fav-btn dress-btn" id="btnDress" type="button">きせかえ</button>
+        <button class="fav-btn color-btn" id="btnColor" type="button">いろをかえる</button>
       </div>
       <div class="center"><span class="lv-chip" id="detailLv"></span> <i class="hidden" id="detailRarity"></i></div>
       <div class="center" style="margin-top:8px;">

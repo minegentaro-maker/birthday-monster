@@ -73,7 +73,6 @@
   /* コイン: バトルでもらい、衣装ガチャに使う */
   const COIN_START = 100;
   const COIN_REWARD = { wildWin: 10, wildLose: 3, onlineWin: 20, onlineLose: 8 };
-  const GACHA_COST = 30;
   const GACHA_DUP_REFUND = 10; // もう持っている衣装が出たときに戻るコイン
 
   /* ---------- 乱数（決定論的シード） ---------- */
@@ -131,6 +130,17 @@
     {h:314, s:70, l:73}, // オーキッド（緑系がミント・ティールと重なりすぎるのでリーフから変更）
     {h:286, s:66, l:70}  // グレープ
   ];
+  // いろかえスプレーで選べる色（10系統＋かっこいい色2つ）
+  const COLOR_CHOICES = HUE_FAMILIES.map((f, i) => Object.assign({ name: ["ピンク","コーラル","ピーチ","レモン","ミント","ティール","スカイ","ペリウィンクル","オーキッド","グレープ"][i] }, f))
+    .concat([{ name: "ミッドナイト", h: 248, s: 40, l: 46 }, { name: "スノー", h: 220, s: 30, l: 90 }]);
+  function familyPalette(fam){
+    const h = fam.h;
+    return {
+      c1: `hsl(${h}, ${fam.s}%, ${fam.l}%)`,
+      c2: `hsl(${(h + 16) % 360}, ${Math.min(95, fam.s + 20)}%, ${Math.min(96, fam.l + 18)}%)`,
+      dark: `hsl(${(h + 350) % 360}, ${Math.min(92, fam.s + 6)}%, ${Math.max(20, fam.l - 18)}%)`
+    };
+  }
   function monsterPalette(rawHue){
     const raw = ((Math.round(rawHue) % 360) + 360) % 360;
     const slot = Math.floor(raw / 12);
@@ -215,8 +225,8 @@
     // 同時に描画されてもグラデーションIDが衝突しないよう、呼び出しごとに一意なIDにする
     const gid = "g" + mon.id.replace(/[^a-zA-Z0-9]/g,"") + "_" + (svgRenderSeq++);
     const hue = mon.hue != null ? mon.hue : parseInt((mon.color1.match(/hsl\((\d+)/) || [0,0])[1], 10);
-    // 保存済みの古い色ではなく、色相から毎回パステル配色を作り直す
-    const pal = monsterPalette(hue);
+    // 保存済みの古い色ではなく、色相から毎回パステル配色を作り直す（いろかえスプレーを使った子はその色）
+    const pal = COLOR_CHOICES[mon.colorOverride] ? familyPalette(COLOR_CHOICES[mon.colorOverride]) : monsterPalette(hue);
     const C1 = pal.c1, C2 = pal.c2, colorDark = pal.dark;
     const INK = "#43305e";
     // 輪郭線: 同じ形を太いインク線で下に敷き、上に塗りだけを重ねる。
@@ -1309,7 +1319,8 @@
       body: m.body, hue: m.hue != null ? m.hue : null, color1: m.color1, color2: m.color2,
       individuality: m.individuality, individuality2: m.individuality2 != null ? m.individuality2 : null,
       rarity: rarityOf(m), baseStats: m.baseStats,
-      outfit: m.outfit || null
+      outfit: m.outfit || null,
+      colorOverride: m.colorOverride != null ? m.colorOverride : null
     };
   }
   function setBattleLayout(swapped, myRole){
@@ -1749,40 +1760,74 @@
   // 衣装だけを着せた見た目（持ち物一覧の見本）
   function wearing(mon, itemId){
     const it = BMOutfits.BY_ID[itemId];
-    return Object.assign({}, mon, { outfit: it ? { [it.slot]: it.id } : {} });
+    return Object.assign({}, mon, { outfit: it && it.slot ? { [it.slot]: it.id } : {} });
   }
+  // アイテムの見た目: イラストがあれば画像、どうぐはアイコン、それ以外は見本の子が着た姿
+  function itemVisual(it, size, cls){
+    if (it.icon) return `<img class="${cls}" src="${it.icon}" alt="" loading="lazy">`;
+    if (it.drawIcon) return `<span class="${cls} icon-svg">${it.drawIcon()}</span>`;
+    // イラストがない衣装は、衣装の絵だけを描いて、あとで fitItemIcons で大きさを合わせる
+    return `<span class="${cls} icon-svg"><svg class="fit-item" viewBox="0 0 120 120" width="${size}" height="${size}"><g class="outfit outfit-${it.slot}">${it.draw(30)}</g></svg></span>`;
+  }
+  // 衣装だけの絵を、ちょうど収まるように拡大する（表示されてからでないと大きさが測れない）
+  function fitItemIcons(root){
+    root.querySelectorAll("svg.fit-item").forEach(svg => {
+      const bb = svg.getBBox();
+      if (!bb.width || !bb.height) return;
+      const side = Math.max(bb.width, bb.height) + 8;
+      svg.setAttribute("viewBox", `${(bb.x + bb.width/2 - side/2).toFixed(1)} ${(bb.y + bb.height/2 - side/2).toFixed(1)} ${side.toFixed(1)} ${side.toFixed(1)}`);
+      svg.classList.remove("fit-item");
+    });
+  }
+  let gachaSeries = "cute";
+  function gachaCost(){ return BMOutfits.GACHAS[gachaSeries].cost; }
+  document.querySelectorAll(".gacha-tab").forEach(b => b.addEventListener("click", ()=>{
+    gachaSeries = b.dataset.series;
+    renderGacha();
+  }));
   function rarityChip(r){ return `<i class="ochip ochip-${r}">${r}</i>`; }
 
   function renderGacha(){
     $("coinCount").textContent = state.coins;
-    const owned = BMOutfits.ITEMS.filter(it => state.wardrobe[it.id]).length;
-    $("wardrobeCount").textContent = `${owned} / ${BMOutfits.ITEMS.length}`;
+    const g = BMOutfits.GACHAS[gachaSeries];
+    document.querySelectorAll(".gacha-tab").forEach(b => b.classList.toggle("on", b.dataset.series === gachaSeries));
+    $("gachaMachine").classList.toggle("cool", gachaSeries === "cool");
+    $("gachaTitle").textContent = `${g.label}ガチャ`;
+    $("gachaRates").innerHTML = `N ${Math.round(g.rates.N*100)}% ・ R ${Math.round(g.rates.R*100)}% ・ SR ${Math.round(g.rates.SR*100)}% ・ SSR ${Math.round(g.rates.SSR*100)}%<br>もっている いしょうが でたら ${GACHA_DUP_REFUND}コイン もどるよ`;
+    const list = BMOutfits.ITEMS.filter(it => it.series === gachaSeries);
+    const owned = list.filter(it => state.wardrobe[it.id]).length;
+    $("wardrobeCount").textContent = `${owned} / ${list.length}`;
     const btn = $("btnGacha");
     btn.disabled = false;
-    btn.classList.toggle("is-empty", state.coins < GACHA_COST);
-    btn.innerHTML = `1かい ひく <small>${GACHA_COST}コイン</small>`;
-    // 持ち物一覧（持っていないものは「?」）
-    $("wardrobeGrid").innerHTML = BMOutfits.ITEMS.map(it => {
-      const has = !!state.wardrobe[it.id];
+    btn.classList.toggle("is-empty", state.coins < gachaCost());
+    btn.innerHTML = `1かい ひく <small>${gachaCost()}コイン</small>`;
+    // 持ち物一覧（持っていないものは「?」。どうぐは持っている数）
+    $("wardrobeGrid").innerHTML = list.map(it => {
+      const n = state.wardrobe[it.id] || 0, has = n > 0;
       return `<div class="witem${has ? "" : " locked"}" title="${has ? it.name : "まだ もっていない"}">
-        <img class="witem-img" src="${it.icon}" alt="" loading="lazy">
+        ${itemVisual(it, 52, "witem-img")}
         ${has ? "" : '<span class="q">?</span>'}
+        ${it.kind === "consumable" && has ? `<span class="count-badge">×${n}</span>` : ""}
         <span class="wname">${has ? it.name : "？？？"}</span>${rarityChip(it.rarity)}
       </div>`;
     }).join("");
+    fitItemIcons($("wardrobeGrid"));
   }
 
   let lastPull = null;
   $("btnGacha").addEventListener("click", ()=>{
-    if (state.coins < GACHA_COST){
-      showToast(`コインが たりないよ。バトルで コインを あつめよう (あと ${GACHA_COST - state.coins})`);
+    const cost = gachaCost();
+    if (state.coins < cost){
+      showToast(`コインが たりないよ。バトルで コインを あつめよう (あと ${cost - state.coins})`);
       return;
     }
-    state.coins -= GACHA_COST;
-    const item = BMOutfits.rollItem();
+    state.coins -= cost;
+    const item = BMOutfits.rollItem(gachaSeries);
     const isNew = !state.wardrobe[item.id];
+    const consumable = item.kind === "consumable";
     state.wardrobe[item.id] = (state.wardrobe[item.id] || 0) + 1;
-    if (!isNew) state.coins += GACHA_DUP_REFUND;
+    // 衣装のかぶりはコインが戻る。どうぐは数が増えるだけ
+    if (!isNew && !consumable) state.coins += GACHA_DUP_REFUND;
     saveData();
     lastPull = item;
     // ハンドルが回ってカプセルが出てくる → 中身の発表
@@ -1795,17 +1840,19 @@
       const mon = previewMon();
       $("pullRarity").className = "pull-rarity r-" + item.rarity;
       $("pullRarity").textContent = item.rarity;
-      // 大きなアイテムのイラストと、お気に入りの子が着た見本
-      $("pullMon").innerHTML = `<img class="pull-item" src="${item.icon}" alt="">
-        <div class="pull-wear">${renderMonsterSvg(wearing(mon, item.id), 76)}<span>${escapeHtml(mon.nickname)}が きると</span></div>`;
+      // 大きなアイテムの絵と、お気に入りの子が着た見本（どうぐは見本なし）
+      $("pullMon").innerHTML = itemVisual(item, 150, "pull-item")
+        + (consumable ? "" : `<div class="pull-wear">${renderMonsterSvg(wearing(mon, item.id), 76)}<span>${escapeHtml(mon.nickname)}が きると</span></div>`);
       $("pullName").textContent = item.name;
-      $("pullNote").textContent = isNew ? "NEW!" : `もっていたので ${GACHA_DUP_REFUND}コイン もどったよ`;
-      $("pullNote").className = "pull-note" + (isNew ? " new" : "");
+      $("pullNote").textContent = consumable ? `のこり ${state.wardrobe[item.id]}こ（「くわしく」→「いろをかえる」で つかえるよ）`
+        : (isNew ? "NEW!" : `もっていたので ${GACHA_DUP_REFUND}コイン もどったよ`);
+      $("pullNote").className = "pull-note" + (isNew || consumable ? " new" : "");
       $("pullEffect").classList.toggle("hidden", item.rarity !== "SSR");
       const canWear = state.monsters.length > 0;
       $("btnPullWear").classList.toggle("hidden", !canWear);
-      $("btnPullWear").textContent = canWear ? `${previewMon().nickname} に きせる` : "";
+      $("btnPullWear").textContent = !canWear ? "" : (consumable ? `${previewMon().nickname} の いろをかえる` : `${previewMon().nickname} に きせる`);
       $("pullOverlay").classList.remove("hidden");
+      fitItemIcons($("pullMon"));
       $("pullOverlay").classList.toggle("ssr", item.rarity === "SSR");
       sfx("pull" + item.rarity);
       renderGacha();
@@ -1817,12 +1864,60 @@
   $("btnPullWear").addEventListener("click", ()=>{
     const mon = previewMon();
     if (!lastPull || !state.monsters.includes(mon)) return;
+    if (lastPull.kind === "consumable"){ closePull(); openColor(mon); return; }
     mon.outfit = Object.assign({}, mon.outfit, { [lastPull.slot]: lastPull.id });
     saveData();
     closePull();
     renderTitleHero();
     showToast(`${mon.nickname} が ${lastPull.name} を きたよ!`);
   });
+
+  /* ---------- いろかえスプレー ---------- */
+  let colorMon = null;
+  function sprayCount(){ return state.wardrobe.colorspray || 0; }
+  function openColor(mon){
+    colorMon = mon;
+    renderColor();
+    $("colorModal").classList.remove("hidden");
+  }
+  function renderColor(){
+    const mon = colorMon;
+    $("colorSvg").innerHTML = renderMonsterSvg(mon, 110);
+    $("colorLeft").textContent = `いろかえスプレー のこり ${sprayCount()}こ`;
+    const cells = COLOR_CHOICES.map((c, i) => {
+      const pal = familyPalette(c);
+      return `<button type="button" class="swatch${mon.colorOverride === i ? " on" : ""}" data-i="${i}" title="${c.name}">
+        <i style="background:radial-gradient(circle at 35% 30%, ${pal.c2}, ${pal.c1} 55%, ${pal.dark})"></i><span>${c.name}</span></button>`;
+    });
+    cells.push(`<button type="button" class="swatch reset${mon.colorOverride == null ? " on" : ""}" data-i=""><i></i><span>もとの いろ</span></button>`);
+    $("colorGrid").innerHTML = cells.join("");
+    $("colorGrid").querySelectorAll(".swatch").forEach(b => b.addEventListener("click", ()=>{
+      const i = b.dataset.i;
+      if (i === ""){
+        // もとの色にもどすのは無料
+        delete mon.colorOverride;
+      } else {
+        if (mon.colorOverride === +i) return;
+        if (sprayCount() <= 0){ sfx("error"); showToast("いろかえスプレーが ないよ。かっこいいガチャで ひこう!"); return; }
+        state.wardrobe.colorspray--;
+        mon.colorOverride = +i;
+        showToast(`${COLOR_CHOICES[+i].name}いろに なったよ!`);
+      }
+      saveData();
+      renderColor();
+    }));
+  }
+  function closeColor(){
+    $("colorModal").classList.add("hidden");
+    if (colorMon && !$("monsterDetailModal").classList.contains("hidden")) showMonsterDetail(colorMon);
+    if ($("screen-home").classList.contains("active")) renderCollection();
+    if ($("screen-gacha").classList.contains("active")) renderGacha();
+    renderTitleHero();
+  }
+  $("btnColor").addEventListener("click", ()=>{ if (detailMon) openColor(detailMon); });
+  $("closeColor").addEventListener("click", closeColor);
+  $("btnColorDone").addEventListener("click", closeColor);
+  $("colorModal").addEventListener("click", e => { if (e.target.id === "colorModal") closeColor(); });
 
   /* ---------- きせかえ ---------- */
   let dressMon = null, dressSlot = "head";

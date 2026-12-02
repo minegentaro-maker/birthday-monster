@@ -16,8 +16,14 @@
     { id: "head", label: "あたま" },
     { id: "face", label: "かお" },
     { id: "neck", label: "くび" },
-    { id: "back", label: "せなか" }
+    { id: "back", label: "せなか" },
+    { id: "hand", label: "てもち" }
   ];
+  /* ガチャは2台。値段と、レア度ごとの確率がちがう */
+  const GACHAS = {
+    cute: { label: "かわいい",   cost: 30, rates: { N: 0.60, R: 0.28, SR: 0.09, SSR: 0.03 } },
+    cool: { label: "かっこいい", cost: 50, rates: { N: 0.35, R: 0.40, SR: 0.18, SSR: 0.07 } }
+  };
   const RARITY = {
     N:   { label: "N",   rate: 0.60, color: "#e6deff" },
     R:   { label: "R",   rate: 0.28, color: "#a9d8ff" },
@@ -110,11 +116,143 @@
           <path d="M32 58 Q6 40 2 60 Q8 64 4 70 Q12 74 8 82 Q20 84 34 76 Z" fill="#fff" ${S}/>
           <path d="M28 62 Q16 60 10 64 M28 68 Q18 70 12 74" fill="none" stroke="#d4c2ff" stroke-width="2" stroke-linecap="round"/></g>`;
         return `<g opacity=".95">${wing(false)}${wing(true)}</g>`;
-      } }
+      } },
+    /* =========================================================
+       かっこいいガチャ（series: "cool"）
+       ========================================================= */
+    /* ---------- てもち（体の右横に浮かせて持つ。前に重ねる） ---------- */
+    { id: "woodsword", slot: "hand", series: "cool", rarity: "N", name: "きのけん",
+      draw: () => `<g transform="translate(100 92) rotate(22)">
+        <rect x="-4" y="-44" width="8" height="38" rx="3" fill="#e9b97c" ${S}/>
+        <rect x="-11" y="-7" width="22" height="5" rx="2" fill="#b8814a" ${S}/>
+        <rect x="-2.5" y="-2" width="5" height="13" rx="2" fill="#8a5a3a" ${S}/>
+        <circle cy="13" r="3" fill="#b8814a" ${S}/></g>` },
+    { id: "knightsword", slot: "hand", series: "cool", rarity: "R", name: "ナイトソード",
+      draw: () => `<g transform="translate(100 92) rotate(22)">
+        <path d="M-4.5 -6 L-4.5 -42 L0 -50 L4.5 -42 L4.5 -6 Z" fill="#eef3fb" ${S}/>
+        <path d="M0 -44 L0 -9" stroke="#b9c6dd" stroke-width="1.6" stroke-linecap="round"/>
+        <path d="M-13 -7 Q0 -11 13 -7 L13 -3 Q0 -6 -13 -3 Z" fill="#ffd84a" ${S}/>
+        <rect x="-2.5" y="-3" width="5" height="13" rx="2" fill="#6c7bd6" ${S}/>
+        <circle cy="12" r="3.4" fill="#ffd84a" ${S}/></g>` },
+    { id: "hammer", slot: "hand", series: "cool", rarity: "R", name: "ビッグハンマー",
+      draw: () => `<g transform="translate(101 94) rotate(18)">
+        <rect x="-2.8" y="-34" width="5.6" height="48" rx="2.5" fill="#b8814a" ${S}/>
+        <rect x="-17" y="-50" width="34" height="19" rx="5" fill="#9b84f5" ${S}/>
+        <rect x="-17" y="-45" width="5" height="9" fill="#ffd84a"/><rect x="12" y="-45" width="5" height="9" fill="#ffd84a"/>
+        <path d="M-12 -47 L6 -47" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".6"/></g>` },
+    { id: "blaster", slot: "hand", series: "cool", rarity: "R", name: "ブラスター",
+      draw: () => `<g transform="translate(98 86) rotate(-12)">
+        <path d="M-4 2 L-7 16 L1 16 L4 4 Z" fill="#6c7bd6" ${S}/>
+        <rect x="-8" y="-8" width="26" height="12" rx="5" fill="#5fd3ae" ${S}/>
+        <rect x="16" y="-5" width="10" height="6" rx="2" fill="#a9d8ff" ${S}/>
+        <circle cx="4" cy="-2" r="2.6" fill="#ff6f9f"/>
+        <path d="M30 -2 h6 M31 -7 l5 -3 M31 3 l5 3" stroke="#ffd84a" stroke-width="2.2" stroke-linecap="round"/></g>` },
+    { id: "cannon", slot: "hand", series: "cool", rarity: "SR", name: "かたのたいほう",
+      draw: () => `<g transform="translate(92 50) rotate(-35)">
+        <rect x="-6" y="-2" width="14" height="12" rx="3" fill="#7a6a93" ${S}/>
+        <rect x="-4" y="-34" width="12" height="34" rx="4" fill="#43305e" stroke="#43305e" stroke-width="2.4"/>
+        <rect x="-5.5" y="-36" width="15" height="6" rx="2" fill="#ffd84a" ${S}/>
+        <rect x="-5.5" y="-16" width="15" height="4" rx="1.5" fill="#ffd84a" ${S}/>
+        <path d="M-1 -28 L-1 -6" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".35"/></g>` },
+    { id: "flamesword", slot: "hand", series: "cool", rarity: "SSR", name: "ほのおのけん",
+      draw: () => `<g transform="translate(100 92) rotate(22)">
+        <g class="fx-flicker"><path d="M0 -62 Q-14 -40 -8 -20 Q-4 -10 0 -6 Q4 -10 8 -20 Q14 -40 0 -62 Z" fill="#ffd84a" opacity=".55"/></g>
+        <path d="M-4.5 -6 L-4.5 -42 L0 -51 L4.5 -42 L4.5 -6 Z" fill="#ff6b3d" ${S}/>
+        <path d="M0 -44 L0 -10" stroke="#ffd84a" stroke-width="2" stroke-linecap="round"/>
+        <path d="M-13 -7 L13 -7 L10 -2 L-10 -2 Z" fill="#43305e" ${S}/>
+        <rect x="-2.5" y="-2" width="5" height="12" rx="2" fill="#e8457d" ${S}/>
+        <circle cy="12" r="3.4" fill="#ffd84a" ${S}/></g>` },
+
+    /* ---------- あたま ---------- */
+    { id: "ghosthood", slot: "head", series: "cool", rarity: "R", name: "おばけフード",
+      draw: t => `<path d="M34 ${t+18} Q32 ${t-14} 60 ${t-16} Q88 ${t-14} 86 ${t+18} Q81 ${t+13} 77 ${t+19} Q72 ${t+13} 66 ${t+19} Q60 ${t+13} 54 ${t+19} Q48 ${t+13} 43 ${t+19} Q39 ${t+13} 34 ${t+18} Z" fill="#fbfaff" ${S}/>
+        <ellipse cx="54" cy="${t-3}" rx="2.4" ry="3.2" fill="${INK}"/><ellipse cx="66" cy="${t-3}" rx="2.4" ry="3.2" fill="${INK}"/>
+        <ellipse cx="60" cy="${t+4}" rx="3" ry="2" fill="${INK}" opacity=".7"/>` },
+    { id: "hornhelm", slot: "head", series: "cool", rarity: "SR", name: "ツノかぶと",
+      draw: t => `<path d="M42 ${t+2} Q36 ${t-16} 26 ${t-22} Q36 ${t-10} 44 ${t-6}" fill="#ffd84a" ${S}/>
+        <path d="M78 ${t+2} Q84 ${t-16} 94 ${t-22} Q84 ${t-10} 76 ${t-6}" fill="#ffd84a" ${S}/>
+        <path d="M38 ${t+8} Q38 ${t-16} 60 ${t-16} Q82 ${t-16} 82 ${t+8} Z" fill="#8c95b8" ${S}/>
+        <rect x="36" y="${t+3}" width="48" height="7" rx="3" fill="#6c7398" ${S}/>
+        <path d="M60 ${t-15} L60 ${t+3}" stroke="${INK}" stroke-width="2"/>
+        <path d="M46 ${t-8} Q50 ${t-12} 54 ${t-12}" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none" opacity=".6"/>` },
+
+    /* ---------- かお ---------- */
+    { id: "heromask", slot: "face", series: "cool", rarity: "N", name: "ヒーローマスク",
+      draw: () => `<path fill-rule="evenodd" d="M30 58 Q46 52 60 58 Q74 52 90 58 Q92 66 86 72 Q74 76 60 69 Q46 76 34 72 Q28 66 30 58 Z
+        M39 64 a7 5.5 0 1 0 14 0 a7 5.5 0 1 0 -14 0 Z M67 64 a7 5.5 0 1 0 14 0 a7 5.5 0 1 0 -14 0 Z" fill="#e8457d" ${S}/>
+        <path d="M90 60 L98 56 M90 64 L99 66" ${S}/>` },
+    { id: "onimask", slot: "face", series: "cool", rarity: "SR", name: "おにのめん",
+      draw: () => `<g transform="translate(28 44) rotate(-22)">
+        <path d="M-6 -12 L-9 -22 L-1 -13 Z M6 -12 L9 -22 L1 -13 Z" fill="#ffd84a" ${S}/>
+        <path d="M-14 -8 Q-15 -16 0 -16 Q15 -16 14 -8 Q15 8 0 13 Q-15 8 -14 -8 Z" fill="#ff5a5a" ${S}/>
+        <path d="M-10 -6 L-3 -3 M10 -6 L3 -3" ${S}/>
+        <circle cx="-6" cy="-1" r="1.8" fill="${INK}"/><circle cx="6" cy="-1" r="1.8" fill="${INK}"/>
+        <path d="M-7 6 Q0 2 7 6 L5 9 L2 7 L0 9 L-2 7 L-5 9 Z" fill="#fff" ${S}/></g>` },
+
+    /* ---------- せなか: オーラ（ゆらゆら動く） ---------- */
+    { id: "fireaura", slot: "back", series: "cool", rarity: "SR", name: "ほのおのオーラ",
+      draw: () => `<g class="fx-aura"><ellipse cx="60" cy="72" rx="52" ry="50" fill="#ff9f43" opacity=".28"/>
+        ${[[20,70,-30],[28,40,-15],[46,22,0],[74,22,0],[92,40,15],[100,70,30]].map(([x,y,r]) =>
+          `<path transform="translate(${x} ${y}) rotate(${r})" d="M0 -16 Q9 -4 6 6 Q3 12 0 12 Q-3 12 -6 6 Q-9 -4 0 -16 Z" fill="#ff8a3d" opacity=".85" stroke="#e8457d" stroke-width="1.6"/>
+           <path transform="translate(${x} ${y+3}) rotate(${r})" d="M0 -8 Q4 -2 3 3 Q0 7 -3 3 Q-4 -2 0 -8 Z" fill="#ffd84a"/>`).join("")}</g>` },
+    { id: "thunderaura", slot: "back", series: "cool", rarity: "SR", name: "いかずちオーラ",
+      draw: () => `<g class="fx-blink"><ellipse cx="60" cy="72" rx="52" ry="50" fill="#fff3b8" opacity=".55"/>
+        ${[[14,56,-20],[30,22,10],[92,24,-10],[106,60,20]].map(([x,y,r]) =>
+          `<path transform="translate(${x} ${y}) rotate(${r})" d="M2 -14 L-6 1 L0 1 L-3 14 L7 -3 L1 -3 Z" fill="#ffd84a" stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"/>`).join("")}</g>` },
+    { id: "darkaura", slot: "back", series: "cool", rarity: "SSR", name: "やみのオーラ",
+      draw: () => `<g class="fx-aura"><ellipse cx="60" cy="72" rx="56" ry="54" fill="#43305e" opacity=".22"/>
+        <ellipse cx="60" cy="72" rx="47" ry="45" fill="#7c5fe0" opacity=".28"/>
+        ${[[16,64],[30,26],[60,12],[90,26],[104,64]].map(([x,y]) =>
+          `<path transform="translate(${x} ${y})" d="M0 10 Q-8 2 -2 -6 Q2 -12 0 -18 Q10 -8 6 2 Q4 8 0 10 Z" fill="#5b3fa0" opacity=".85"/>`).join("")}
+        <circle cx="22" cy="40" r="2" fill="#d4c2ff"/><circle cx="98" cy="44" r="2.4" fill="#d4c2ff"/><circle cx="60" cy="8" r="1.8" fill="#d4c2ff"/></g>` },
+
+    /* ---------- せなか: 背後霊シリーズ（後ろにふわふわ浮かぶ） ---------- */
+    { id: "ghost", slot: "back", series: "cool", rarity: "SR", name: "しろいおばけ",
+      draw: () => `<g class="fx-float"><g transform="translate(18 24)" opacity=".92">
+        <path d="M-15 14 Q-17 -16 0 -17 Q17 -16 15 14 Q11 10 8 15 Q4 10 0 15 Q-4 10 -8 15 Q-11 10 -15 14 Z" fill="#fbfaff" ${S}/>
+        <ellipse cx="-5" cy="-3" rx="2.2" ry="3" fill="${INK}"/><ellipse cx="5" cy="-3" rx="2.2" ry="3" fill="${INK}"/>
+        <ellipse cx="-8" cy="3" rx="3" ry="1.8" fill="#ffb3cc" opacity=".8"/><ellipse cx="8" cy="3" rx="3" ry="1.8" fill="#ffb3cc" opacity=".8"/>
+        <path d="M-2 4 Q0 6 2 4" stroke="${INK}" stroke-width="1.6" fill="none" stroke-linecap="round"/></g></g>` },
+    { id: "samuraispirit", slot: "back", series: "cool", rarity: "SSR", name: "ぶしのれい",
+      draw: () => `<g class="fx-float"><g transform="translate(14 22)" opacity=".85">
+        <path d="M-20 26 Q-24 -6 0 -10 Q24 -6 20 26 Q12 18 6 28 Q0 18 -6 28 Q-12 18 -20 26 Z" fill="#a9d8ff" ${S}/>
+        <path d="M-17 -6 Q0 -26 17 -6 Z" fill="#43305e" ${S}/>
+        <path d="M-10 -14 Q-18 -30 -8 -36 M10 -14 Q18 -30 8 -36" fill="none" stroke="#ffd84a" stroke-width="3" stroke-linecap="round"/>
+        <path d="M-8 4 L-3 6 M8 4 L3 6" ${S}/>
+        <path d="M18 8 L44 -22" stroke="#eef3fb" stroke-width="4" stroke-linecap="round"/><path d="M18 8 L44 -22" stroke="${INK}" stroke-width="1.4" stroke-linecap="round" opacity=".6"/>
+        <path d="M14 13 L22 4" stroke="${INK}" stroke-width="4" stroke-linecap="round"/></g></g>` },
+    { id: "dragonspirit", slot: "back", series: "cool", rarity: "SSR", name: "ドラゴンのれい",
+      // 右手の武器とぶつからないよう、左右反転して左側に出す
+      draw: () => `<g class="fx-float"><g opacity=".85" transform="translate(120 0) scale(-1 1)">
+        <path d="M104 96 Q118 70 100 52 Q86 38 94 18" fill="none" stroke="#5fd3ae" stroke-width="14" stroke-linecap="round"/>
+        <path d="M104 96 Q118 70 100 52 Q86 38 94 18" fill="none" stroke="${INK}" stroke-width="2" stroke-dasharray="1 7" stroke-linecap="round" opacity=".5"/>
+        <g transform="translate(92 14)">
+          <path d="M-14 2 Q-14 -14 2 -14 Q16 -14 18 -2 L24 2 L16 6 Q12 14 0 12 Q-14 12 -14 2 Z" fill="#5fd3ae" ${S}/>
+          <path d="M-8 -12 L-14 -24 L-2 -14 M4 -14 L4 -27 L10 -13" fill="#d3f6e9" ${S}/>
+          <circle cx="4" cy="-3" r="2.4" fill="${INK}"/><circle cx="4.8" cy="-3.8" r=".8" fill="#fff"/>
+          <path d="M18 2 L24 2" ${S}/></g></g></g>` },
+
+    /* ---------- どうぐ（使うとなくなる） ---------- */
+    { id: "colorspray", slot: null, kind: "consumable", series: "cool", rarity: "R", name: "いろかえスプレー",
+      icon: null,
+      drawIcon: () => `<svg viewBox="0 0 120 120" class="spray-icon">
+        <rect x="40" y="38" width="40" height="66" rx="10" fill="#9b84f5" ${S}/>
+        <rect x="40" y="56" width="40" height="22" fill="#ffd84a" ${S}/>
+        <circle cx="52" cy="67" r="4" fill="#ff6f9f"/><circle cx="62" cy="64" r="3.4" fill="#5fd3ae"/><circle cx="70" cy="70" r="3.4" fill="#6cc3ff"/>
+        <rect x="50" y="24" width="20" height="16" rx="4" fill="#fbfaff" ${S}/>
+        <rect x="68" y="28" width="10" height="6" rx="2" fill="#7a6a93" ${S}/>
+        <circle cx="90" cy="24" r="4" fill="#ff6f9f" opacity=".8"/><circle cx="98" cy="32" r="3" fill="#ffd84a" opacity=".8"/><circle cx="96" cy="16" r="2.6" fill="#5fd3ae" opacity=".8"/>
+      </svg>` }
   ];
   const BY_ID = {};
   // アイテムのイラスト（Geminiで作ったシール画像を切り出したもの。ガチャの発表・ずかんで使う）
-  ITEMS.forEach(it => { BY_ID[it.id] = it; it.icon = `icons/items/${it.id}.png`; });
+  ITEMS.forEach(it => {
+    BY_ID[it.id] = it;
+    if (!it.series) it.series = "cute";
+    if (!it.kind) it.kind = "wear";
+    // かわいいシリーズは Gemini のイラストあり。かっこいいシリーズはまだ（なければ着た見本で表示）
+    if (it.icon === undefined) it.icon = it.series === "cute" ? `icons/items/${it.id}.png` : null;
+  });
 
   // モンスターに着せている衣装を、後ろ（back）と前（その他）に分けてSVG文字列で返す
   function renderLayers(mon){
@@ -122,7 +260,7 @@
     const o = mon && mon.outfit;
     if (!o) return out;
     const t = headTop(mon);
-    ["back", "neck", "face", "head"].forEach(slot => {
+    ["back", "neck", "face", "head", "hand"].forEach(slot => {
       const it = BY_ID[o[slot]];
       if (!it || it.slot !== slot) return;
       const svg = `<g class="outfit outfit-${slot}">${it.draw(t)}</g>`;
@@ -131,16 +269,18 @@
     return out;
   }
 
-  // ガチャ: レア度を確率で決めてから、そのレア度の中で均等に選ぶ
-  function rollItem(){
+  // ガチャ: レア度を確率で決めてから、そのガチャのそのレア度の中で均等に選ぶ
+  function rollItem(series){
+    const g = GACHAS[series] || GACHAS.cute;
     let r = Math.random(), rarity = "N";
     for (const k of ["SSR", "SR", "R", "N"]){
-      if (r < RARITY[k].rate){ rarity = k; break; }
-      r -= RARITY[k].rate;
+      if (r < g.rates[k]){ rarity = k; break; }
+      r -= g.rates[k];
     }
-    const pool = ITEMS.filter(it => it.rarity === rarity);
+    let pool = ITEMS.filter(it => it.series === (GACHAS[series] ? series : "cute") && it.rarity === rarity);
+    if (!pool.length) pool = ITEMS.filter(it => it.series === series);
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
-  window.BMOutfits = { SLOTS, RARITY, ITEMS, BY_ID, renderLayers, rollItem };
+  window.BMOutfits = { SLOTS, RARITY, GACHAS, ITEMS, BY_ID, renderLayers, rollItem };
 })();

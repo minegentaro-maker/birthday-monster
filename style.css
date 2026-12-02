@@ -882,3 +882,38 @@ header{position:sticky;}
 .pull-item{width:150px; height:150px; object-fit:contain; display:block; animation:lvJump .9s .15s cubic-bezier(.3,1.4,.6,1) both;}
 .pull-wear{display:flex; align-items:center; gap:6px; padding:2px 12px 2px 4px; background:var(--lav-soft); border-radius:999px; font-size:11px; font-weight:700;}
 .pull-wear svg{filter:var(--sticker); overflow:visible; width:44px; height:44px;}
+
+/* ==================== かっこいいガチャ ==================== */
+.gacha-tabs{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:4px 0 8px;}
+.gacha-tab{min-height:40px; padding:4px; font-size:14px; background:#fff; border:2px solid var(--ink); box-shadow:var(--pop-sm);}
+.gacha-tab.on{background:var(--lemon);}
+.gacha-tab[data-series="cool"].on{background:#43305e; color:#fff;}
+.gacha-machine.cool .m-base{fill:#5b4a8a;}
+.gacha-machine.cool .m-dome{fill:#2f2547;}
+.icon-svg{display:flex; align-items:center; justify-content:center;}
+.witem .icon-svg svg{width:60px; height:60px; filter:var(--sticker); overflow:visible;}
+.witem.locked .icon-svg svg{filter:brightness(0) invert(.86); opacity:.7;}
+.pull-item.icon-svg svg{width:150px; height:150px; filter:var(--sticker); overflow:visible;}
+.count-badge{position:absolute; top:0; right:4px; font-family:var(--font-display); font-size:11px; background:var(--lemon); border:1.5px solid var(--ink); border-radius:999px; padding:0 6px;}
+.dress-tabs{grid-template-columns:repeat(5,1fr); gap:5px;}
+.dtab{font-size:11.5px;}
+
+/* 衣装の動き（オーラ・背後霊・ほのお） */
+.outfit .fx-aura{animation:fxAura 1.8s ease-in-out infinite; transform-box:fill-box; transform-origin:center;}
+.outfit .fx-blink{animation:fxBlink 1.2s steps(2, jump-none) infinite;}
+.outfit .fx-float{animation:fxFloat 2.6s ease-in-out infinite;}
+.outfit .fx-flicker{animation:fxAura .7s ease-in-out infinite; transform-box:fill-box; transform-origin:50% 100%;}
+@keyframes fxAura{0%,100%{transform:scale(1); opacity:1;} 50%{transform:scale(1.05); opacity:.8;}}
+@keyframes fxBlink{0%,100%{opacity:1;} 50%{opacity:.55;}}
+@keyframes fxFloat{0%,100%{transform:translateY(0);} 50%{transform:translateY(-4px);}}
+
+/* いろをかえる */
+.color-btn{background:var(--lav-soft);}
+.color-left{text-align:center; font-family:var(--font-display); font-size:13px; margin-top:8px;}
+.color-grid{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px 6px; margin:10px 0;}
+.swatch{min-height:0; padding:6px 2px; display:flex; flex-direction:column; align-items:center; gap:4px; background:#fff; border:2.5px dashed transparent; border-radius:16px; box-shadow:none; font-family:var(--font-body); font-size:10px; font-weight:700;}
+.swatch:active{transform:scale(.96); box-shadow:none;}
+.swatch i{display:block; width:34px; height:34px; border-radius:50%; border:2.5px solid var(--ink);}
+.swatch.reset i{background:repeating-conic-gradient(#e6deff 0 25%, #fff 0 50%) 0 0/12px 12px;}
+.swatch.on{background:var(--lemon-soft); border-color:var(--ink);}
+#colorModal{z-index:65;}
