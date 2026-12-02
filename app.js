@@ -333,7 +333,7 @@
   }
 
   /* ---------- 永続化 ---------- */
-  function freshState(){ return {monsters:[], lastVisit: Date.now(), eggs: EGG_MAX, eggAt: Date.now(), savedAt: 0, coins: COIN_START, wardrobe: {}}; }
+  function freshState(){ return {monsters:[], lastVisit: Date.now(), eggs: EGG_MAX, eggAt: Date.now(), savedAt: 0, coins: COIN_START, wardrobe: {}, favoriteIds: []}; }
   // 古い形式のデータや、クラウドから読み込んだデータの足りない項目を補う
   function normalizeState(d){
     if (!d || typeof d !== "object") return freshState();
@@ -345,6 +345,9 @@
     // コインと衣装（導入記念に、はじめは100コイン）
     if (typeof d.coins !== "number") d.coins = COIN_START;
     if (!d.wardrobe || typeof d.wardrobe !== "object") d.wardrobe = {};
+    // お気に入りは何匹でも（前の1匹だけの形からも引き継ぐ）
+    if (!Array.isArray(d.favoriteIds)) d.favoriteIds = d.favoriteId ? [d.favoriteId] : [];
+    delete d.favoriteId;
     // レベル上限導入前のデータで上限を超えている子はLv50にそろえる
     d.monsters.forEach(m => {
       if (m.level > MAX_LEVEL){ m.level = MAX_LEVEL; m.exp = 0; }
@@ -638,12 +641,19 @@
 
   /* ---------- お気に入り（牧場で1匹だけ） ---------- */
   const HEART_SVG = '<svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 20.5C6 16 2 12.4 2 8a5 5 0 0 1 10-1.2A5 5 0 0 1 22 8c0 4.4-4 8-10 12.5z"/></svg>';
-  function isFavorite(m){ return !!m && state.favoriteId === m.id; }
-  function favoriteMon(){ return state.monsters.find(m => m.id === state.favoriteId) || null; }
+  // お気に入りは何匹でも。favoriteIds は付けた順。代表（タイトル・ガチャの見本・フレンドに見える子）は最初に付けた子
+  function isFavorite(m){ return !!m && (state.favoriteIds || []).includes(m.id); }
+  function favoriteMon(){
+    for (const id of state.favoriteIds || []){ const m = state.monsters.find(x => x.id === id); if (m) return m; }
+    return null;
+  }
+  // お気に入りの子を先頭に（それぞれの中は牧場の並び順のまま）
+  function favoritesFirst(list){ return [...list.filter(isFavorite), ...list.filter(m => !isFavorite(m))]; }
   function toggleFavorite(m){
-    state.favoriteId = isFavorite(m) ? null : m.id;
+    const was = isFavorite(m);
+    state.favoriteIds = was ? state.favoriteIds.filter(id => id !== m.id) : [...(state.favoriteIds || []), m.id];
     saveData();
-    showToast(state.favoriteId ? `${m.nickname} を おきにいりに したよ` : "おきにいりを はずしたよ");
+    showToast(was ? `${m.nickname} を おきにいりから はずしたよ` : `${m.nickname} を おきにいりに したよ`);
     renderTitleHero();
     pushProfile(); // フレンドに見える姿も変える
   }
@@ -654,9 +664,7 @@
     grid.innerHTML = "";
     $("emptyMsg").style.display = state.monsters.length ? "none" : "block";
     $("collectionCount").textContent = state.monsters.length + "ひき";
-    const fav = favoriteMon();
-    const ordered = fav ? [fav, ...state.monsters.filter(m => m !== fav)] : state.monsters;
-    ordered.forEach(m=>{
+    favoritesFirst(state.monsters).forEach(m=>{
       const div = document.createElement("div");
       div.className = "mon-card" + (m.id===selectedId ? " selected" : "") + (isFavorite(m) ? " fav" : "");
       div.innerHTML = `
@@ -695,7 +703,7 @@
       div.querySelector(".del").addEventListener("click", (e)=>{
         e.stopPropagation();
         if (confirm(`${m.nickname} を牧場から手放す?` + (isFavorite(m) ? "（おきにいりの子です）" : ""))){
-          if (isFavorite(m)) state.favoriteId = null;
+          state.favoriteIds = (state.favoriteIds || []).filter(id => id !== m.id);
           state.monsters = state.monsters.filter(x=>x.id!==m.id);
           if (selectedId===m.id) selectedId = state.monsters[0] ? state.monsters[0].id : null;
           saveData();
@@ -1668,9 +1676,8 @@
   function renderPicker(containerId, onPick){
     const box = $(containerId);
     box.innerHTML = "";
-    // お気に入りの子をいちばん左に
-    const fav = favoriteMon();
-    (fav ? [fav, ...state.monsters.filter(m => m !== fav)] : state.monsters).forEach(m => {
+    // お気に入りの子を左に
+    favoritesFirst(state.monsters).forEach(m => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "pick" + (m.id === onlinePickId ? " on" : "");
@@ -1698,7 +1705,7 @@
     onlineFriend = opts && opts.friendUid ? opts : null;
     if (!state.monsters.length){ showToast("まず「生み出す」で仲間を迎えてね"); return; }
     onlinePickId = state.monsters.some(m => m.id === selectedId) ? selectedId
-      : (favoriteMon() ? state.favoriteId : state.monsters[0].id);
+      : (favoriteMon() || state.monsters[0]).id;
     renderPicker("onlinePicker");
     $("onlineTitle").textContent = onlineFriend ? `${onlineFriend.name}と たいせん` : "オンラインで たいせん";
     $("onlineFriend").classList.toggle("hidden", !onlineFriend);
@@ -2540,6 +2547,10 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-02-favs", date: "2026/12/02", title: "おきにいりが なんびきでも",
+      items: [
+        { tag: "new", text: "おきにいりを なんびきでも つけられるように なりました。おきにいりの子は シール帳と なかまえらびで まえに ならびます" }
+      ] },
     { id: "2026-12-02-wild", date: "2026/12/02", title: "やせいの モンスターが レベルに あった つよさに",
       items: [
         { tag: "rule", text: "やせいの モンスターは、たたかう子の レベル −2〜+1 で あらわれるように なりました（名前の よこに Lv. が でます）。つよさも たたかう子に あわせるので、つよすぎたり よわすぎたりする あいてが でにくく なります" },
