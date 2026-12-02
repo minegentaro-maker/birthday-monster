@@ -1015,3 +1015,63 @@ img.pickup-img{filter:drop-shadow(0 0 8px rgba(255,216,74,.8));}
 .bday-today{display:block; font-weight:400; font-size:11px; color:#fff; background:var(--pink); border:1.5px solid var(--ink); border-radius:999px; padding:0 8px; margin-top:2px;}
 .bday-row .stat-val{display:flex; flex-direction:column; align-items:flex-end; gap:2px;}
 .bday-today{display:inline-block; width:auto;}
+
+/* ==================== フレンド ==================== */
+.mode-btn{position:relative;}
+.mode-friend{background:var(--lemon);}
+.mode-badge, .tab-badge{
+  position:absolute; min-width:22px; height:22px; padding:0 6px; border-radius:999px;
+  display:flex; align-items:center; justify-content:center;
+  background:var(--pink); color:#fff; border:2px solid var(--ink);
+  font-family:var(--font-display); font-style:normal; font-size:12px; line-height:1;
+}
+.mode-badge{top:-8px; right:12px;}
+nav.tabs button{position:relative;}
+.tab-badge{top:2px; right:calc(50% - 26px); min-width:18px; height:18px; font-size:10px; padding:0 4px; border-width:1.5px;}
+#screen-friends .card + .card{margin-top:14px;}
+.friends-back{margin:0; min-height:34px;}
+.my-profile{display:flex; flex-direction:column; gap:8px; margin-top:10px;}
+.my-profile-row{
+  display:grid; grid-template-columns:1fr auto; grid-template-rows:auto auto; column-gap:8px; align-items:center;
+  padding:10px 12px; background:var(--lav-soft); border-radius:16px;
+}
+.my-profile-row .mini{grid-column:1; font-weight:700;}
+.my-profile-row b{grid-column:1; font-family:var(--font-display); font-weight:400; font-size:17px; word-break:break-all;}
+.my-profile-row .chip-btn{grid-column:2; grid-row:1 / span 2;}
+.friend-code{letter-spacing:3px; font-size:21px !important;}
+.chip-btn{
+  min-height:34px; padding:4px 14px; font-size:13px; background:#fff; border:2px solid var(--ink);
+  border-radius:999px; box-shadow:0 2px 0 var(--ink); white-space:nowrap;
+}
+.chip-btn:disabled{opacity:.45;}
+.chip-btn.ok, .chip-btn.fight{background:var(--pink); color:#fff;}
+.chip-btn.x{width:34px; padding:0; font-family:var(--font-body); font-weight:900; color:var(--ink-soft);}
+.friend-add input{letter-spacing:2px; font-size:18px;}
+.friend-sub{margin:0; font-family:var(--font-display); font-weight:400; font-size:15px;}
+.friend-sub small{font-size:12px; color:var(--ink-soft); margin-left:4px;}
+.friend-list{display:flex; flex-direction:column; gap:8px; margin-top:10px;}
+.friend-list:empty{display:none;}
+.friend-row{
+  display:grid; grid-template-columns:56px 1fr auto; align-items:center; gap:8px;
+  padding:8px 10px; background:#fff; border:2px solid var(--ink); border-radius:18px;
+}
+.friend-mon{width:56px; height:56px; display:flex; align-items:center; justify-content:center; background:var(--sky-soft); border-radius:14px;}
+.friend-mon svg{filter:var(--sticker); overflow:visible;}
+.friend-info{display:flex; flex-direction:column; min-width:0;}
+.friend-info b{font-family:var(--font-display); font-weight:400; font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.friend-info small{font-size:11.5px; color:var(--ink-soft); font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.friend-info .seen{font-style:normal;}
+.friend-info .seen.on{color:#1f9f78;}
+.friend-info .seen.on::before{content:""; display:inline-block; width:8px; height:8px; margin-right:4px; border-radius:50%; background:var(--mint); border:1.5px solid var(--ink); vertical-align:0;}
+.friend-acts{display:flex; gap:6px;}
+.invite-bar{
+  position:fixed; left:12px; right:12px; top:calc(10px + env(safe-area-inset-top)); z-index:151;
+  display:flex; align-items:center; gap:6px; width:fit-content; max-width:420px; margin:0 auto;
+  padding:6px 6px 6px 14px; background:var(--mint); border:var(--line); border-radius:999px; box-shadow:var(--pop-sm);
+  font-family:var(--font-display); font-size:12.5px; animation:toastIn .35s cubic-bezier(.3,1.6,.6,1);
+}
+.invite-bar button{min-height:34px; padding:4px 14px; font-size:13px; background:var(--pink); color:#fff; border:2px solid var(--ink); box-shadow:none;}
+.invite-bar .invite-later{background:#fff; color:var(--ink);}
+.invite-bar span{flex:1; min-width:0; line-height:1.35;}
+.invite-bar button{flex:none;}
+#nameModal{z-index:120;}

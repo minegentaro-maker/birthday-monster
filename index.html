@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f1ecff">
 <title>バースデーモンスター</title>
 <!-- ホーム画面に追加したときのアイコンと名前 -->
-<link rel="manifest" href="manifest.json?v=202612021303">
+<link rel="manifest" href="manifest.json?v=202612021447">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612021303">
+<link rel="stylesheet" href="style.css?v=202612021447">
 </head>
 <body>
 <div id="app">
@@ -153,7 +153,49 @@
       <div class="battle-modes">
         <button class="mode-btn mode-wild" id="btnWildBattle"><b>やせいの モンスターと たたかう</b><span>けいけんち・コインが もらえるよ</span></button>
         <button class="mode-btn mode-online" id="btnOnline"><b>オンラインで たいせん</b><span>あいことばで ともだちと たたかう（Lv.50ルール）</span></button>
+        <button class="mode-btn mode-friend" id="btnFriends"><b>フレンド</b><span>フレンドコードで なかよくなって、たいせんに さそおう</span><i class="mode-badge hidden" id="friendBadge"></i></button>
         <button class="mode-btn mode-own" id="btnBattleVsOwn"><b>なかま どうしで たたかう</b><span>牧場の 仲間と ちからだめし</span></button>
+      </div>
+    </section>
+
+    <!-- フレンド画面（バトルメニューから） -->
+    <section class="screen" id="screen-friends">
+      <div class="card">
+        <div class="book-head">
+          <h2 class="card-title">フレンド</h2>
+          <button type="button" class="btn-text friends-back" id="btnFriendsBack">もどる</button>
+        </div>
+        <div class="my-profile">
+          <div class="my-profile-row">
+            <span class="mini">プレイヤーめい</span>
+            <b id="myPlayerName"></b>
+            <button type="button" class="chip-btn" id="btnEditName">かえる</button>
+          </div>
+          <div class="my-profile-row">
+            <span class="mini">あなたの フレンドコード</span>
+            <b class="friend-code" id="myFriendCode"></b>
+            <button type="button" class="chip-btn" id="btnCopyCode">コピー</button>
+          </div>
+        </div>
+        <p class="online-or">あいての フレンドコードで しんせい</p>
+        <div class="join-row friend-add">
+          <input type="text" id="inputFriendCode" inputmode="numeric" maxlength="9" placeholder="8けたの数字" autocomplete="off" aria-label="フレンドコード">
+          <button class="btn-sub" id="btnAddFriend">しんせい</button>
+        </div>
+        <p class="mini center hidden" id="friendsOffline">いまは オンラインに つながっていないよ。しばらくして ひらきなおしてね</p>
+      </div>
+      <div class="card hidden" id="friendRequestsCard">
+        <h3 class="friend-sub">とどいた しんせい</h3>
+        <div class="friend-list" id="friendRequests"></div>
+      </div>
+      <div class="card">
+        <h3 class="friend-sub">フレンド <small id="friendCount"></small></h3>
+        <div class="friend-list" id="friendList"></div>
+        <p class="mini center" id="friendEmpty">まだ フレンドが いないよ。コードを おしえあって しんせいしよう!</p>
+      </div>
+      <div class="card hidden" id="friendSentCard">
+        <h3 class="friend-sub">へんじまち</h3>
+        <div class="friend-list" id="friendSent"></div>
       </div>
     </section>
 
@@ -255,7 +297,7 @@
         <p class="rps-hint" id="rpsHint">
           <span class="rps-cycle"><b class="k-attack">こうげき</b>→<b class="k-charge">ためる</b>→<b class="k-guard">まもる</b>→<b class="k-attack">こうげき</b></span>
           <span class="rps-cap">やじるしの さきの あいてに つよい</span>
-          <span class="rps-cap">まもるは 2ターン つづけて つかえない</span>
+          <span class="rps-cap">まもるが からぶりすると つぎは まもれない</span>
         </p>
         <button class="btn-sub hidden" id="btnOnlineGiveUp">あいてが うごかない… しょうぶを おわる</button>
         <button class="btn-main hidden" id="btnBattleResult">つぎの バトルへ</button>
@@ -279,6 +321,22 @@
     <button type="button" class="update-later" id="btnUpdateLater" aria-label="あとで">×</button>
   </div>
 
+  <div class="invite-bar hidden" id="inviteBar" role="alert">
+    <span id="inviteText"></span>
+    <button type="button" id="btnInviteAccept">うける</button>
+    <button type="button" class="invite-later" id="btnInviteLater">ことわる</button>
+  </div>
+
+  <div id="nameModal" class="modal-overlay hidden">
+    <div class="modal-card online-card" role="dialog" aria-modal="true" aria-labelledby="nameTitle">
+      <h2 class="card-title center" id="nameTitle">プレイヤーめいを きめてね</h2>
+      <p class="mini center">フレンドに みえる なまえだよ（10もじまで）。<br>ほんみょうは つかわないでね</p>
+      <input type="text" id="inputPlayerName" maxlength="10" autocomplete="off" aria-label="プレイヤーめい" style="margin-top:12px; text-align:center;">
+      <button class="btn-main" id="btnNameOk">けってい</button>
+      <button class="btn-text hidden" id="btnNameCancel">やめる</button>
+    </div>
+  </div>
+
   <div id="onlineModal" class="modal-overlay hidden">
     <div class="modal-card online-card" role="dialog" aria-modal="true" aria-labelledby="onlineTitle">
       <button class="modal-close" id="closeOnlineModal" aria-label="とじる">×</button>
@@ -286,6 +344,9 @@
       <p class="picker-label">たたかう仲間を えらんでね</p>
       <div class="picker" id="onlinePicker"></div>
       <p class="mini center">Lv.50ルール・けいけんちは入りません</p>
+      <div id="onlineFriend" class="hidden">
+        <button class="btn-main" id="btnFriendGo"></button>
+      </div>
       <div id="onlineStart">
         <button class="btn-main" id="btnCreateRoom">へやを つくる</button>
         <p class="online-or">または 合言葉で はいる</p>
@@ -295,7 +356,7 @@
         </div>
       </div>
       <div id="onlineWaiting" class="hidden center">
-        <p class="mini">あいてに この合言葉を つたえてね</p>
+        <p class="mini" id="onlineWaitNote">あいてに この合言葉を つたえてね</p>
         <div class="room-code" id="roomCodeBig"></div>
         <p class="waiting-dots">あいてを まっています</p>
         <button class="btn-sub" id="btnOnlineCancelWait">やめる</button>
@@ -396,6 +457,7 @@
     <button data-screen="screen-battle" class="tabbtn" id="tabBattle">
       <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3l9 9-2 2-9-9V3zM20 3h2v2l-7.5 7.5-2-2zM6.5 15.5l2 2-3 3-2-2zM17.5 15.5l3 3-2 2-3-3zM8 14l2 2M16 14l-2 2"/></svg>
       バトル
+      <i class="tab-badge hidden" id="tabBattleBadge"></i>
     </button>
     <button data-screen="screen-gacha" class="tabbtn">
       <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18" stroke-width="2.2"/><circle cx="12" cy="12" r="2.6" fill="#fff"/></svg>
@@ -409,9 +471,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <!-- ?v= はキャッシュ対策のバージョン番号。公開前に `node tools/bump-version.js` で、ここと version.json をまとめて上げる -->
-<script src="net.js?v=202612021303"></script>
-<script src="sound.js?v=202612021303"></script>
-<script src="outfits.js?v=202612021303"></script>
-<script src="app.js?v=202612021303"></script>
+<script src="net.js?v=202612021447"></script>
+<script src="sound.js?v=202612021447"></script>
+<script src="outfits.js?v=202612021447"></script>
+<script src="app.js?v=202612021447"></script>
 </body>
 </html>

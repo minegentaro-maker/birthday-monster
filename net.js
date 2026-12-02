@@ -175,11 +175,109 @@
     return roomRef(code).update(patch);
   }
 
+  /* ---------- フレンド ----------
+     profiles/{uid}       だれでも読める自己紹介: { name, code, fav, lastSeen }
+                          fav はお気に入りの見た目だけ（名前の元になった本名・誕生日は入れない）
+     friendCodes/{code}   フレンドコード（8けた）→ { uid }
+     friendships/{a_b}    2人の関係（uid を小さい順に _ でつなぐ）
+       users: [a, b], from: 申請した人, to: 申請された人, status: "pending" | "accepted"
+       invite: { from, room, at } 対戦のおさそい（room はオンライン対戦の合言葉） */
+  function myUid(){ return auth.currentUser && auth.currentUser.uid; }
+  function profileRef(uid){ return db.collection("profiles").doc(uid); }
+  function pairId(a, b){ return a < b ? a + "_" + b : b + "_" + a; }
+  function friendshipRef(other){ return db.collection("friendships").doc(pairId(myUid(), other)); }
+  function randomFriendCode(){ return String(Math.floor(10000000 + Math.random() * 90000000)); }
+
+  // 自分のプロフィールを用意して返す（フレンドコードがなければ新しく決める）
+  async function ensureProfile(){
+    const uid = myUid();
+    if (!uid) return null;
+    const snap = await profileRef(uid).get();
+    if (snap.exists && snap.data().code) return snap.data();
+    for (let attempt = 0; attempt < 10; attempt++){
+      const code = randomFriendCode();
+      const codeRef = db.collection("friendCodes").doc(code);
+      const made = await db.runTransaction(async tx => {
+        const c = await tx.get(codeRef);
+        if (c.exists) return null;
+        const prof = { name: "", code, fav: null, lastSeen: FieldValue.serverTimestamp() };
+        tx.set(codeRef, { uid });
+        tx.set(profileRef(uid), prof, { merge: true });
+        return prof;
+      });
+      if (made) return made;
+    }
+    throw new Error("フレンドコードを作れませんでした");
+  }
+  // 名前・お気に入り・最後に開いた時刻を更新する
+  function updateProfile(patch){
+    if (!myUid()) return Promise.resolve();
+    return profileRef(myUid()).set(Object.assign({}, patch, { lastSeen: FieldValue.serverTimestamp() }), { merge: true });
+  }
+  async function getProfile(uid){
+    const snap = await profileRef(uid).get();
+    if (!snap.exists) return null;
+    const d = snap.data();
+    return { uid, name: d.name || "", code: d.code || "", fav: d.fav || null,
+      lastSeen: d.lastSeen && d.lastSeen.toMillis ? d.lastSeen.toMillis() : 0 };
+  }
+  async function findByCode(code){
+    const snap = await db.collection("friendCodes").doc(code).get();
+    if (!snap.exists) return null;
+    return getProfile(snap.data().uid);
+  }
+  // 申請する。相手からの申請がすでに来ていたら、そのまま承認する
+  async function sendFriendRequest(toUid){
+    const me = myUid();
+    if (toUid === me) throw new Error("じぶんの コードだよ");
+    const ref = friendshipRef(toUid);
+    const snap = await ref.get();
+    if (snap.exists){
+      const f = snap.data();
+      if (f.status === "accepted") return "already";
+      if (f.from === me) return "sent";
+      await ref.update({ status: "accepted", updatedAt: FieldValue.serverTimestamp() });
+      return "accepted";
+    }
+    const users = me < toUid ? [me, toUid] : [toUid, me];
+    await ref.set({ users, from: me, to: toUid, status: "pending", invite: null,
+      createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+    return "sent";
+  }
+  function acceptFriend(otherUid){
+    return friendshipRef(otherUid).update({ status: "accepted", updatedAt: FieldValue.serverTimestamp() });
+  }
+  // ことわる・申請をとりけす・フレンドをやめる
+  function removeFriend(otherUid){ return friendshipRef(otherUid).delete(); }
+  function watchFriendships(cb){
+    return db.collection("friendships").where("users", "array-contains", myUid())
+      .onSnapshot(qs => {
+        const me = myUid();
+        cb(qs.docs.map(d => {
+          const f = d.data();
+          return { other: f.users[0] === me ? f.users[1] : f.users[0],
+            from: f.from, to: f.to, status: f.status, invite: f.invite || null };
+        }));
+      }, err => console.warn("[BMNet] friends watch error", err));
+  }
+  function sendInvite(otherUid, roomCode){
+    return friendshipRef(otherUid).update({ invite: { from: myUid(), room: roomCode, at: Date.now() } });
+  }
+  function clearInvite(otherUid){
+    return friendshipRef(otherUid).update({ invite: null });
+  }
+  // ことわった印をつける（さそった側はこれを見て待つのをやめる）
+  function declineInvite(otherUid){
+    return friendshipRef(otherUid).update({ "invite.declined": true });
+  }
+
   window.BMNet = {
     onAuth(fn){ authListeners.push(fn); if (currentUser) fn(currentUser); },
     get user(){ return describeUser(auth.currentUser); },
     signInWithGoogle, signOut,
     loadCloud, saveCloud,
-    createRoom, joinRoom, watchRoom, submitMove, finishRoom, requestRematch, startRematch, endRoom
+    createRoom, joinRoom, watchRoom, submitMove, finishRoom, requestRematch, startRematch, endRoom,
+    ensureProfile, updateProfile, getProfile, findByCode,
+    sendFriendRequest, acceptFriend, removeFriend, watchFriendships, sendInvite, clearInvite, declineInvite
   };
 })();

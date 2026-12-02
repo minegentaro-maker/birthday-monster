@@ -483,9 +483,10 @@
   function showScreen(id){
     document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
     $(id).classList.add("active");
-    const tabOf = {"screen-reveal":"screen-create", "screen-battlemenu":"screen-battle"};
+    const tabOf = {"screen-reveal":"screen-create", "screen-battlemenu":"screen-battle", "screen-friends":"screen-battle"};
     document.querySelectorAll(".tabbtn").forEach(b=>b.classList.toggle("active", b.dataset.screen===(tabOf[id] || id)));
     if (id === "screen-battlemenu") renderBattleMenu();
+    if (id === "screen-friends") openFriendsScreen();
     if (id === "screen-create") renderEggs();
     if (id === "screen-gacha") renderGacha();
     if (id === "screen-home"){
@@ -628,6 +629,7 @@
     saveData();
     showToast(`${pendingMonster.nickname} が牧場に加わった!`);
     pendingMonster = null;
+    pushProfile(); // はじめての子なら、フレンドに見える姿にもなる
     $("inputName").value = "";
     resetBirthday();
     if (goHome) showScreen("screen-home");
@@ -643,6 +645,7 @@
     saveData();
     showToast(state.favoriteId ? `${m.nickname} を おきにいりに したよ` : "おきにいりを はずしたよ");
     renderTitleHero();
+    pushProfile(); // フレンドに見える姿も変える
   }
 
   /* ---------- コレクション表示 ---------- */
@@ -1024,11 +1027,11 @@
   }
   function setActionsEnabled(enabled){
     ["actAttack","actCharge","actGuard","actRun"].forEach(id => { $(id).disabled = !enabled; });
-    // まもるは2ターン続けて選べない
-    const locked = !!(battle && myCtx() && myCtx().lastCmd === "guard");
+    // まもりが空ぶりした次のターンは まもれない（成功したら つづけて まもれる）
+    const locked = !!(battle && myCtx() && myCtx().guardLocked);
     const g = $("actGuard");
     g.classList.toggle("locked", locked);
-    g.innerHTML = locked ? "まもる<small>つづけて つかえない</small>" : "まもる";
+    g.innerHTML = locked ? "まもる<small>からぶりで やすみ</small>" : "まもる";
     if (locked) g.disabled = true;
   }
   const ATTACK_ANIM_MS = 220;
@@ -1071,7 +1074,7 @@
   // 相手の作戦: 基本はこうげき多め。自分がためていれば撃つ、相手がためていれば割り込みを狙う
   function enemyChooseCommand(){
     const me = battle.enemy, foe = battle.player;
-    const canGuard = me.lastCmd !== "guard"; // まもるは2ターン続けて選べない
+    const canGuard = !me.guardLocked; // まもりが空ぶりした次のターンは まもれない
     if (me.charge) return (!canGuard || Math.random() < 0.8) ? "attack" : "guard";
     let w = {attack:50, charge:25, guard:25};
     if (foe.charge) w = {attack:35, charge:15, guard:50}; // ためこうげきは まもれば止められる
@@ -1120,12 +1123,16 @@
   // pCmd = battle.player のコマンド、eCmd = battle.enemy のコマンド
   function runRound(pCmd, eCmd){
     const cmds = {player: pCmd, enemy: eCmd};
-    // まもるの連続使用は不可。万一送られてきても、両方の端末で同じように こうげき に置きかえる
+    // まもりが空ぶり（あいてが こうげきしなかった）だと、次のターンは まもれない。
+    // 万一送られてきても、両方の端末で同じように こうげき に置きかえる
     ["player","enemy"].forEach(side => {
       const c = side === "player" ? battle.player : battle.enemy;
-      if (cmds[side] === "guard" && c.lastCmd === "guard") cmds[side] = "attack";
-      c.lastCmd = cmds[side];
+      if (cmds[side] === "guard" && c.guardLocked) cmds[side] = "attack";
     });
+    // まもりが成功（あいてが こうげきしてきた）なら、次のターンも まもれる
+    battle.player.guardLocked = cmds.player === "guard" && cmds.enemy !== "attack";
+    battle.enemy.guardLocked = cmds.enemy === "guard" && cmds.player !== "attack";
+    battle.player.lastCmd = cmds.player; battle.enemy.lastCmd = cmds.enemy;
     pCmd = cmds.player; eCmd = cmds.enemy;
     const ctxOf = side => side === "player" ? battle.player : battle.enemy;
     const foeOf = side => side === "player" ? "enemy" : "player";
@@ -1198,7 +1205,7 @@
               : `${me.mon.nickname} は ちからを ためた! (つぎのこうげき×${me.charge})`);
           }
         } else if (cmds[side] === "guard" && foeCmd !== "attack"){
-          logMsg(`${me.mon.nickname} は みがまえたが、こうげきは こなかった`);
+          logMsg(`${me.mon.nickname} は みがまえたが、こうげきは こなかった (つぎは まもれない)`);
         }
       });
       updateBars(); checkEnd();
@@ -1405,6 +1412,7 @@
       rng: mulberry32(room.seed), swapped: role === "guest"
     };
     battle.onRoundEnd = onOnlineRoundEnd;
+    sentInvite = null; // 対戦が始まったら、送ったおさそいは役目を終える
     const me = role === "host" ? "player" : "enemy";
     online.myMonId = (role === "host" ? hostMon : guestMon).id;
     $("rematchBox").classList.add("hidden");
@@ -1668,19 +1676,28 @@
   function pickedMon(){ return state.monsters.find(m => m.id === onlinePickId); }
 
   /* ---------- オンライン対戦: 部屋を作る／入るモーダル ---------- */
-  function openOnlineModal(){
+  // フレンド対戦のとき: { friendUid, name, mode: "invite"（さそう）| "join"（おさそいを受ける）, room }
+  let onlineFriend = null;
+  let sentInvite = null; // 自分が送ったおさそい { uid, room }
+  function openOnlineModal(opts){
     if (!window.BMNet){ showToast("オンラインにつながっていないよ"); return; }
+    onlineFriend = opts && opts.friendUid ? opts : null;
     if (!state.monsters.length){ showToast("まず「生み出す」で仲間を迎えてね"); return; }
     onlinePickId = state.monsters.some(m => m.id === selectedId) ? selectedId
       : (favoriteMon() ? state.favoriteId : state.monsters[0].id);
     renderPicker("onlinePicker");
-    $("onlineStart").classList.remove("hidden");
+    $("onlineTitle").textContent = onlineFriend ? `${onlineFriend.name}と たいせん` : "オンラインで たいせん";
+    $("onlineFriend").classList.toggle("hidden", !onlineFriend);
+    if (onlineFriend) $("btnFriendGo").textContent = onlineFriend.mode === "join" ? "この仲間で たいせん!" : "この仲間で さそう";
+    $("onlineWaitNote").textContent = "あいてに この合言葉を つたえてね";
+    $("onlineStart").classList.toggle("hidden", !!onlineFriend);
     $("onlineWaiting").classList.add("hidden");
     $("inputRoomCode").value = "";
     $("onlineModal").classList.remove("hidden");
   }
   function closeOnlineModal(){ $("onlineModal").classList.add("hidden"); }
   function cancelWaiting(){
+    if (sentInvite){ BMNet.clearInvite(sentInvite.uid).catch(()=>{}); sentInvite = null; }
     if (online && (!battle || !battle.online)){
       if (online.unsub) online.unsub();
       BMNet.endRoom(online.code, null).catch(()=>{});
@@ -1791,6 +1808,8 @@
     const active = document.querySelector(".screen.active");
     if (active && (active.id === "screen-home" || active.id === "screen-create")) showScreen(active.id);
     showToast("クラウドの牧場を 読みこんだよ");
+    // クラウドの牧場にプレイヤー名があれば、名前の入力はいらない
+    if (state.playerName && nameRequired) closeNameModal();
   }
 
   $("btnGoogleLogin").addEventListener("click", async ()=>{
@@ -2148,6 +2167,298 @@
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkForUpdate(); });
   setTimeout(checkForUpdate, 1500);
 
+  /* =========================================================
+     フレンド
+     ・プレイヤー名（自分で決める。本名・誕生日は相手に見せない）
+     ・フレンドコード（8けた）で申請 → 相手が承認して成立
+     ・一覧で お気に入りの子と 最後に開いた時刻が見える
+     ・一覧から オンライン対戦に さそえる（相手には「おさそい」バーが出る）
+     ========================================================= */
+  const FRIEND_MAX = 30;
+  const ONLINE_NOW_MS = 3 * 60 * 1000;      // これより最近に開いていれば「オンライン」
+  const INVITE_TTL_MS = 10 * 60 * 1000;     // おさそいの有効時間
+  const HEARTBEAT_MS = 2 * 60 * 1000;       // 開いている間、最後に開いた時刻を更新する間隔
+  let myProfile = null;      // { code, name }
+  let friendLinks = [];      // [{ other, from, to, status, invite }]
+  const profileCache = {};   // uid → { name, fav, lastSeen }
+  let friendsUnsub = null, heartbeatTimer = null;
+  let shownInvite = null;    // バーに出している届いたおさそい { uid, room, at }
+  let friendsError = false;  // フレンドコードを用意できなかった
+  const greetedRequests = new Set();
+
+  function myUid(){ const u = window.BMNet && BMNet.user; return u ? u.uid : null; }
+  function friendName(uid){ const p = profileCache[uid]; return (p && p.name) || "ななしさん"; }
+  function profileFav(){ const m = favoriteMon() || state.monsters[0]; return m ? monSnapshot(m) : null; }
+  function pushProfile(){
+    if (!window.BMNet || !myProfile) return;
+    BMNet.updateProfile({ name: state.playerName || "", fav: profileFav() })
+      .catch(err => console.warn("[friends] profile", err));
+  }
+  function fmtFriendCode(c){ return c ? c.slice(0, 4) + " " + c.slice(4) : ""; }
+  function seenText(ms){
+    if (!ms) return { text: "", on: false };
+    const d = Date.now() - ms;
+    if (d < ONLINE_NOW_MS) return { text: "オンライン", on: true };
+    const min = Math.floor(d / 60000);
+    if (min < 60) return { text: `${min}ぷんまえ`, on: false };
+    const h = Math.floor(min / 60);
+    if (h < 24) return { text: `${h}じかんまえ`, on: false };
+    return { text: `${Math.floor(h / 24)}にちまえ`, on: false };
+  }
+
+  async function startFriends(){
+    if (!window.BMNet) return;
+    if (friendsUnsub){ friendsUnsub(); friendsUnsub = null; }
+    friendLinks = []; myProfile = null; friendsError = false;
+    renderFriends();
+    try{ myProfile = await BMNet.ensureProfile(); }
+    catch(err){ console.warn("[friends] profile", err); friendsError = true; renderFriends(); return; }
+    pushProfile();
+    clearInterval(heartbeatTimer);
+    heartbeatTimer = setInterval(() => { if (document.visibilityState === "visible") pushProfile(); }, HEARTBEAT_MS);
+    friendsUnsub = BMNet.watchFriendships(onFriendLinks);
+    renderFriends();
+  }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pushProfile(); });
+
+  async function loadProfiles(uids){
+    await Promise.all(uids.map(uid => BMNet.getProfile(uid)
+      .then(p => { profileCache[uid] = p || { uid, name: "", fav: null, lastSeen: 0 }; })
+      .catch(err => console.warn("[friends] get profile", err))));
+  }
+  async function onFriendLinks(links){
+    friendLinks = links;
+    await loadProfiles(links.map(l => l.other).filter(uid => !profileCache[uid]));
+    links.forEach(l => {
+      // 新しく届いた申請をおしらせ
+      if (l.status === "pending" && l.from === l.other && !greetedRequests.has(l.other)){
+        greetedRequests.add(l.other);
+        showToast(`${friendName(l.other)}から フレンドしんせいが きたよ`);
+      }
+      // 送ったおさそいを ことわられた
+      if (sentInvite && l.other === sentInvite.uid && l.invite && l.invite.declined && l.invite.room === sentInvite.room){
+        showToast(`${friendName(l.other)}は いま あそべないみたい`);
+        cancelWaiting();
+      }
+    });
+    renderFriends();
+  }
+  // 届いている有効なおさそい
+  function activeInvites(){
+    if (!myUid()) return [];
+    return friendLinks.filter(l => l.status === "accepted" && l.invite && l.invite.from === l.other
+      && !l.invite.declined && Date.now() - (l.invite.at || 0) < INVITE_TTL_MS)
+      .map(l => ({ uid: l.other, room: l.invite.room, at: l.invite.at }));
+  }
+  function inOnlineBattle(){ return !!(battle && battle.online && !battle.over); }
+  function updateInviteBar(invites){
+    const inv = inOnlineBattle() ? null : invites[0];
+    shownInvite = inv || null;
+    $("inviteBar").classList.toggle("hidden", !inv);
+    if (inv) $("inviteText").textContent = `${friendName(inv.uid)}から たいせんの おさそい!`;
+  }
+
+  function renderFriends(){
+    const incoming = friendLinks.filter(l => l.status === "pending" && l.from === l.other);
+    const sent = friendLinks.filter(l => l.status === "pending" && l.from !== l.other);
+    const friends = friendLinks.filter(l => l.status === "accepted");
+    const invites = activeInvites();
+    const n = incoming.length + invites.length;
+    ["tabBattleBadge", "friendBadge"].forEach(id => { $(id).textContent = n; $(id).classList.toggle("hidden", !n); });
+    updateInviteBar(invites);
+    if (!$("screen-friends").classList.contains("active")) return;
+
+    const ready = !!(window.BMNet && myProfile);
+    $("myPlayerName").textContent = state.playerName || "（まだ ないよ）";
+    $("myFriendCode").textContent = ready ? fmtFriendCode(myProfile.code) : (window.BMNet && !friendsError ? "よみこみちゅう…" : "----");
+    $("btnCopyCode").disabled = !ready;
+    $("btnAddFriend").disabled = !ready;
+    $("friendsOffline").classList.toggle("hidden", !!window.BMNet && !friendsError);
+
+    const row = (uid, sub, actions) => {
+      const p = profileCache[uid] || {};
+      const seen = seenText(p.lastSeen);
+      const info = sub != null ? sub
+        : `<i class="seen${seen.on ? " on" : ""}">${seen.text}</i>${p.fav ? ` ・ ${escapeHtml(p.fav.nickname)}` : ""}`;
+      return `<div class="friend-row">
+        <span class="friend-mon">${p.fav ? renderMonsterSvg(p.fav, 52) : ""}</span>
+        <span class="friend-info"><b>${escapeHtml(friendName(uid))}</b><small>${info}</small></span>
+        <span class="friend-acts">${actions}</span>
+      </div>`;
+    };
+    $("friendRequestsCard").classList.toggle("hidden", !incoming.length);
+    $("friendRequests").innerHTML = incoming.map(l => row(l.other, "フレンドに なりたいみたい",
+      `<button type="button" class="chip-btn ok" data-act="accept" data-uid="${l.other}">OK</button>
+       <button type="button" class="chip-btn" data-act="reject" data-uid="${l.other}">ことわる</button>`)).join("");
+
+    friends.sort((a, b) => ((profileCache[b.other] || {}).lastSeen || 0) - ((profileCache[a.other] || {}).lastSeen || 0));
+    $("friendCount").textContent = friends.length ? `${friends.length}/${FRIEND_MAX}` : "";
+    $("friendEmpty").classList.toggle("hidden", friends.length > 0);
+    $("friendList").innerHTML = friends.map(l => row(l.other, null,
+      `<button type="button" class="chip-btn fight" data-act="invite" data-uid="${l.other}">たいせん</button>
+       <button type="button" class="chip-btn x" data-act="remove" data-uid="${l.other}" aria-label="フレンドを やめる">×</button>`)).join("");
+
+    $("friendSentCard").classList.toggle("hidden", !sent.length);
+    $("friendSent").innerHTML = sent.map(l => row(l.other, "へんじを まっています",
+      `<button type="button" class="chip-btn" data-act="cancel" data-uid="${l.other}">とりけす</button>`)).join("");
+  }
+
+  async function openFriendsScreen(){
+    renderFriends();
+    pushProfile(); // きせかえ・いろかえも フレンドに見える姿に反映
+    if (!window.BMNet || !myProfile) return;
+    // 最後に開いた時刻・お気に入りを最新にする
+    await loadProfiles(friendLinks.map(l => l.other));
+    renderFriends();
+  }
+
+  $("btnFriends").addEventListener("click", () => {
+    if (!state.playerName){ openNameModal(false, true); return; }
+    showScreen("screen-friends");
+  });
+  $("btnFriendsBack").addEventListener("click", () => showScreen("screen-battlemenu"));
+  $("btnCopyCode").addEventListener("click", () => {
+    if (!myProfile) return;
+    const code = myProfile.code;
+    (navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject())
+      .then(() => showToast("フレンドコードを コピーしたよ"))
+      .catch(() => showToast(`フレンドコード: ${fmtFriendCode(code)}`));
+  });
+  $("btnAddFriend").addEventListener("click", async () => {
+    if (!window.BMNet || !myProfile){ showToast("オンラインに つながっていないよ"); return; }
+    const code = $("inputFriendCode").value.replace(/\D/g, "");
+    if (code.length !== 8){ showToast("8けたの フレンドコードを いれてね"); return; }
+    if (code === myProfile.code){ showToast("それは じぶんの コードだよ"); return; }
+    if (friendLinks.filter(l => l.status === "accepted").length >= FRIEND_MAX){ showToast(`フレンドは ${FRIEND_MAX}にん までだよ`); return; }
+    const btn = $("btnAddFriend");
+    btn.disabled = true;
+    try{
+      const p = await BMNet.findByCode(code);
+      if (!p){ showToast("その コードの ひとは みつからないよ"); return; }
+      profileCache[p.uid] = p;
+      if (!confirm(`「${friendName(p.uid)}」に フレンドしんせいを おくる?`)) return;
+      const r = await BMNet.sendFriendRequest(p.uid);
+      showToast(r === "accepted" ? `${friendName(p.uid)}と フレンドに なったよ!`
+        : r === "already" ? "もう フレンドだよ" : "しんせいを おくったよ");
+      $("inputFriendCode").value = "";
+    }catch(err){
+      console.warn(err);
+      showToast("おくれなかったよ");
+    }finally{ btn.disabled = false; }
+  });
+  // 一覧のボタン（OK・ことわる・たいせん・やめる・とりけす）
+  ["friendRequests", "friendList", "friendSent"].forEach(id => $(id).addEventListener("click", async e => {
+    const b = e.target.closest("button[data-act]");
+    if (!b) return;
+    const uid = b.dataset.uid, name = friendName(uid);
+    try{
+      switch (b.dataset.act){
+        case "accept":
+          b.disabled = true;
+          await BMNet.acceptFriend(uid);
+          showToast(`${name}と フレンドに なったよ!`);
+          break;
+        case "reject":
+        case "cancel":
+          b.disabled = true;
+          await BMNet.removeFriend(uid);
+          break;
+        case "remove":
+          if (!confirm(`${name}と フレンドを やめますか?`)) return;
+          await BMNet.removeFriend(uid);
+          break;
+        case "invite":
+          if (!state.monsters.length){ showToast("まず「生み出す」で仲間を迎えてね"); return; }
+          openOnlineModal({ friendUid: uid, name, mode: "invite" });
+          break;
+      }
+    }catch(err){
+      console.warn(err);
+      b.disabled = false;
+      showToast("うまく いかなかったよ");
+    }
+  }));
+
+  // フレンドをさそう／おさそいを受けて対戦する
+  $("btnFriendGo").addEventListener("click", async () => {
+    const f = onlineFriend, me = pickedMon();
+    if (!f) return;
+    if (!me){ showToast("たたかう仲間を えらんでね"); return; }
+    const btn = $("btnFriendGo");
+    btn.disabled = true;
+    try{
+      leaveOnlineBattle();
+      if (f.mode === "join"){
+        online = { code: f.room, role: "guest", myMonId: me.id, unsub: null, timer: null };
+        try{ await BMNet.joinRoom(f.room, monSnapshot(me)); }
+        catch(err){
+          online = null;
+          BMNet.clearInvite(f.friendUid).catch(() => {});
+          closeOnlineModal();
+          showToast("おさそいの へやは もう しまっていたよ");
+          return;
+        }
+        online.unsub = BMNet.watchRoom(f.room, onRoomUpdate);
+        BMNet.clearInvite(f.friendUid).catch(() => {});
+      } else {
+        const code = await BMNet.createRoom(monSnapshot(me));
+        online = { code, role: "host", myMonId: me.id, unsub: null, timer: null };
+        online.unsub = BMNet.watchRoom(code, onRoomUpdate);
+        await BMNet.sendInvite(f.friendUid, code);
+        sentInvite = { uid: f.friendUid, room: code };
+        $("roomCodeBig").textContent = code;
+        $("onlineWaitNote").textContent = `${f.name}に おさそいを おくったよ`;
+        $("onlineFriend").classList.add("hidden");
+        $("onlineWaiting").classList.remove("hidden");
+      }
+    }catch(err){
+      console.warn(err);
+      showToast("さそえなかったよ");
+    }finally{ btn.disabled = false; }
+  });
+
+  // 届いたおさそいのバー
+  $("btnInviteAccept").addEventListener("click", () => {
+    const inv = shownInvite;
+    $("inviteBar").classList.add("hidden");
+    if (!inv) return;
+    if (!state.monsters.length){ showToast("まず「生み出す」で仲間を迎えてね"); return; }
+    openOnlineModal({ friendUid: inv.uid, name: friendName(inv.uid), mode: "join", room: inv.room });
+  });
+  $("btnInviteLater").addEventListener("click", () => {
+    const inv = shownInvite;
+    $("inviteBar").classList.add("hidden");
+    if (inv) BMNet.declineInvite(inv.uid).catch(err => console.warn(err));
+  });
+  // おさそいの有効時間が切れたらバーを消す
+  setInterval(() => { if (friendLinks.length) renderFriends(); }, 30 * 1000);
+
+  /* ---------- プレイヤー名 ---------- */
+  let nameRequired = false, nameThenFriends = false;
+  function openNameModal(required, thenFriends){
+    nameRequired = required;
+    nameThenFriends = !!thenFriends;
+    $("inputPlayerName").value = state.playerName || "";
+    $("btnNameCancel").classList.toggle("hidden", required);
+    $("nameModal").classList.remove("hidden");
+  }
+  function closeNameModal(){ nameRequired = false; $("nameModal").classList.add("hidden"); }
+  $("btnNameOk").addEventListener("click", () => {
+    const v = $("inputPlayerName").value.replace(/\s+/g, " ").trim().slice(0, 10);
+    if (!v){ showToast("なまえを いれてね"); return; }
+    const first = !state.playerName;
+    state.playerName = v;
+    saveData();
+    closeNameModal();
+    pushProfile();
+    renderFriends();
+    showToast(first ? `よろしくね、${v}!` : "なまえを かえたよ");
+    if (nameThenFriends){ nameThenFriends = false; showScreen("screen-friends"); }
+  });
+  $("inputPlayerName").addEventListener("keydown", e => { if (e.key === "Enter") $("btnNameOk").click(); });
+  $("btnNameCancel").addEventListener("click", closeNameModal);
+  $("btnEditName").addEventListener("click", () => openNameModal(false));
+
   /* ---------- 初期化 ---------- */
   function renderTitleHero(){
     // お気に入り → いちばん新しい仲間 → まだいなければその場限りのデモ
@@ -2162,7 +2473,7 @@
     BMNet.onAuth(user => {
       if (user.uid === lastUid) return;
       lastUid = user.uid;
-      syncWithCloud(user);
+      syncWithCloud(user).then(() => startFriends());
     });
   }
   renderAccount();
@@ -2178,5 +2489,7 @@
   $("btnTitleStart").addEventListener("click", ()=>{
     $("titleScreen").classList.add("hidden");
     applyIdleGrowth();
+    // プレイヤー名がまだない人（はじめての人・前から遊んでいる人）は最初に決めてもらう
+    if (!state.playerName) openNameModal(true);
   });
 })();
