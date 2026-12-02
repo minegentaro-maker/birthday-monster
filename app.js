@@ -1849,12 +1849,16 @@
     $("pickup").classList.remove("hidden");
     $("pickup").classList.toggle("cool", gachaSeries === "cool");
     const it = items[pickupIndex % items.length];
+    // まだ持っていないSSRはネタバレしないよう、シルエットと「？？？」で隠す
+    const owned = !!state.wardrobe[it.id];
     const art = $("pickupArt");
-    art.innerHTML = itemVisual(it, 110, "pickup-img");
+    art.innerHTML = itemVisual(it, 110, "pickup-img") + (owned ? "" : '<span class="pickup-q" aria-hidden="true">?</span>');
+    art.classList.toggle("secret", !owned);
     art.classList.remove("pop"); void art.offsetWidth; art.classList.add("pop");
-    $("pickupName").textContent = it.name;
+    $("pickupName").textContent = owned ? it.name : "？？？";
     const mon = previewMon();
-    $("pickupWear").innerHTML = it.slot ? `${renderMonsterSvg(wearing(mon, it.id), 40)}<small>${escapeHtml(mon.nickname)}が きると</small>` : "";
+    $("pickupWear").innerHTML = !owned ? "<small>まだ だれも しらない SSR…</small>"
+      : `<i class="got-chip">ゲットずみ</i>` + (it.slot ? `${renderMonsterSvg(wearing(mon, it.id), 40)}<small>${escapeHtml(mon.nickname)}が きると</small>` : "");
     $("pickupDots").innerHTML = items.map((_, i) => `<i class="${i === pickupIndex % items.length ? "on" : ""}"></i>`).join("");
     fitItemIcons(art);
   }

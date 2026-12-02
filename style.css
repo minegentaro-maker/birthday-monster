@@ -997,3 +997,14 @@ img.pickup-img{filter:drop-shadow(0 0 8px rgba(255,216,74,.8));}
 .pickup > .pickup-rays, .pickup > .pickup-label, .pickup > .pickup-dots{position:absolute;}
 .pickup > .pickup-rays{z-index:0;}
 .pickup > .pickup-label, .pickup > .pickup-dots{z-index:2;}
+
+/* ピックアップ: まだ持っていないSSRはシルエットで隠す */
+.pickup-art{position:relative;}
+.pickup-art.secret img, .pickup-art.secret svg{filter:brightness(0) invert(.25) drop-shadow(0 0 10px rgba(255,216,74,.9)) !important; opacity:.85;}
+.pickup.cool .pickup-art.secret img, .pickup.cool .pickup-art.secret svg{filter:brightness(0) invert(.08) drop-shadow(0 0 10px rgba(255,216,74,.9)) !important;}
+.pickup-q{
+  position:absolute; left:50%; top:50%; transform:translate(-50%,-50%) rotate(-6deg);
+  font-family:var(--font-display); font-size:46px; line-height:1; color:var(--lemon);
+  text-shadow:0 3px 0 var(--ink), 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 -2px 0 var(--ink);
+}
+.got-chip{font-style:normal; font-family:var(--font-display); font-size:10px; padding:0 7px; background:var(--mint); color:var(--ink); border:1.5px solid var(--ink); border-radius:999px;}
