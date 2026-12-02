@@ -73,6 +73,8 @@
   /* コイン: バトルでもらい、衣装ガチャに使う */
   const COIN_START = 100;
   const COIN_REWARD = { wildWin: 10, wildLose: 3, onlineWin: 20, onlineLose: 8 };
+  // やせいバトルで もらえるコインは 1日この数まで（自動クリックでの かせぎすぎを防ぐ。けいけんちは そのまま）
+  const WILD_COIN_DAILY_MAX = 300;
   const GACHA_DUP_REFUND = 10; // もう持っている衣装が出たときに戻るコイン
 
   /* ---------- 乱数（決定論的シード） ---------- */
@@ -1258,7 +1260,7 @@
         const es = battle.enemy.stats;
         const expGain = 20 + Math.round((es.hp+es.atk+es.defPct+es.spd)/8);
         logMsg(`${battle.enemy.mon.nickname} をたおした! けいけんち ${expGain} を かくとく!`);
-        addCoins(COIN_REWARD.wildWin);
+        addWildCoins(COIN_REWARD.wildWin);
         const lvInfo = grantExp(battle.player.mon, expGain);
         if (lvInfo) setTimeout(()=>playLevelUp(lvInfo), 500);
       }
@@ -1270,7 +1272,7 @@
       setStamp("lose");
       logMsg(`${battle.player.mon.nickname} は たおれてしまった… でも大丈夫、休めばまた戦える!`);
       battle.player.mon.losses++;
-      if (!battle.vsOwn) addCoins(COIN_REWARD.wildLose);
+      if (!battle.vsOwn) addWildCoins(COIN_REWARD.wildLose);
       if (battle.vsOwn) battle.enemy.mon.wins++;
       saveData();
     }
@@ -1636,6 +1638,9 @@
     if (!state.monsters.some(m => m.id === selectedId)) selectedId = (favoriteMon() || state.monsters[0]).id;
     onlinePickId = selectedId;
     renderPicker("battlePicker", m => { selectedId = m.id; });
+    const left = wildCoinsLeft();
+    $("wildCoinNote").textContent = left > 0 ? `けいけんち・コインが もらえるよ（きょう あと ${left}コイン）`
+      : "けいけんちが もらえるよ（コインは また あした）";
   }
   $("btnWildBattle").addEventListener("click", ()=>{
     if (!selectedId) return;
@@ -1830,6 +1835,21 @@
   /* =========================================================
      コインと衣装ガチャ・きせかえ
      ========================================================= */
+  function todayKey(){ const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; }
+  function wildCoinsLeft(){
+    if (!state.wildCoins || state.wildCoins.day !== todayKey()) return WILD_COIN_DAILY_MAX;
+    return Math.max(0, WILD_COIN_DAILY_MAX - state.wildCoins.got);
+  }
+  function addWildCoins(n){
+    const give = Math.min(n, wildCoinsLeft());
+    if (!state.wildCoins || state.wildCoins.day !== todayKey()) state.wildCoins = { day: todayKey(), got: 0 };
+    if (give <= 0){
+      if (battle) logMsg("きょうの やせいバトルの コインは おしまい（あした また もらえるよ）");
+      return;
+    }
+    state.wildCoins.got += give;
+    addCoins(give);
+  }
   function addCoins(n){
     state.coins = (state.coins || 0) + n;
     if (battle) logMsg(`コイン +${n} (もちコイン ${state.coins})`);
@@ -2110,6 +2130,15 @@
   $("dressModal").addEventListener("click", e => { if (e.target.id === "dressModal") closeDress(); });
 
   /* ---------- 効果音: ボタンの音とオン/オフ ---------- */
+  /* 自動化対策: 指（マウス）で押したクリックだけを受けつけるボタン。
+     コンソールやブックマークレットから button.click() で連打するようなプログラムを止める */
+  const HUMAN_ONLY = new Set(["btnWildBattle", "btnBattleResult", "actAttack", "actCharge", "actGuard", "btnGacha", "btnGenerate"]);
+  document.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest("button");
+    if (b && HUMAN_ONLY.has(b.id) && !e.isTrusted){ e.stopImmediatePropagation(); e.preventDefault(); }
+  }, true);
+  // iPhoneの ピンチでの拡大も止める
+  document.addEventListener("gesturestart", e => e.preventDefault());
   const NO_TAP_SFX = new Set(["btnGacha", "btnSound"]);
   document.addEventListener("click", e => {
     const b = e.target.closest("button");
@@ -2511,6 +2540,11 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-02-coincap", date: "2026/12/02", title: "コインの ルールと そうさの かいぜん",
+      items: [
+        { tag: "rule", text: "やせいバトルで もらえる コインは 1日 300コイン までに なりました（けいけんちは いつでも もらえます。オンライン対戦の コインは これまでどおり）" },
+        { tag: "new",  text: "ダブルタップで 画面が 大きく ならないように しました" }
+      ] },
     { id: "2026-12-02-skills", date: "2026/12/02", title: "こせい ずかん が できました",
       items: [
         { tag: "new", text: "牧場の下の「こせい ずかん」で、ぜんぶで 23しゅるいの こせいを 見られます。くわしく画面の「ほかの こせいも 見る」からも ひらけます" }

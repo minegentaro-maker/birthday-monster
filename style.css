@@ -1116,3 +1116,7 @@ nav.tabs button{position:relative;}
 .cat-def{background:var(--sky-soft);}
 .cat-heal{background:var(--mint-soft);}
 .cat-foe{background:var(--lav-soft);}
+
+/* ==================== ズーム防止 ==================== */
+/* ダブルタップでの拡大をやめる（タップの反応も速くなる） */
+html, body, button, a, input, select, label, .mon-card, .pick{touch-action:manipulation;}
