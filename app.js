@@ -974,6 +974,11 @@
   }
   function startOfTurn(ctx){
     if (ctx.hp <= 0) return;
+    if (battle.tower && ctx === battle.enemy && isBossFloor(battle.tower.floor) && battle.tower.floor >= 20 && !ctx.enraged && ctx.hp < ctx.maxHp / 2){
+      ctx.enraged = true;
+      ctx.stats = Object.assign({}, ctx.stats, { atk: Math.round(ctx.stats.atk * 1.25) });
+      logMsg(`${ctx.mon.nickname} は おこった! こうげきが あがった!`);
+    }
     const regen = findIndiv(ctx.mon, "regenOnTurn");
     if (regen){
       const heal = Math.round(ctx.maxHp * regen.ratio);
@@ -2813,6 +2818,10 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-03-bossup", date: "2026/12/03", title: "ぼうけんの塔の ボスが つよく なった",
+      items: [
+        { tag: "rule", text: "20かい いじょうの ボスが つよく なりました。HP が はんぶんを きると おこって こうげきが あがります。3びきの チームで ちからを あわせよう!" }
+      ] },
     { id: "2026-12-03-towerfloors", date: "2026/12/03", title: "ぼうけんの塔に あたらしい かい",
       items: [
         { tag: "rule", text: "下1けたが 2・4・8 の かいは「レベル上限」: その かいの 数の レベルまでに そろえて たたかいます（41かいより上は Lv.40 まで）" },
@@ -2947,7 +2956,7 @@
   function towerPower(f){
     // 51〜70かいは 1かいごとに +4.5%、71かいからは +9%（100かいで 4.6倍）
     let p = f <= 20 ? 0.76 + 0.24 * (f - 1) / 19 : (f <= 50 ? 1 : (f <= 70 ? 1 + (f - 50) * 0.045 : 1.9 + (f - 70) * 0.09));
-    if (isBossFloor(f)) p *= 1.3;
+    if (isBossFloor(f)) p *= f >= 20 ? 1.6 : 1.3; // ボス（10かいは はじめての ボスなので やさしめ）
     if (towerRule(f)) p *= 0.85; // ルールのある階は 少し やさしく
     if (towerFloorType(f) === "cap" && f > 40) p *= 0.85; // Lv.40 までに おさえる かわりに 敵も 少し よわく
     if (towerFloorType(f) === "team3") p *= 0.9; // 3れんしょう しないと いけない かわりに 1ぴきずつは 少し よわく
