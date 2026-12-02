@@ -176,7 +176,7 @@
   }
 
   /* ---------- フレンド ----------
-     profiles/{uid}       だれでも読める自己紹介: { name, code, fav }（書きこみを へらすため、最後に開いた時刻は もう送らない）
+     profiles/{uid}       だれでも読める自己紹介: { name, code, fav, tower: { f: 塔の最高の階, at: 着いた時刻 } }（書きこみを へらすため、最後に開いた時刻は もう送らない）
                           fav はお気に入りの見た目だけ（名前の元になった本名・誕生日は入れない）
      friendCodes/{code}   フレンドコード（8けた）→ { uid }
      friendships/{a_b}    2人の関係（uid を小さい順に _ でつなぐ）
@@ -218,7 +218,7 @@
     const snap = await profileRef(uid).get();
     if (!snap.exists) return null;
     const d = snap.data();
-    return { uid, name: d.name || "", code: d.code || "", fav: d.fav || null };
+    return { uid, name: d.name || "", code: d.code || "", fav: d.fav || null, tower: d.tower || null };
   }
   async function findByCode(code){
     const snap = await db.collection("friendCodes").doc(code).get();

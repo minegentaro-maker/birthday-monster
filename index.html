@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f1ecff">
 <title>バースデーモンスター</title>
 <!-- ホーム画面に追加したときのアイコンと名前 -->
-<link rel="manifest" href="manifest.json?v=202612030003">
+<link rel="manifest" href="manifest.json?v=202612030042">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612030003">
+<link rel="stylesheet" href="style.css?v=202612030042">
 </head>
 <body>
 <div id="app">
@@ -164,10 +164,50 @@
         <div class="empty hidden" id="battleMenuEmpty"><p>まだ仲間がいないよ。<br>「生み出す」から最初の1匹を迎えよう!</p></div>
       </div>
       <div class="battle-modes">
+        <button class="mode-btn mode-tower" id="btnTower"><b>ぼうけんの塔</b><span>1かい〜100かい。どこまで のぼれるかな?</span></button>
         <button class="mode-btn mode-wild" id="btnWildBattle"><b>やせいの モンスターと たたかう</b><span>けいけんち・コインが もらえるよ</span></button>
         <button class="mode-btn mode-online" id="btnOnline"><b>オンラインで たいせん</b><span>あいことばで ともだちと たたかう（Lv.50ルール）</span></button>
         <button class="mode-btn mode-friend" id="btnFriends"><b>フレンド</b><span>フレンドコードで なかよくなって、たいせんに さそおう</span><i class="mode-badge hidden" id="friendBadge"></i></button>
         <button class="mode-btn mode-own" id="btnBattleVsOwn"><b>なかま どうしで たたかう</b><span>牧場の 仲間と ちからだめし</span></button>
+      </div>
+    </section>
+
+    <!-- ぼうけんの塔（バトルメニューから） -->
+    <section class="screen" id="screen-tower">
+      <div class="card tower-card" id="towerFloorCard">
+        <div class="book-head">
+          <h2 class="card-title">ぼうけんの塔</h2>
+          <span class="count-chip" id="towerBest"></span>
+        </div>
+        <div class="tower-floor">
+          <button type="button" class="tf-nav" id="towerPrev" aria-label="ひとつ下の かい">◀</button>
+          <div class="tf-num"><b id="towerFloorNum">1</b><span>かい</span><i class="tf-boss hidden" id="towerBoss">ボス</i></div>
+          <button type="button" class="tf-nav" id="towerNext" aria-label="ひとつ上の かい">▶</button>
+        </div>
+        <div class="tower-enemy" id="towerEnemy"></div>
+        <p class="tower-enemy-name" id="towerEnemyName"></p>
+        <p class="tower-level" id="towerLevel"></p>
+        <p class="tower-reward" id="towerReward"></p>
+        <div id="towerPickWrap">
+          <p class="picker-label">たたかう仲間を えらんでね</p>
+          <div class="picker" id="towerPicker"></div>
+        </div>
+        <button class="btn-main" id="btnTowerGo">ちょうせん!</button>
+        <button type="button" class="btn-text" id="btnTowerBack">バトルメニューに もどる</button>
+      </div>
+      <div class="card">
+        <h3 class="friend-sub">とうの マップ</h3>
+        <p class="mini">クリアした かいは なんどでも ちょうせん できるよ（2かいめからは けいけんちだけ）</p>
+        <div class="tower-map" id="towerMap"></div>
+        <p class="mini tower-legend"><i class="lg done"></i>クリア <i class="lg next"></i>つぎ <i class="lg boss"></i>ボス <i class="lg chest"></i>たからばこ</p>
+      </div>
+      <div class="card">
+        <h3 class="friend-sub">とうの いしょう</h3>
+        <div class="wardrobe tower-treasures" id="towerTreasures"></div>
+      </div>
+      <div class="card">
+        <h3 class="friend-sub">フレンド ランキング</h3>
+        <div class="rank-list" id="towerRanking"></div>
       </div>
     </section>
 
@@ -205,6 +245,10 @@
         <h3 class="friend-sub">フレンド <small id="friendCount"></small></h3>
         <div class="friend-list" id="friendList"></div>
         <p class="mini center" id="friendEmpty">まだ フレンドが いないよ。コードを おしえあって しんせいしよう!</p>
+      </div>
+      <div class="card">
+        <h3 class="friend-sub">ぼうけんの塔 ランキング</h3>
+        <div class="rank-list" id="friendRanking"></div>
       </div>
       <div class="card hidden" id="friendSentCard">
         <h3 class="friend-sub">へんじまち</h3>
@@ -422,6 +466,24 @@
     </div>
   </div>
 
+  <div id="chestOverlay" class="levelup-overlay hidden">
+    <div class="levelup-card chest-card" role="dialog" aria-modal="true" aria-labelledby="chestFloor">
+      <h2 class="lv-title chest-title" id="chestFloor">たからばこ</h2>
+      <div class="chest-box" id="chestBox" aria-hidden="true">
+        <svg viewBox="0 0 120 100"><g stroke="#43305e" stroke-width="3" stroke-linejoin="round">
+          <rect x="16" y="46" width="88" height="46" rx="6" fill="#c9824a"/>
+          <rect x="16" y="46" width="88" height="10" fill="#a8693a"/>
+          <rect x="54" y="46" width="12" height="46" fill="#ffd84a"/>
+          <g class="chest-lid"><path d="M16 48 L16 34 Q16 14 60 14 Q104 14 104 34 L104 48 Z" fill="#d99059"/>
+          <rect x="54" y="14" width="12" height="34" fill="#ffd84a"/></g>
+          <rect x="52" y="50" width="16" height="14" rx="3" fill="#fff6c2"/>
+        </g></svg>
+      </div>
+      <div class="chest-prize hidden" id="chestPrize"></div>
+      <button class="btn-main" id="btnChestClose">やったね!</button>
+    </div>
+  </div>
+
   <div id="ssrBurst" class="ssr-burst hidden" role="dialog" aria-modal="true" aria-labelledby="ssrBurstName">
     <span class="ssr-rays" aria-hidden="true"></span>
     <span class="ssr-flash" aria-hidden="true"></span>
@@ -538,9 +600,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <!-- ?v= はキャッシュ対策のバージョン番号。公開前に `node tools/bump-version.js` で、ここと version.json をまとめて上げる -->
-<script src="net.js?v=202612030003"></script>
-<script src="sound.js?v=202612030003"></script>
-<script src="outfits.js?v=202612030003"></script>
-<script src="app.js?v=202612030003"></script>
+<script src="net.js?v=202612030042"></script>
+<script src="sound.js?v=202612030042"></script>
+<script src="outfits.js?v=202612030042"></script>
+<script src="app.js?v=202612030042"></script>
 </body>
 </html>

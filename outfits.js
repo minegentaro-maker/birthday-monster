@@ -296,7 +296,28 @@
         <rect x="50" y="24" width="20" height="16" rx="4" fill="#fbfaff" ${S}/>
         <rect x="68" y="28" width="10" height="6" rx="2" fill="#7a6a93" ${S}/>
         <circle cx="90" cy="24" r="4" fill="#ff6f9f" opacity=".8"/><circle cx="98" cy="32" r="3" fill="#ffd84a" opacity=".8"/><circle cx="96" cy="16" r="2.6" fill="#5fd3ae" opacity=".8"/>
-      </svg>` }
+      </svg>` },
+    /* =========================================================
+       ぼうけんの塔の ごほうび（series: "tower"。ガチャには出ない）
+       ========================================================= */
+    { id: "herobandana", slot: "head", series: "tower", rarity: "SSR", name: "ゆうしゃの はちまき",
+      draw: t => `<path d="M84 ${t+11} Q96 ${t+8} 104 ${t+18} Q96 ${t+16} 90 ${t+17} Q99 ${t+22} 101 ${t+31} Q90 ${t+24} 84 ${t+17} Z" fill="#e8364f" ${S}/>
+        <path d="M36 ${t+12} Q60 ${t+3} 86 ${t+12} L86 ${t+19} Q60 ${t+10} 36 ${t+19} Z" fill="#ff4d6d" ${S}/>
+        <path d="M54 ${t+9.5} L66 ${t+9.5} L66 ${t+16} L54 ${t+16} Z" fill="#dfe6f2" ${S}/>
+        <path d="M60 ${t+10.5} l1.6 2.6 l-1.6 2.2 l-1.6 -2.2 Z" fill="#ffd84a"/>` },
+    { id: "herocape", slot: "back", series: "tower", rarity: "SSR", name: "ゆうしゃの マント",
+      draw: () => `<path d="M30 52 Q10 92 16 120 Q38 110 60 120 Q82 110 104 120 Q110 92 90 52 Z" fill="#2f5fd0" ${S}/>
+        <path d="M24 108 Q60 118 96 108" fill="none" stroke="#ffd84a" stroke-width="3.2" stroke-linecap="round"/>
+        <path d="M30 52 Q60 62 90 52 L94 46 Q60 56 26 46 Z" fill="#ffd84a" ${S}/>
+        <circle cx="30" cy="52" r="4.2" fill="#ffd84a" ${S}/><circle cx="90" cy="52" r="4.2" fill="#ffd84a" ${S}/>` },
+    { id: "skywings", slot: "back", series: "tower", rarity: "SSR", name: "てんくうの つばさ",
+      draw: () => {
+        const cols = ["#ff8fb4", "#ffc69e", "#ffe27a", "#9fe8cf", "#a9d8ff", "#cdbcff"];
+        const wing = flip => `<g transform="${flip ? "translate(120 0) scale(-1 1)" : ""}">
+          ${cols.map((c, i) => `<path d="M34 ${58 + i * 3} Q${10 - i * 2} ${30 + i * 9} ${-4 + i * 2} ${44 + i * 10} Q${12 - i} ${56 + i * 6} 34 ${70 + i * 2} Z" fill="${c}" ${S}/>`).join("")}
+          <circle cx="8" cy="40" r="2.2" fill="#fff"/><circle cx="2" cy="66" r="1.8" fill="#fff"/></g>`;
+        return `<g>${wing(false)}${wing(true)}</g>`;
+      } }
   ];
   const BY_ID = {};
   // アイテムのイラスト（Geminiで作ったシール画像を切り出したもの。ガチャの発表・ずかんで使う）
