@@ -1167,3 +1167,9 @@ html, body, button, a, input, select, label, .mon-card, .pick{touch-action:manip
 .bot-target{position:absolute; width:88px; height:88px; min-height:0; padding:0; background:var(--lemon-soft); border:var(--line); border-radius:50%; box-shadow:var(--pop);
   display:flex; align-items:center; justify-content:center; transition:left .2s, top .2s;}
 .bot-target svg{filter:var(--sticker); overflow:visible;}
+
+/* ==================== Lv.MAX ごほうび ==================== */
+.lv-reward{display:flex; align-items:center; justify-content:center; gap:6px; margin:10px auto 0; padding:6px 14px; width:max-content;
+  background:var(--lemon); border:2px solid var(--ink); border-radius:999px; box-shadow:0 2px 0 var(--ink);
+  font-family:var(--font-display); font-size:14px; animation:lvJump .8s cubic-bezier(.3,1.4,.6,1);}
+.lv-reward b{font-weight:400; font-size:18px; color:var(--pink);}

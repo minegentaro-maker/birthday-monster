@@ -73,6 +73,8 @@
   /* コイン: バトルでもらい、衣装ガチャに使う */
   const COIN_START = 100;
   const COIN_REWARD = { wildWin: 10, wildLose: 3, onlineWin: 20, onlineLose: 8 };
+  // Lv.MAX（Lv50）に なったときの ごほうび（1匹につき1回。mon.maxRewarded で記録）
+  const MAX_LEVEL_REWARD = 400;
   const GACHA_DUP_REFUND = 10; // もう持っている衣装が出たときに戻るコイン
 
   /* ---------- 乱数（決定論的シード） ---------- */
@@ -1349,8 +1351,15 @@
       logMsg(`${mon.nickname} は あらたな個性「${INDIVIDUALITIES[mon.individuality2].name}」に めざめた!`);
       newIndiv = INDIVIDUALITIES[mon.individuality2];
     }
+    let maxReward = 0;
+    if (mon.level >= MAX_LEVEL && !mon.maxRewarded){
+      mon.maxRewarded = true;
+      maxReward = MAX_LEVEL_REWARD;
+      logMsg(`Lv.MAX たっせい! ごほうびに ${MAX_LEVEL_REWARD}コイン!`);
+      addCoins(MAX_LEVEL_REWARD);
+    }
     if (levelUps === 0) return null;
-    return { mon, beforeLevel, afterLevel: mon.level, beforeStats, afterStats: effectiveStats(mon), newIndiv };
+    return { mon, beforeLevel, afterLevel: mon.level, beforeStats, afterStats: effectiveStats(mon), newIndiv, maxReward };
   }
 
   /* ---------- レベルアップ演出 ---------- */
@@ -1376,6 +1385,8 @@
         const a = info.beforeStats[k], b = info.afterStats[k], d = b - a;
         return `<div class="lv-row"><span>${label}</span><span class="lv-before">${a}${unit}</span><span class="lv-arrow">→</span><b>${b}${unit}</b><i class="${d > 0 ? "up" : ""}">${d > 0 ? "+" + d : "±0"}</i></div>`;
       }).join("");
+      $("lvReward").classList.toggle("hidden", !info.maxReward);
+      if (info.maxReward) $("lvRewardNum").textContent = info.maxReward;
       const ind = $("lvIndiv");
       if (info.newIndiv){
         ind.classList.remove("hidden");
@@ -1852,6 +1863,7 @@
     const active = document.querySelector(".screen.active");
     if (active && (active.id === "screen-home" || active.id === "screen-create")) showScreen(active.id);
     showToast("クラウドの牧場を 読みこんだよ");
+    if ($("titleScreen").classList.contains("hidden")) grantPastMaxRewards();
     // クラウドの牧場にプレイヤー名があれば、名前の入力はいらない
     if (state.playerName && nameRequired) closeNameModal();
   }
@@ -2670,6 +2682,10 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-02-maxreward", date: "2026/12/02", title: "Lv.MAX ごほうび",
+      items: [
+        { tag: "new", text: "仲間が Lv.50（MAX）に なると、ごほうびに 400コイン もらえます（1ぴきにつき 1かい）。もう Lv.50 の子の ぶんも もらえます" }
+      ] },
     { id: "2026-12-02-gacha10", date: "2026/12/02", title: "10れんガチャ と ならべかえ",
       items: [
         { tag: "new", text: "10れんガチャが できました! 10回ぶんの コインで、SR いじょうが 1つ かくてい" },
@@ -2733,6 +2749,18 @@
     if (list.length) openNews(list);
   }
 
+  /* ---------- Lv.MAX ごほうびの受けとり（この機能より前に Lv50 になった子のぶん） ---------- */
+  function grantPastMaxRewards(){
+    const list = state.monsters.filter(m => m.level >= MAX_LEVEL && !m.maxRewarded);
+    if (!list.length) return;
+    list.forEach(m => { m.maxRewarded = true; });
+    const total = list.length * MAX_LEVEL_REWARD;
+    state.coins = (state.coins || 0) + total;
+    saveData();
+    sfx("coin");
+    showToast(`Lv.MAX の子 ${list.length}ひき ぶんの ごほうび ${total}コイン!`);
+  }
+
   /* ---------- 初期化 ---------- */
   function renderTitleHero(){
     // お気に入り → いちばん新しい仲間 → まだいなければその場限りのデモ
@@ -2763,6 +2791,7 @@
   $("btnTitleStart").addEventListener("click", ()=>{
     $("titleScreen").classList.add("hidden");
     applyIdleGrowth();
+    grantPastMaxRewards();
     showNewsOnStart();
     // プレイヤー名がまだない人（はじめての人・前から遊んでいる人）は最初に決めてもらう
     if (!state.playerName) openNameModal(true);
