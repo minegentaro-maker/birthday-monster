@@ -73,8 +73,6 @@
   /* コイン: バトルでもらい、衣装ガチャに使う */
   const COIN_START = 100;
   const COIN_REWARD = { wildWin: 10, wildLose: 3, onlineWin: 20, onlineLose: 8 };
-  // やせいバトルで もらえるコインは 1日この数まで（自動クリックでの かせぎすぎを防ぐ。けいけんちは そのまま）
-  const WILD_COIN_DAILY_MAX = 300;
   const GACHA_DUP_REFUND = 10; // もう持っている衣装が出たときに戻るコイン
 
   /* ---------- 乱数（決定論的シード） ---------- */
@@ -1260,7 +1258,7 @@
         const es = battle.enemy.stats;
         const expGain = 20 + Math.round((es.hp+es.atk+es.defPct+es.spd)/8);
         logMsg(`${battle.enemy.mon.nickname} をたおした! けいけんち ${expGain} を かくとく!`);
-        addWildCoins(COIN_REWARD.wildWin);
+        addCoins(COIN_REWARD.wildWin);
         const lvInfo = grantExp(battle.player.mon, expGain);
         if (lvInfo) setTimeout(()=>playLevelUp(lvInfo), 500);
       }
@@ -1272,7 +1270,7 @@
       setStamp("lose");
       logMsg(`${battle.player.mon.nickname} は たおれてしまった… でも大丈夫、休めばまた戦える!`);
       battle.player.mon.losses++;
-      if (!battle.vsOwn) addWildCoins(COIN_REWARD.wildLose);
+      if (!battle.vsOwn) addCoins(COIN_REWARD.wildLose);
       if (battle.vsOwn) battle.enemy.mon.wins++;
       saveData();
     }
@@ -1638,9 +1636,6 @@
     if (!state.monsters.some(m => m.id === selectedId)) selectedId = (favoriteMon() || state.monsters[0]).id;
     onlinePickId = selectedId;
     renderPicker("battlePicker", m => { selectedId = m.id; });
-    const left = wildCoinsLeft();
-    $("wildCoinNote").textContent = left > 0 ? `けいけんち・コインが もらえるよ（きょう あと ${left}コイン）`
-      : "けいけんちが もらえるよ（コインは また あした）";
   }
   $("btnWildBattle").addEventListener("click", ()=>{
     if (!selectedId) return;
@@ -1835,21 +1830,6 @@
   /* =========================================================
      コインと衣装ガチャ・きせかえ
      ========================================================= */
-  function todayKey(){ const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; }
-  function wildCoinsLeft(){
-    if (!state.wildCoins || state.wildCoins.day !== todayKey()) return WILD_COIN_DAILY_MAX;
-    return Math.max(0, WILD_COIN_DAILY_MAX - state.wildCoins.got);
-  }
-  function addWildCoins(n){
-    const give = Math.min(n, wildCoinsLeft());
-    if (!state.wildCoins || state.wildCoins.day !== todayKey()) state.wildCoins = { day: todayKey(), got: 0 };
-    if (give <= 0){
-      if (battle) logMsg("きょうの やせいバトルの コインは おしまい（あした また もらえるよ）");
-      return;
-    }
-    state.wildCoins.got += give;
-    addCoins(give);
-  }
   function addCoins(n){
     state.coins = (state.coins || 0) + n;
     if (battle) logMsg(`コイン +${n} (もちコイン ${state.coins})`);
@@ -2540,9 +2520,12 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
-    { id: "2026-12-02-coincap", date: "2026/12/02", title: "コインの ルールと そうさの かいぜん",
+    { id: "2026-12-02-nocap", date: "2026/12/02", title: "コインの 上限を なくしました",
       items: [
-        { tag: "rule", text: "やせいバトルで もらえる コインは 1日 300コイン までに なりました（けいけんちは いつでも もらえます。オンライン対戦の コインは これまでどおり）" },
+        { tag: "up", text: "やせいバトルの コインの「1日 300コイン まで」を なくしました。これまでどおり いくらでも もらえます" }
+      ] },
+    { id: "2026-12-02-coincap", date: "2026/12/02", title: "そうさの かいぜん",
+      items: [
         { tag: "new",  text: "ダブルタップで 画面が 大きく ならないように しました" }
       ] },
     { id: "2026-12-02-skills", date: "2026/12/02", title: "こせい ずかん が できました",
