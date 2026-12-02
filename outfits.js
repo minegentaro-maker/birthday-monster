@@ -17,12 +17,13 @@
     { id: "face", label: "かお" },
     { id: "neck", label: "くび" },
     { id: "back", label: "せなか" },
-    { id: "hand", label: "てもち" }
+    { id: "hand", label: "てもち" },
+    { id: "feet", label: "あし" }
   ];
   /* ガチャは2台。値段と、レア度ごとの確率がちがう */
   const GACHAS = {
     cute: { label: "かわいい",   cost: 30, rates: { N: 0.60, R: 0.28, SR: 0.09, SSR: 0.03 } },
-    cool: { label: "かっこいい", cost: 50, rates: { N: 0.35, R: 0.40, SR: 0.18, SSR: 0.07 } }
+    cool: { label: "かっこいい", cost: 50, rates: { N: 0.45, R: 0.40, SR: 0.10, SSR: 0.05 } }
   };
   const RARITY = {
     N:   { label: "N",   rate: 0.60, color: "#e6deff" },
@@ -33,6 +34,12 @@
 
   // 体型ごとの頭のてっぺん（app.js の bodyShape と対応）
   const HEAD_TOP = { 0: 32, 1: 32, 2: 26, 3: 26, 5: 26, 6: 28, 7: 34 };
+  // 体型ごとの足元（体のいちばん下）の高さと、左右の足の間かく
+  const FOOT = { 0: [108, 16], 1: [108, 18], 2: [110, 13], 3: [110, 12], 5: [106, 20], 6: [106, 14], 7: [112, 6] };
+  function foot(mon){
+    const f = mon && mon.body ? FOOT[mon.body.bodyType] : undefined;
+    return f || [102, 18];
+  }
   function headTop(mon){
     const t = mon && mon.body ? HEAD_TOP[mon.body.bodyType] : undefined;
     return t != null ? t : 28;
@@ -168,6 +175,11 @@
       draw: t => `<path d="M34 ${t+18} Q32 ${t-14} 60 ${t-16} Q88 ${t-14} 86 ${t+18} Q81 ${t+13} 77 ${t+19} Q72 ${t+13} 66 ${t+19} Q60 ${t+13} 54 ${t+19} Q48 ${t+13} 43 ${t+19} Q39 ${t+13} 34 ${t+18} Z" fill="#fbfaff" ${S}/>
         <ellipse cx="54" cy="${t-3}" rx="2.4" ry="3.2" fill="${INK}"/><ellipse cx="66" cy="${t-3}" rx="2.4" ry="3.2" fill="${INK}"/>
         <ellipse cx="60" cy="${t+4}" rx="3" ry="2" fill="${INK}" opacity=".7"/>` },
+    { id: "devilhorns", slot: "head", series: "cool", rarity: "N", name: "デビルのツノ",
+      draw: t => `<path d="M44 ${t+6} Q36 ${t-4} 40 ${t-16} Q46 ${t-6} 51 ${t+2} Z" fill="#e8457d" ${S}/>
+        <path d="M76 ${t+6} Q84 ${t-4} 80 ${t-16} Q74 ${t-6} 69 ${t+2} Z" fill="#e8457d" ${S}/>
+        <path d="M42 ${t-4} Q41 ${t-9} 42 ${t-12}" stroke="#ff9ec4" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+        <path d="M78 ${t-4} Q79 ${t-9} 78 ${t-12}" stroke="#ff9ec4" stroke-width="1.6" fill="none" stroke-linecap="round"/>` },
     { id: "hornhelm", slot: "head", series: "cool", rarity: "SR", name: "ツノかぶと",
       draw: t => `<path d="M42 ${t+2} Q36 ${t-16} 26 ${t-22} Q36 ${t-10} 44 ${t-6}" fill="#ffd84a" ${S}/>
         <path d="M78 ${t+2} Q84 ${t-16} 94 ${t-22} Q84 ${t-10} 76 ${t-6}" fill="#ffd84a" ${S}/>
@@ -232,8 +244,20 @@
           <circle cx="4" cy="-3" r="2.4" fill="${INK}"/><circle cx="4.8" cy="-3.8" r=".8" fill="#fff"/>
           <path d="M18 2 L24 2" ${S}/></g></g></g>` },
 
+    /* ---------- あし（足元。体の前に重ねる） ---------- */
+    // y = 足元の高さ、gap = 体の中心から左右の足までの距離
+    { id: "sneakers", slot: "feet", series: "cool", rarity: "N", name: "スニーカー",
+      draw: (y, gap) => {
+        const g = gap != null ? gap : 16;
+        const shoe = (x, flip) => `<g transform="translate(${x} ${y}) scale(${flip ? -1 : 1} 1)">
+          <path d="M-9 -4 Q-9 -10 -2 -10 L3 -10 Q4 -4 10 -3 Q14 -2 14 2 Q14 5 10 5 L-7 5 Q-10 5 -10 2 Z" fill="#fff" ${S}/>
+          <path d="M-10 2 L14 2" stroke="#6cc3ff" stroke-width="3"/>
+          <path d="M-3 -8 L2 -4 M-1 -9 L4 -6" stroke="#ff6f9f" stroke-width="1.6" stroke-linecap="round"/></g>`;
+        return shoe(60 - g, true) + shoe(60 + g, false);
+      } },
+
     /* ---------- どうぐ（使うとなくなる） ---------- */
-    { id: "colorspray", slot: null, kind: "consumable", series: "cool", rarity: "R", name: "いろかえスプレー",
+    { id: "colorspray", slot: null, kind: "consumable", series: "cool", rarity: "N", name: "いろかえスプレー",
       icon: null,
       drawIcon: () => `<svg viewBox="0 0 120 120" class="spray-icon">
         <rect x="40" y="38" width="40" height="66" rx="10" fill="#9b84f5" ${S}/>
@@ -260,10 +284,11 @@
     const o = mon && mon.outfit;
     if (!o) return out;
     const t = headTop(mon);
-    ["back", "neck", "face", "head", "hand"].forEach(slot => {
+    ["back", "feet", "neck", "face", "head", "hand"].forEach(slot => {
       const it = BY_ID[o[slot]];
       if (!it || it.slot !== slot) return;
-      const svg = `<g class="outfit outfit-${slot}">${it.draw(t)}</g>`;
+      // あしは足元の高さ、それ以外は頭のてっぺんを基準に描く
+      const svg = `<g class="outfit outfit-${slot}">${slot === "feet" ? it.draw(foot(mon)[0], foot(mon)[1]) : it.draw(t)}</g>`;
       if (slot === "back") out.back += svg; else out.front += svg;
     });
     return out;

@@ -1595,7 +1595,9 @@
   function renderPicker(containerId, onPick){
     const box = $(containerId);
     box.innerHTML = "";
-    state.monsters.forEach(m => {
+    // お気に入りの子をいちばん左に
+    const fav = favoriteMon();
+    (fav ? [fav, ...state.monsters.filter(m => m !== fav)] : state.monsters).forEach(m => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "pick" + (m.id === onlinePickId ? " on" : "");
