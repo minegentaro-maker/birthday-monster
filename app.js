@@ -20,7 +20,7 @@
     {name:"もうどく", desc:"こうげき命中時15%の確率で相手を猛毒状態にする(毎ターン悪化)", type:"poisonOnHit", chance:0.15, ratio:0.05, growing:true},
     {name:"せんせいのめ", desc:"すばやさに関係なく必ず先に行動する", type:"alwaysFirst"},
     {name:"がんじょう", desc:"防御力(%)が+15される", type:"defBonus", flat:15},
-    {name:"みきり", desc:"相手のこうげきを20%の確率で完全に回避する", type:"dodgeChance", chance:0.2},
+    {name:"みきり", desc:"相手のこうげきを20%の確率で完全に回避する(ためている最中にかわせば、ためは くずれない)", type:"dodgeChance", chance:0.2},
     {name:"きあいだめ", desc:"3回に1回、渾身のこうげきで威力が2倍になる", type:"everyNthBoost", n:3, mult:2},
     {name:"じゃあく", desc:"こうげき時、相手の防御力を無視して計算する", type:"ignoreDefense"},
     {name:"しんぴのちから", desc:"被弾時25%の確率で、最大HPの10%を回復する", type:"healOnHitTaken", chance:0.25, ratio:0.10},
@@ -971,6 +971,7 @@
     const defDodge = findIndiv(defCtx.mon, "dodgeChance");
     if (defDodge && battleRand() < defDodge.chance){
       logMsg(`${defCtx.mon.nickname} は こうげきを みかわした!`);
+      defCtx.dodged = true;
       return 0;
     }
 
@@ -1216,13 +1217,17 @@
           }
           const guarded = defCmd === "guard";
           if (guarded) logMsg(`${def.mon.nickname} は しっかり まもった!`);
-          if (defCmd === "charge" && !broken[foeOf(side)]){
-            mult *= INTERRUPT_MULT;
-            broken[foeOf(side)] = true;
-            logMsg(`ためている すきを ついた!`);
-          }
+          // ためている相手への こうげきは ダメージ1.3倍で、ためを くずす。
+          // ただし みきりで かわされたら、ためは くずれない
+          const interrupt = defCmd === "charge" && !broken[foeOf(side)];
+          if (interrupt) mult *= INTERRUPT_MULT;
           sfx(guarded ? "guard" : (charged ? "bigHit" : "hit"));
+          def.dodged = false;
           resolveAttack(atk, def, mult, label, true, guarded, guarded ? GUARD_DAMAGE_MULT : 0);
+          if (interrupt){
+            if (def.dodged) logMsg(`${def.mon.nickname} は みきりで かわして、ためを まもった!`);
+            else { broken[foeOf(side)] = true; logMsg(`ためている すきを ついた!`); }
+          }
           const stackBoost = findIndiv(atk.mon, "stackingAtkBoost");
           if (stackBoost && atk.hp > 0){
             atk.stats.atk = Math.round(atk.stats.atk * (1 + stackBoost.ratio));
@@ -2764,6 +2769,10 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-02-mikiri", date: "2026/12/02", title: "みきり の ちょうせい",
+      items: [
+        { tag: "up", text: "みきり: ためている ときに あいての こうげきを みきりで かわしたら、ためが くずれなく なりました" }
+      ] },
     { id: "2026-12-02-p10fx", date: "2026/12/02", title: "10れんに カプセル演出",
       items: [
         { tag: "new", text: "10れんガチャは カプセル10こを 1こずつ ひらけるように なりました。SSR の ときは とくべつな 演出が あるよ!" }
