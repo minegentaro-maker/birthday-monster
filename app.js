@@ -1846,7 +1846,14 @@
     $("gachaMachine").classList.toggle("cool", gachaSeries === "cool");
     $("gachaTitle").textContent = `${g.label}ガチャ`;
     $("gachaRates").innerHTML = `N ${Math.round(g.rates.N*100)}% ・ R ${Math.round(g.rates.R*100)}% ・ SR ${Math.round(g.rates.SR*100)}% ・ SSR ${Math.round(g.rates.SSR*100)}%<br>もっている いしょうが でたら ${GACHA_DUP_REFUND}コイン もどるよ`;
-    const list = BMOutfits.ITEMS.filter(it => it.series === gachaSeries);
+    // レア度順（N→R→SR→SSR）、同じレア度の中は部位の順（どうぐは最後）
+    const RANK = { N: 0, R: 1, SR: 2, SSR: 3 };
+    const SLOT_ORDER = ["head", "face", "neck", "back", "hand", "feet"];
+    const slotRank = it => it.slot ? SLOT_ORDER.indexOf(it.slot) : SLOT_ORDER.length;
+    const list = BMOutfits.ITEMS.filter(it => it.series === gachaSeries)
+      .map((it, i) => ({ it, i }))
+      .sort((a, b) => (RANK[a.it.rarity] - RANK[b.it.rarity]) || (slotRank(a.it) - slotRank(b.it)) || (a.i - b.i))
+      .map(x => x.it);
     const owned = list.filter(it => state.wardrobe[it.id]).length;
     $("wardrobeCount").textContent = `${owned} / ${list.length}`;
     const btn = $("btnGacha");
