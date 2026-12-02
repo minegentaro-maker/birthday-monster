@@ -134,6 +134,42 @@
     </section>
 
     <!-- バトル画面 -->
+    <!-- 衣装ガチャ画面 -->
+    <section class="screen" id="screen-gacha">
+      <div class="card gacha-card">
+        <div class="book-head">
+          <h2 class="card-title">いしょうガチャ</h2>
+          <span class="coin-chip"><i class="coin" aria-hidden="true"></i><b id="coinCount">0</b></span>
+        </div>
+        <p class="mini hint">バトルで コインを あつめて、いしょうを ひこう</p>
+        <div class="gacha-machine" id="gachaMachine" aria-hidden="true">
+          <svg viewBox="0 0 160 190">
+            <g stroke="#43305e" stroke-width="3" stroke-linejoin="round">
+              <rect x="34" y="104" width="92" height="72" rx="14" fill="#ff8fb4"/>
+              <circle cx="80" cy="70" r="52" fill="#e6f6ff"/>
+              <circle cx="58" cy="78" r="12" fill="#ffd84a"/><circle cx="82" cy="90" r="12" fill="#5fd3ae"/>
+              <circle cx="102" cy="74" r="12" fill="#9b84f5"/><circle cx="70" cy="56" r="12" fill="#ff6f9f"/>
+              <circle cx="94" cy="50" r="11" fill="#6cc3ff"/><circle cx="56" cy="98" r="10" fill="#ffb3cc"/>
+              <rect x="64" y="146" width="32" height="18" rx="6" fill="#43305e"/>
+              <g class="handle"><circle cx="80" cy="126" r="11" fill="#fff"/><rect x="77" y="113" width="6" height="26" rx="3" fill="#ffd84a"/></g>
+            </g>
+            <path d="M44 46 Q52 30 68 26" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" opacity=".9"/>
+            <circle class="capsule" cx="80" cy="156" r="8" stroke="#43305e" stroke-width="2.5"/>
+          </svg>
+        </div>
+        <button class="btn-main" id="btnGacha">1かい ひく</button>
+        <p class="mini center gacha-rates">N 60% ・ R 28% ・ SR 9% ・ SSR 3%<br>もっている いしょうが でたら 10コイン もどるよ</p>
+      </div>
+      <div class="card">
+        <div class="book-head">
+          <h2 class="card-title">いしょうずかん</h2>
+          <span class="count-chip" id="wardrobeCount"></span>
+        </div>
+        <p class="mini hint">「牧場」→ 仲間の「くわしく」→「きせかえ」で きせられるよ</p>
+        <div class="wardrobe" id="wardrobeGrid"></div>
+      </div>
+    </section>
+
     <section class="screen" id="screen-battle">
       <div class="card battle-card">
         <div class="online-bar hidden" id="onlineBar">オンライン対戦 ・ 合言葉 <b id="onlineCode"></b></div>
@@ -221,6 +257,31 @@
     </div>
   </div>
 
+  <div id="pullOverlay" class="levelup-overlay hidden">
+    <div class="levelup-card pull-card" role="dialog" aria-modal="true" aria-labelledby="pullName">
+      <div class="pull-rarity" id="pullRarity"></div>
+      <div class="lv-mon" id="pullMon"></div>
+      <h2 class="pull-name" id="pullName"></h2>
+      <p class="pull-note" id="pullNote"></p>
+      <p class="mini hidden" id="pullEffect">SSRの とくべつな こうか: じゅんびちゅう</p>
+      <button class="btn-main" id="btnPullWear"></button>
+      <button class="btn-text" id="btnPullClose">とじる</button>
+    </div>
+  </div>
+
+  <div id="dressModal" class="modal-overlay hidden">
+    <div class="modal-card dress-card" role="dialog" aria-modal="true" aria-labelledby="dressTitle">
+      <button class="modal-close" id="closeDress" aria-label="とじる">×</button>
+      <h2 class="card-title center" id="dressTitle">きせかえ</h2>
+      <div class="mon-stage" id="dressSvg" style="height:150px; margin-top:10px;"></div>
+      <p class="detail-name" id="dressName" style="font-size:16px; margin-top:8px;"></p>
+      <div class="dress-tabs" id="dressTabs"></div>
+      <div class="dress-grid" id="dressGrid"></div>
+      <p class="mini center hidden" id="dressEmpty">この ぶいの いしょうは まだ もっていないよ。ガチャで ひこう!</p>
+      <button class="btn-main" id="btnDressDone">できた!</button>
+    </div>
+  </div>
+
   <div id="levelUp" class="levelup-overlay hidden">
     <div class="levelup-card" role="dialog" aria-modal="true" aria-labelledby="lvTitle">
       <h2 class="lv-title" id="lvTitle">レベルアップ!</h2>
@@ -241,7 +302,10 @@
       <button class="modal-close" id="closeMonsterDetail" aria-label="とじる">×</button>
       <div class="mon-stage" id="detailSvg" style="height:150px;"></div>
       <div class="detail-name" id="detailName"></div>
-      <div class="center"><button class="fav-btn" id="btnFavorite" type="button" aria-pressed="false"></button></div>
+      <div class="center detail-actions">
+        <button class="fav-btn" id="btnFavorite" type="button" aria-pressed="false"></button>
+        <button class="fav-btn dress-btn" id="btnDress" type="button">きせかえ</button>
+      </div>
       <div class="center"><span class="lv-chip" id="detailLv"></span> <i class="hidden" id="detailRarity"></i></div>
       <div class="center" style="margin-top:8px;">
         <span class="badge" id="detailIndiv"></span>
@@ -272,6 +336,10 @@
       <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3l9 9-2 2-9-9V3zM20 3h2v2l-7.5 7.5-2-2zM6.5 15.5l2 2-3 3-2-2zM17.5 15.5l3 3-2 2-3-3zM8 14l2 2M16 14l-2 2"/></svg>
       バトル
     </button>
+    <button data-screen="screen-gacha" class="tabbtn">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18" stroke-width="2.2"/><circle cx="12" cy="12" r="2.6" fill="#fff"/></svg>
+      ガチャ
+    </button>
   </nav>
 </div>
 
@@ -280,6 +348,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="net.js"></script>
+<script src="outfits.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

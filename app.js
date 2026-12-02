@@ -68,6 +68,11 @@
   const PREFIX = ["ピカ","モコ","ドス","キラ","ふわ","ずし","バリ","ころ","ぴょん","ごろ","しゅわ","つや","むく","とげ","ぷに"];
   const SUFFIX = ["ゴン","タン","ロン","ピー","マル","ジー","ノス","キュー","ダー","ミィ","ラ","ボン","フィ","ズ"];
   const STORAGE_KEY = "monsterFarmData_v3";
+  /* コイン: バトルでもらい、衣装ガチャに使う */
+  const COIN_START = 100;
+  const COIN_REWARD = { wildWin: 10, wildLose: 3, onlineWin: 20, onlineLose: 8 };
+  const GACHA_COST = 30;
+  const GACHA_DUP_REFUND = 10; // もう持っている衣装が出たときに戻るコイン
 
   /* ---------- 乱数（決定論的シード） ---------- */
   function xmur3(str){
@@ -285,6 +290,8 @@
       pattern = `<ellipse cx="60" cy="82" rx="16" ry="20" fill="${C2}" opacity="0.6"/>`;
     }
     const rarity = rarityOf(mon);
+    // 着せている衣装（せなかは体の後ろ、それ以外は前に重ねる）
+    const outfitL = window.BMOutfits ? BMOutfits.renderLayers(mon) : { back: "", front: "" };
     const star = (x, y, r, fill, delay) =>
       `<path class="twk" style="animation-delay:${delay}s" d="M${x} ${y-r} Q${x+r*0.18} ${y-r*0.18} ${x+r} ${y} Q${x+r*0.18} ${y+r*0.18} ${x} ${y+r} Q${x-r*0.18} ${y+r*0.18} ${x-r} ${y} Q${x-r*0.18} ${y-r*0.18} ${x} ${y-r} Z" fill="${fill}" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>`;
     let rareDefs = "", rareOver = "";
@@ -309,12 +316,12 @@
       <defs><radialGradient id="${gid}" cx="35%" cy="30%" r="75%">
         <stop offset="0%" stop-color="${C2}"/><stop offset="55%" stop-color="${C1}"/><stop offset="100%" stop-color="${colorDark}"/>
       </radialGradient>${rareDefs}</defs>
-      ${shadow}${ears}${body}${gloss}${pattern}${rareOver}${blush}${eyes}${mouth}
+      ${outfitL.back}${shadow}${ears}${body}${gloss}${pattern}${rareOver}${blush}${eyes}${mouth}${outfitL.front}
     </svg>`;
   }
 
   /* ---------- 永続化 ---------- */
-  function freshState(){ return {monsters:[], lastVisit: Date.now(), eggs: EGG_MAX, eggAt: Date.now(), savedAt: 0}; }
+  function freshState(){ return {monsters:[], lastVisit: Date.now(), eggs: EGG_MAX, eggAt: Date.now(), savedAt: 0, coins: COIN_START, wardrobe: {}}; }
   // 古い形式のデータや、クラウドから読み込んだデータの足りない項目を補う
   function normalizeState(d){
     if (!d || typeof d !== "object") return freshState();
@@ -323,6 +330,9 @@
     // たまご導入前のデータは満タンからスタート
     if (typeof d.eggs !== "number"){ d.eggs = EGG_MAX; d.eggAt = Date.now(); }
     if (typeof d.savedAt !== "number") d.savedAt = 0;
+    // コインと衣装（導入記念に、はじめは100コイン）
+    if (typeof d.coins !== "number") d.coins = COIN_START;
+    if (!d.wardrobe || typeof d.wardrobe !== "object") d.wardrobe = {};
     // レベル上限導入前のデータで上限を超えている子はLv50にそろえる
     d.monsters.forEach(m => {
       if (m.level > MAX_LEVEL){ m.level = MAX_LEVEL; m.exp = 0; }
@@ -463,6 +473,7 @@
     $(id).classList.add("active");
     document.querySelectorAll(".tabbtn").forEach(b=>b.classList.toggle("active", b.dataset.screen===(id==="screen-reveal" ? "screen-create" : id)));
     if (id === "screen-create") renderEggs();
+    if (id === "screen-gacha") renderGacha();
     if (id === "screen-home"){
       renderCollection();
       updateCollectionHint();
@@ -1175,6 +1186,7 @@
         const es = battle.enemy.stats;
         const expGain = 20 + Math.round((es.hp+es.atk+es.defPct+es.spd)/8);
         logMsg(`${battle.enemy.mon.nickname} をたおした! けいけんち ${expGain} を かくとく!`);
+        addCoins(COIN_REWARD.wildWin);
         const lvInfo = grantExp(battle.player.mon, expGain);
         if (lvInfo) setTimeout(()=>playLevelUp(lvInfo), 500);
       }
@@ -1186,6 +1198,7 @@
       setStamp("lose");
       logMsg(`${battle.player.mon.nickname} は たおれてしまった… でも大丈夫、休めばまた戦える!`);
       battle.player.mon.losses++;
+      if (!battle.vsOwn) addCoins(COIN_REWARD.wildLose);
       if (battle.vsOwn) battle.enemy.mon.wins++;
       saveData();
     }
@@ -1285,7 +1298,8 @@
       id: m.id, nickname: m.nickname, level: m.level,
       body: m.body, hue: m.hue != null ? m.hue : null, color1: m.color1, color2: m.color2,
       individuality: m.individuality, individuality2: m.individuality2 != null ? m.individuality2 : null,
-      rarity: rarityOf(m), baseStats: m.baseStats
+      rarity: rarityOf(m), baseStats: m.baseStats,
+      outfit: m.outfit || null
     };
   }
   function setBattleLayout(swapped, myRole){
@@ -1464,7 +1478,11 @@
     else logMsg(iWon ? "オンライン対戦に かった!" : "オンライン対戦に まけてしまった…");
     // 勝敗は自分の子にだけ記録する
     const mine = state.monsters.find(m => m.id === online.myMonId);
-    if (mine){ if (iWon) mine.wins++; else mine.losses++; saveData(); }
+    if (mine){ if (iWon) mine.wins++; else mine.losses++; }
+    // 最後まで戦ったらコイン（にげた・時間切れで負けた側はなし）
+    if (iWon) addCoins(COIN_REWARD.onlineWin);
+    else if (reason === "ko") addCoins(COIN_REWARD.onlineLose);
+    saveData();
     if (ob.role === "host" && reason === "ko") BMNet.finishRoom(online.code, null).catch(console.warn);
     setOnlineStatus("");
     clearTimeout(online.timer);
@@ -1704,6 +1722,138 @@
     flushCloudSave();
     await BMNet.signOut();
   });
+
+  /* =========================================================
+     コインと衣装ガチャ・きせかえ
+     ========================================================= */
+  function addCoins(n){
+    state.coins = (state.coins || 0) + n;
+    if (battle) logMsg(`コイン +${n} (もちコイン ${state.coins})`);
+  }
+  // 衣装の見本として使うモンスター（お気に入り → 選択中 → 最初の子 → 見本用）
+  const MANNEQUIN = generateMonster("mannequin", "2000-01-01");
+  function previewMon(){
+    return favoriteMon() || state.monsters.find(m => m.id === selectedId) || state.monsters[0] || MANNEQUIN;
+  }
+  // 衣装だけを着せた見た目（持ち物一覧の見本）
+  function wearing(mon, itemId){
+    const it = BMOutfits.BY_ID[itemId];
+    return Object.assign({}, mon, { outfit: it ? { [it.slot]: it.id } : {} });
+  }
+  function rarityChip(r){ return `<i class="ochip ochip-${r}">${r}</i>`; }
+
+  function renderGacha(){
+    $("coinCount").textContent = state.coins;
+    const owned = BMOutfits.ITEMS.filter(it => state.wardrobe[it.id]).length;
+    $("wardrobeCount").textContent = `${owned} / ${BMOutfits.ITEMS.length}`;
+    const btn = $("btnGacha");
+    btn.disabled = false;
+    btn.classList.toggle("is-empty", state.coins < GACHA_COST);
+    btn.innerHTML = `1かい ひく <small>${GACHA_COST}コイン</small>`;
+    // 持ち物一覧（持っていないものは「?」）
+    const mon = MANNEQUIN;
+    $("wardrobeGrid").innerHTML = BMOutfits.ITEMS.map(it => {
+      const has = !!state.wardrobe[it.id];
+      return `<div class="witem${has ? "" : " locked"}" title="${has ? it.name : "まだ もっていない"}">
+        ${renderMonsterSvg(wearing(mon, it.id), 52)}
+        ${has ? "" : '<span class="q">?</span>'}
+        <span class="wname">${has ? it.name : "？？？"}</span>${rarityChip(it.rarity)}
+      </div>`;
+    }).join("");
+  }
+
+  let lastPull = null;
+  $("btnGacha").addEventListener("click", ()=>{
+    if (state.coins < GACHA_COST){
+      showToast(`コインが たりないよ。バトルで コインを あつめよう (あと ${GACHA_COST - state.coins})`);
+      return;
+    }
+    state.coins -= GACHA_COST;
+    const item = BMOutfits.rollItem();
+    const isNew = !state.wardrobe[item.id];
+    state.wardrobe[item.id] = (state.wardrobe[item.id] || 0) + 1;
+    if (!isNew) state.coins += GACHA_DUP_REFUND;
+    saveData();
+    lastPull = item;
+    // ハンドルが回ってカプセルが出てくる → 中身の発表
+    const machine = $("gachaMachine");
+    $("btnGacha").disabled = true;
+    machine.classList.remove("spin"); void machine.offsetWidth; machine.classList.add("spin");
+    machine.style.setProperty("--cap", BMOutfits.RARITY[item.rarity].color);
+    setTimeout(()=>{
+      const mon = previewMon();
+      $("pullRarity").className = "pull-rarity r-" + item.rarity;
+      $("pullRarity").textContent = item.rarity;
+      $("pullMon").innerHTML = renderMonsterSvg(wearing(mon, item.id), 120);
+      $("pullName").textContent = item.name;
+      $("pullNote").textContent = isNew ? "NEW!" : `もっていたので ${GACHA_DUP_REFUND}コイン もどったよ`;
+      $("pullNote").className = "pull-note" + (isNew ? " new" : "");
+      $("pullEffect").classList.toggle("hidden", item.rarity !== "SSR");
+      const canWear = state.monsters.length > 0;
+      $("btnPullWear").classList.toggle("hidden", !canWear);
+      $("btnPullWear").textContent = canWear ? `${previewMon().nickname} に きせる` : "";
+      $("pullOverlay").classList.remove("hidden");
+      $("pullOverlay").classList.toggle("ssr", item.rarity === "SSR");
+      renderGacha();
+    }, 1100);
+  });
+  function closePull(){ $("pullOverlay").classList.add("hidden"); }
+  $("btnPullClose").addEventListener("click", closePull);
+  $("pullOverlay").addEventListener("click", e => { if (e.target.id === "pullOverlay") closePull(); });
+  $("btnPullWear").addEventListener("click", ()=>{
+    const mon = previewMon();
+    if (!lastPull || !state.monsters.includes(mon)) return;
+    mon.outfit = Object.assign({}, mon.outfit, { [lastPull.slot]: lastPull.id });
+    saveData();
+    closePull();
+    renderTitleHero();
+    showToast(`${mon.nickname} が ${lastPull.name} を きたよ!`);
+  });
+
+  /* ---------- きせかえ ---------- */
+  let dressMon = null, dressSlot = "head";
+  function openDress(mon){
+    dressMon = mon;
+    if (!dressMon.outfit) dressMon.outfit = {};
+    $("dressTabs").innerHTML = BMOutfits.SLOTS.map(sl =>
+      `<button type="button" class="dtab${sl.id === dressSlot ? " on" : ""}" data-slot="${sl.id}">${sl.label}</button>`).join("");
+    $("dressTabs").querySelectorAll(".dtab").forEach(b => b.addEventListener("click", ()=>{
+      dressSlot = b.dataset.slot;
+      $("dressTabs").querySelectorAll(".dtab").forEach(x => x.classList.toggle("on", x === b));
+      renderDress();
+    }));
+    renderDress();
+    $("dressModal").classList.remove("hidden");
+  }
+  function renderDress(){
+    const mon = dressMon;
+    $("dressSvg").innerHTML = renderMonsterSvg(mon, 120);
+    $("dressName").textContent = mon.nickname;
+    const items = BMOutfits.ITEMS.filter(it => it.slot === dressSlot && state.wardrobe[it.id]);
+    const cur = mon.outfit[dressSlot] || null;
+    const cells = [`<button type="button" class="ditem none${cur ? "" : " on"}" data-id=""><span class="none-mark">なし</span><span class="wname">はずす</span></button>`]
+      .concat(items.map(it => `<button type="button" class="ditem${cur === it.id ? " on" : ""}" data-id="${it.id}">
+        ${renderMonsterSvg(Object.assign({}, mon, { outfit: Object.assign({}, mon.outfit, { [it.slot]: it.id }) }), 56)}
+        <span class="wname">${it.name}</span>${rarityChip(it.rarity)}</button>`));
+    $("dressGrid").innerHTML = cells.join("");
+    $("dressEmpty").classList.toggle("hidden", items.length > 0);
+    $("dressGrid").querySelectorAll(".ditem").forEach(b => b.addEventListener("click", ()=>{
+      const id = b.dataset.id;
+      if (id) mon.outfit[dressSlot] = id; else delete mon.outfit[dressSlot];
+      saveData();
+      renderDress();
+    }));
+  }
+  function closeDress(){
+    $("dressModal").classList.add("hidden");
+    if (dressMon && !$("monsterDetailModal").classList.contains("hidden")) showMonsterDetail(dressMon);
+    if ($("screen-home").classList.contains("active")) renderCollection();
+    renderTitleHero();
+  }
+  $("btnDress").addEventListener("click", ()=>{ if (detailMon) openDress(detailMon); });
+  $("closeDress").addEventListener("click", closeDress);
+  $("btnDressDone").addEventListener("click", closeDress);
+  $("dressModal").addEventListener("click", e => { if (e.target.id === "dressModal") closeDress(); });
 
   /* ---------- 初期化 ---------- */
   function renderTitleHero(){
