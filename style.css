@@ -1060,9 +1060,6 @@ nav.tabs button{position:relative;}
 .friend-info{display:flex; flex-direction:column; min-width:0;}
 .friend-info b{font-family:var(--font-display); font-weight:400; font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .friend-info small{font-size:11.5px; color:var(--ink-soft); font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
-.friend-info .seen{font-style:normal;}
-.friend-info .seen.on{color:#1f9f78;}
-.friend-info .seen.on::before{content:""; display:inline-block; width:8px; height:8px; margin-right:4px; border-radius:50%; background:var(--mint); border:1.5px solid var(--ink); vertical-align:0;}
 .friend-acts{display:flex; gap:6px;}
 .invite-bar{
   position:fixed; left:12px; right:12px; top:calc(10px + env(safe-area-inset-top)); z-index:151;

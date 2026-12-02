@@ -32,6 +32,8 @@
     {name:"いちげきひっさつ", desc:"こうげき時、8%の確率で相手をHPに関係なく一撃で倒す", type:"instaKill", chance:0.08}
   ];
   const BONUS_INDIVIDUALITY_LEVEL = 15;
+  // 牧場に いられる 数の上限（セーブデータ1人ぶんの上限 1MB に余裕を持たせる。1匹 約1KB）
+  const FARM_MAX = 300;
   const MAX_LEVEL = 50;        // レベル上限
   /* たまご: 仲間を1匹呼ぶたびに1個つかう。10分ごとに1個たまり、最大5個まで */
   const EGG_MAX = 5;
@@ -470,8 +472,9 @@
       ? "たまご まんたん!"
       : `つぎのたまごまで ${fmtRemain(state.eggAt + EGG_INTERVAL_MS - Date.now())}`;
     const btn = $("btnGenerate");
-    btn.classList.toggle("is-empty", state.eggs <= 0);
-    btn.textContent = state.eggs > 0 ? "たまごを1こ使って生み出す" : "たまごが たまるまで まってね";
+    const full = state.monsters.length >= FARM_MAX;
+    btn.classList.toggle("is-empty", state.eggs <= 0 || full);
+    btn.textContent = full ? `牧場が いっぱい（${FARM_MAX}ひき）` : (state.eggs > 0 ? "たまごを1こ使って生み出す" : "たまごが たまるまで まってね");
   }
   setInterval(()=>{ if ($("screen-create").classList.contains("active")) renderEggs(); }, 1000);
 
@@ -603,6 +606,10 @@
       showToast("なまえと誕生日を入力してね");
       return;
     }
+    if (state.monsters.length >= FARM_MAX){
+      showToast(`牧場が いっぱいだよ（${FARM_MAX}ひきまで）。だれかを てばなすと むかえられるよ`);
+      return;
+    }
     if (!useEgg()){
       renderEggs();
       showToast("たまごがないよ。たまるまで まってね");
@@ -687,7 +694,9 @@
     const grid = $("collectionGrid");
     grid.innerHTML = "";
     $("emptyMsg").style.display = state.monsters.length ? "none" : "block";
-    $("collectionCount").textContent = state.monsters.length + "ひき";
+    // 上限が近づいたら「◯ / 300ひき」で知らせる
+    $("collectionCount").textContent = state.monsters.length >= FARM_MAX - 50
+      ? `${state.monsters.length} / ${FARM_MAX}ひき` : state.monsters.length + "ひき";
     $("sortMode").value = SORTERS.hasOwnProperty(state.sortMode) ? state.sortMode : "added";
     favoritesFirst(state.monsters).forEach(m=>{
       const div = document.createElement("div");
@@ -2423,17 +2432,16 @@
      フレンド
      ・プレイヤー名（自分で決める。本名・誕生日は相手に見せない）
      ・フレンドコード（8けた）で申請 → 相手が承認して成立
-     ・一覧で お気に入りの子と 最後に開いた時刻が見える
+     ・一覧で お気に入りの子が見える（最後に開いた時刻は、書きこみを へらすため やめた）
      ・一覧から オンライン対戦に さそえる（相手には「おさそい」バーが出る）
      ========================================================= */
   const FRIEND_MAX = 30;
-  const ONLINE_NOW_MS = 3 * 60 * 1000;      // これより最近に開いていれば「オンライン」
   const INVITE_TTL_MS = 10 * 60 * 1000;     // おさそいの有効時間
-  const HEARTBEAT_MS = 2 * 60 * 1000;       // 開いている間、最後に開いた時刻を更新する間隔
   let myProfile = null;      // { code, name }
   let friendLinks = [];      // [{ other, from, to, status, invite }]
-  const profileCache = {};   // uid → { name, fav, lastSeen }
-  let friendsUnsub = null, heartbeatTimer = null;
+  const profileCache = {};   // uid → { name, fav }
+  let friendsUnsub = null;
+  let lastProfileJson = null; // 最後に送った内容（変わっていなければ送らない）
   let shownInvite = null;    // バーに出している届いたおさそい { uid, room, at }
   let friendsError = false;  // フレンドコードを用意できなかった
   const greetedRequests = new Set();
@@ -2443,20 +2451,13 @@
   function profileFav(){ const m = favoriteMon() || state.monsters[0]; return m ? monSnapshot(m) : null; }
   function pushProfile(){
     if (!window.BMNet || !myProfile) return;
-    BMNet.updateProfile({ name: state.playerName || "", fav: profileFav() })
-      .catch(err => console.warn("[friends] profile", err));
+    const patch = { name: state.playerName || "", fav: profileFav() };
+    const json = JSON.stringify(patch);
+    if (json === lastProfileJson) return;
+    lastProfileJson = json;
+    BMNet.updateProfile(patch).catch(err => { lastProfileJson = null; console.warn("[friends] profile", err); });
   }
   function fmtFriendCode(c){ return c ? c.slice(0, 4) + " " + c.slice(4) : ""; }
-  function seenText(ms){
-    if (!ms) return { text: "", on: false };
-    const d = Date.now() - ms;
-    if (d < ONLINE_NOW_MS) return { text: "オンライン", on: true };
-    const min = Math.floor(d / 60000);
-    if (min < 60) return { text: `${min}ぷんまえ`, on: false };
-    const h = Math.floor(min / 60);
-    if (h < 24) return { text: `${h}じかんまえ`, on: false };
-    return { text: `${Math.floor(h / 24)}にちまえ`, on: false };
-  }
 
   async function startFriends(){
     if (!window.BMNet) return;
@@ -2465,17 +2466,15 @@
     renderFriends();
     try{ myProfile = await BMNet.ensureProfile(); }
     catch(err){ console.warn("[friends] profile", err); friendsError = true; renderFriends(); return; }
+    lastProfileJson = null;
     pushProfile();
-    clearInterval(heartbeatTimer);
-    heartbeatTimer = setInterval(() => { if (document.visibilityState === "visible") pushProfile(); }, HEARTBEAT_MS);
     friendsUnsub = BMNet.watchFriendships(onFriendLinks);
     renderFriends();
   }
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pushProfile(); });
 
   async function loadProfiles(uids){
     await Promise.all(uids.map(uid => BMNet.getProfile(uid)
-      .then(p => { profileCache[uid] = p || { uid, name: "", fav: null, lastSeen: 0 }; })
+      .then(p => { profileCache[uid] = p || { uid, name: "", fav: null }; })
       .catch(err => console.warn("[friends] get profile", err))));
   }
   async function onFriendLinks(links){
@@ -2529,9 +2528,8 @@
 
     const row = (uid, sub, actions) => {
       const p = profileCache[uid] || {};
-      const seen = seenText(p.lastSeen);
       const info = sub != null ? sub
-        : `<i class="seen${seen.on ? " on" : ""}">${seen.text}</i>${p.fav ? ` ・ ${escapeHtml(p.fav.nickname)}` : ""}`;
+        : (p.fav ? `${escapeHtml(p.fav.nickname)} Lv.${p.fav.level || 1}` : "まだ なかまが いないよ");
       return `<div class="friend-row">
         <span class="friend-mon">${p.fav ? renderMonsterSvg(p.fav, 52) : ""}</span>
         <span class="friend-info"><b>${escapeHtml(friendName(uid))}</b><small>${info}</small></span>
@@ -2543,7 +2541,7 @@
       `<button type="button" class="chip-btn ok" data-act="accept" data-uid="${l.other}">OK</button>
        <button type="button" class="chip-btn" data-act="reject" data-uid="${l.other}">ことわる</button>`)).join("");
 
-    friends.sort((a, b) => ((profileCache[b.other] || {}).lastSeen || 0) - ((profileCache[a.other] || {}).lastSeen || 0));
+    friends.sort((a, b) => friendName(a.other).localeCompare(friendName(b.other), "ja"));
     $("friendCount").textContent = friends.length ? `${friends.length}/${FRIEND_MAX}` : "";
     $("friendEmpty").classList.toggle("hidden", friends.length > 0);
     $("friendList").innerHTML = friends.map(l => row(l.other, null,
@@ -2559,7 +2557,7 @@
     renderFriends();
     pushProfile(); // きせかえ・いろかえも フレンドに見える姿に反映
     if (!window.BMNet || !myProfile) return;
-    // 最後に開いた時刻・お気に入りを最新にする
+    // フレンドの お気に入りを最新にする
     await loadProfiles(friendLinks.map(l => l.other));
     renderFriends();
   }
@@ -2769,6 +2767,11 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-02-farmmax", date: "2026/12/02", title: "牧場の 上限 と フレンド一覧",
+      items: [
+        { tag: "rule", text: "牧場に いられるのは 300ぴき までに なりました（いっぱいの ときは、だれかを てばなすと 新しい子を むかえられます）" },
+        { tag: "rule", text: "フレンド一覧の「オンライン」「◯ぷんまえ」の ひょうじを なくしました。かわりに フレンドの おきにいりの子の レベルが 見えます" }
+      ] },
     { id: "2026-12-02-mikiri", date: "2026/12/02", title: "みきり の ちょうせい",
       items: [
         { tag: "up", text: "みきり: ためている ときに あいての こうげきを みきりで かわしたら、ためが くずれなく なりました" }
