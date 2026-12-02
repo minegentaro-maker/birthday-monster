@@ -647,8 +647,24 @@
     for (const id of state.favoriteIds || []){ const m = state.monsters.find(x => x.id === id); if (m) return m; }
     return null;
   }
-  // お気に入りの子を先頭に（それぞれの中は牧場の並び順のまま）
-  function favoritesFirst(list){ return [...list.filter(isFavorite), ...list.filter(m => !isFavorite(m))]; }
+  // ならべかえ（牧場・なかまえらび）。お気に入りの子は どの並びでも先頭
+  const RARITY_RANK = { gold: 2, kira: 1, normal: 0 };
+  const SORTERS = {
+    added:  null,
+    new:    (a, b) => (b.createdAt || 0) - (a.createdAt || 0),
+    level:  (a, b) => (b.level - a.level) || (RARITY_RANK[rarityOf(b)] - RARITY_RANK[rarityOf(a)]),
+    rarity: (a, b) => (RARITY_RANK[rarityOf(b)] - RARITY_RANK[rarityOf(a)]) || (b.level - a.level),
+    name:   (a, b) => a.nickname.localeCompare(b.nickname, "ja")
+  };
+  function sortedMonsters(list){
+    const f = SORTERS[state.sortMode];
+    if (!f) return list.slice();
+    return list.map((m, i) => ({ m, i })).sort((x, y) => f(x.m, y.m) || (x.i - y.i)).map(x => x.m);
+  }
+  function favoritesFirst(list){
+    const sorted = sortedMonsters(list);
+    return [...sorted.filter(isFavorite), ...sorted.filter(m => !isFavorite(m))];
+  }
   function toggleFavorite(m){
     const was = isFavorite(m);
     state.favoriteIds = was ? state.favoriteIds.filter(id => id !== m.id) : [...(state.favoriteIds || []), m.id];
@@ -658,12 +674,19 @@
     pushProfile(); // フレンドに見える姿も変える
   }
 
+  $("sortMode").addEventListener("change", e => {
+    state.sortMode = e.target.value;
+    saveData();
+    renderCollection();
+  });
+
   /* ---------- コレクション表示 ---------- */
   function renderCollection(){
     const grid = $("collectionGrid");
     grid.innerHTML = "";
     $("emptyMsg").style.display = state.monsters.length ? "none" : "block";
     $("collectionCount").textContent = state.monsters.length + "ひき";
+    $("sortMode").value = SORTERS.hasOwnProperty(state.sortMode) ? state.sortMode : "added";
     favoritesFirst(state.monsters).forEach(m=>{
       const div = document.createElement("div");
       div.className = "mon-card" + (m.id===selectedId ? " selected" : "") + (isFavorite(m) ? " fav" : "");
@@ -1955,6 +1978,10 @@
     btn.disabled = false;
     btn.classList.toggle("is-empty", state.coins < gachaCost());
     btn.innerHTML = `1かい ひく <small>${gachaCost()}コイン</small>`;
+    const b10 = $("btnGacha10");
+    b10.disabled = false;
+    b10.classList.toggle("is-empty", state.coins < gachaCost() * 10);
+    b10.innerHTML = `10れん <small>${gachaCost() * 10}コイン</small><em>SRいじょう 1つ かくてい!</em>`;
     // 持ち物一覧（持っていないものは「?」。どうぐは持っている数）
     $("wardrobeGrid").innerHTML = list.map(it => {
       const n = state.wardrobe[it.id] || 0, has = n > 0;
@@ -1986,7 +2013,7 @@
     lastPull = item;
     // ハンドルが回ってカプセルが出てくる → 中身の発表
     const machine = $("gachaMachine");
-    $("btnGacha").disabled = true;
+    $("btnGacha").disabled = true; $("btnGacha10").disabled = true;
     machine.classList.remove("spin"); void machine.offsetWidth; machine.classList.add("spin");
     sfx("spin");
     machine.style.setProperty("--cap", BMOutfits.RARITY[item.rarity].color);
@@ -2012,6 +2039,53 @@
       renderGacha();
     }, 1100);
   });
+  /* 10れん: 10回ぶんの コインで 10回ひく。9回目までに SR以上が出なければ、10回目は SR以上が確定 */
+  const RARITY_ORDER = ["N", "R", "SR", "SSR"];
+  $("btnGacha10").addEventListener("click", ()=>{
+    const cost = gachaCost() * 10;
+    if (state.coins < cost){
+      showToast(`コインが たりないよ。バトルで コインを あつめよう (あと ${cost - state.coins})`);
+      return;
+    }
+    state.coins -= cost;
+    const results = [];
+    let refund = 0;
+    for (let i = 0; i < 10; i++){
+      const needSR = i === 9 && !results.some(r => r.item.rarity === "SR" || r.item.rarity === "SSR");
+      const item = BMOutfits.rollItem(gachaSeries, needSR ? { minSR: true } : null);
+      const isNew = !state.wardrobe[item.id];
+      const consumable = item.kind === "consumable";
+      state.wardrobe[item.id] = (state.wardrobe[item.id] || 0) + 1;
+      if (!isNew && !consumable){ state.coins += GACHA_DUP_REFUND; refund += GACHA_DUP_REFUND; }
+      results.push({ item, isNew, consumable, guaranteed: needSR });
+    }
+    saveData();
+    const best = results.reduce((a, r) => Math.max(a, RARITY_ORDER.indexOf(r.item.rarity)), 0);
+    const machine = $("gachaMachine");
+    $("btnGacha").disabled = true; $("btnGacha10").disabled = true;
+    machine.classList.remove("spin"); void machine.offsetWidth; machine.classList.add("spin");
+    sfx("spin");
+    machine.style.setProperty("--cap", BMOutfits.RARITY[RARITY_ORDER[best]].color);
+    setTimeout(()=>{
+      $("pull10Grid").innerHTML = results.map((r, i) => `<div class="p10 r-${r.item.rarity}" style="animation-delay:${i * 0.08}s">
+          ${itemVisual(r.item, 56, "p10-img")}
+          ${rarityChip(r.item.rarity)}
+          <span class="p10-name">${escapeHtml(r.item.name)}</span>
+          <span class="p10-tag${r.isNew || r.consumable ? " new" : ""}">${r.consumable ? "どうぐ" : (r.isNew ? "NEW!" : `+${GACHA_DUP_REFUND}`)}</span>
+          ${r.guaranteed ? '<i class="p10-sure">かくてい</i>' : ""}
+        </div>`).join("");
+      const newCount = results.filter(r => r.isNew && !r.consumable).length;
+      $("pull10Note").textContent = `あたらしい いしょう ${newCount}こ` + (refund ? ` ・ もっていた ぶん ${refund}コイン もどったよ` : "");
+      $("pull10Overlay").classList.toggle("ssr", best === 3);
+      $("pull10Overlay").classList.remove("hidden");
+      fitItemIcons($("pull10Grid"));
+      sfx("pull" + RARITY_ORDER[best]);
+      renderGacha();
+    }, 1100);
+  });
+  $("btnPull10Close").addEventListener("click", () => $("pull10Overlay").classList.add("hidden"));
+  $("pull10Overlay").addEventListener("click", e => { if (e.target.id === "pull10Overlay") $("pull10Overlay").classList.add("hidden"); });
+
   function closePull(){ $("pullOverlay").classList.add("hidden"); }
   $("btnPullClose").addEventListener("click", closePull);
   $("pullOverlay").addEventListener("click", e => { if (e.target.id === "pullOverlay") closePull(); });
@@ -2139,11 +2213,60 @@
   /* ---------- 効果音: ボタンの音とオン/オフ ---------- */
   /* 自動化対策: 指（マウス）で押したクリックだけを受けつけるボタン。
      コンソールやブックマークレットから button.click() で連打するようなプログラムを止める */
-  const HUMAN_ONLY = new Set(["btnWildBattle", "btnBattleResult", "actAttack", "actCharge", "actGuard", "btnGacha", "btnGenerate"]);
+  const HUMAN_ONLY = new Set(["btnWildBattle", "btnBattleResult", "actAttack", "actCharge", "actGuard", "btnGacha", "btnGacha10", "btnGenerate"]);
   document.addEventListener("click", e => {
     const b = e.target.closest && e.target.closest("button");
-    if (b && HUMAN_ONLY.has(b.id) && !e.isTrusted){ e.stopImmediatePropagation(); e.preventDefault(); }
+    if (b && HUMAN_ONLY.has(b.id) && (!e.isTrusted || botCheckOn)){ e.stopImmediatePropagation(); e.preventDefault(); }
   }, true);
+
+  /* 自動化対策その2: 機械っぽい操作を見つけたら「ひとやすみ チェック」
+     直近20回のタッチが、①同じ場所（±2px）を ほぼ同じ間隔（ばらつき25ms未満）で押している、
+     ②間隔のばらつきが 6ms未満（人間には まず無理）、③平均の間隔が 70ms未満（1秒に14回以上）
+     のどれかなら、ランダムな場所に出る モンスターを 3回タッチするまで ボタンを止める。
+     オンライン対戦中は相手を待たせないよう調べない */
+  const BOT_WINDOW = 20;
+  let tapLog = [], botCheckOn = false, botLeft = 0;
+  function looksMechanical(log){
+    const iv = [];
+    for (let i = 1; i < log.length; i++) iv.push(log[i].t - log[i - 1].t);
+    const mean = iv.reduce((a, v) => a + v, 0) / iv.length;
+    const sd = Math.sqrt(iv.reduce((a, v) => a + (v - mean) * (v - mean), 0) / iv.length);
+    const samePlace = log.every(p => Math.abs(p.x - log[0].x) <= 2 && Math.abs(p.y - log[0].y) <= 2);
+    return (samePlace && sd < 25) || sd < 6 || mean < 70;
+  }
+  window.addEventListener("pointerdown", e => {
+    if (!e.isTrusted || botCheckOn) return;
+    if (battle && battle.online && !battle.over) return;
+    tapLog.push({ t: performance.now(), x: Math.round(e.clientX), y: Math.round(e.clientY) });
+    if (tapLog.length > BOT_WINDOW) tapLog.shift();
+    if (tapLog.length === BOT_WINDOW && looksMechanical(tapLog)) startBotCheck();
+  }, true);
+  function moveBotTarget(){
+    const t = $("botTarget");
+    const w = window.innerWidth, h = window.innerHeight;
+    t.style.left = Math.round(20 + Math.random() * Math.max(10, w - 120)) + "px";
+    t.style.top = Math.round(160 + Math.random() * Math.max(10, h - 330)) + "px";
+  }
+  function startBotCheck(){
+    botCheckOn = true; botLeft = 3; tapLog = [];
+    $("botCheckLeft").textContent = botLeft;
+    $("botTarget").innerHTML = renderMonsterSvg(previewMon(), 72);
+    moveBotTarget();
+    $("botCheck").classList.remove("hidden");
+  }
+  $("botTarget").addEventListener("click", e => {
+    if (!e.isTrusted || !botCheckOn) return;
+    botLeft--;
+    sfx("tap");
+    if (botLeft <= 0){
+      botCheckOn = false; tapLog = [];
+      $("botCheck").classList.add("hidden");
+      showToast("ありがとう! つづけて あそんでね");
+      return;
+    }
+    $("botCheckLeft").textContent = botLeft;
+    moveBotTarget();
+  });
   // iPhoneの ピンチでの拡大も止める
   document.addEventListener("gesturestart", e => e.preventDefault());
   const NO_TAP_SFX = new Set(["btnGacha", "btnSound"]);
@@ -2547,6 +2670,12 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-02-gacha10", date: "2026/12/02", title: "10れんガチャ と ならべかえ",
+      items: [
+        { tag: "new", text: "10れんガチャが できました! 10回ぶんの コインで、SR いじょうが 1つ かくてい" },
+        { tag: "new", text: "牧場の「ならべかえ」で、むかえた じゅん・あたらしい じゅん・レベル じゅん・レア じゅん・なまえ じゅん に ならべられます" },
+        { tag: "rule", text: "きかいで じどうで そうさしているような うごきを みつけたら、「ひとやすみ チェック」が でます（うごく モンスターを 3かい タッチすると つづけられます）" }
+      ] },
     { id: "2026-12-02-favs", date: "2026/12/02", title: "おきにいりが なんびきでも",
       items: [
         { tag: "new", text: "おきにいりを なんびきでも つけられるように なりました。おきにいりの子は シール帳と なかまえらびで まえに ならびます" }

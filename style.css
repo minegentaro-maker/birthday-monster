@@ -1123,3 +1123,47 @@ nav.tabs button{position:relative;}
 /* ==================== ズーム防止 ==================== */
 /* ダブルタップでの拡大をやめる（タップの反応も速くなる） */
 html, body, button, a, input, select, label, .mon-card, .pick{touch-action:manipulation;}
+
+/* ==================== 10れんガチャ ==================== */
+.gacha-btns{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:20px;}
+.gacha-btns .btn-main{margin-top:0; padding:10px 8px; font-size:15px; line-height:1.25;}
+.gacha-btns small{display:block; margin:2px 0 0 !important;}
+#btnGacha10{background:var(--lav); position:relative;}
+#btnGacha10 small{font-family:var(--font-body); font-weight:900; font-size:12px; opacity:.9;}
+#btnGacha10 em{display:block; font-style:normal; font-family:var(--font-body); font-weight:900; font-size:10.5px; color:var(--lemon); text-shadow:0 1px 0 rgba(67,48,94,.5);}
+#btnGacha10.is-empty{background:#e3dcf0; color:var(--ink-soft); text-shadow:none;}
+#btnGacha10.is-empty em{color:var(--ink-soft); text-shadow:none;}
+.pull10-card{max-width:370px; padding:18px 14px;}
+.pull10-title{font-family:var(--font-display); font-weight:400; font-size:20px; text-align:center;}
+.pull10-grid{display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; margin:12px 0 6px;}
+.p10{
+  position:relative; display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px 2px 5px;
+  background:#fff; border:2px solid var(--ink); border-radius:12px; min-width:0;
+  animation:p10In .35s cubic-bezier(.3,1.5,.6,1) both;
+}
+@keyframes p10In{from{opacity:0; transform:scale(.6) translateY(8px);} to{opacity:1; transform:none;}}
+.p10.r-R{background:#eef7ff;}
+.p10.r-SR{background:#ffe6ee; box-shadow:0 0 0 2px #ffb3cc;}
+.p10.r-SSR{background:linear-gradient(160deg,#fffbe0,#ffe58a); box-shadow:0 0 0 2px #ffd84a, 0 0 12px rgba(255,216,74,.8);}
+.p10-img{width:56px; height:56px; object-fit:contain; display:flex; align-items:center; justify-content:center;}
+.p10-img svg{width:56px; height:56px; overflow:visible;}
+.p10-name{font-size:9.5px; font-weight:900; line-height:1.2; text-align:center; width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.p10-tag{font-size:9px; font-weight:900; color:var(--ink-soft);}
+.p10-tag.new{color:var(--pink);}
+.p10-sure{position:absolute; top:-7px; left:50%; transform:translateX(-50%); font-style:normal; font-family:var(--font-display); font-size:8.5px; background:var(--lemon); border:1.5px solid var(--ink); border-radius:999px; padding:0 5px; white-space:nowrap;}
+
+/* ==================== ならべかえ ==================== */
+.sort-chip{display:inline-flex; align-items:center; gap:4px; margin:0; padding:0 4px 0 12px; min-height:32px;
+  background:#fff; border:2px solid var(--ink); border-radius:999px; box-shadow:0 2px 0 var(--ink); font-size:12px; font-weight:900;}
+.sort-chip select{border:none; background:var(--lav-soft); border-radius:999px; font:inherit; font-size:12px; font-weight:900; color:var(--ink); padding:3px 8px; min-height:24px; -webkit-appearance:none; appearance:none;}
+
+/* ==================== ひとやすみ チェック ==================== */
+.bot-check{position:fixed; inset:0; z-index:200; background:rgba(67,48,94,.55);}
+.bot-check-head{position:absolute; left:16px; right:16px; top:calc(40px + env(safe-area-inset-top)); margin:0 auto; max-width:360px;
+  background:#fff; border:var(--line); border-radius:20px; box-shadow:var(--pop); padding:12px 14px; text-align:center;}
+.bot-check-head h2{font-family:var(--font-display); font-weight:400; font-size:18px; margin:0;}
+.bot-check-head p{font-size:13px; font-weight:700; margin:4px 0 0;}
+.bot-check-head b{font-family:var(--font-display); font-weight:400; font-size:18px; color:var(--pink);}
+.bot-target{position:absolute; width:88px; height:88px; min-height:0; padding:0; background:var(--lemon-soft); border:var(--line); border-radius:50%; box-shadow:var(--pop);
+  display:flex; align-items:center; justify-content:center; transition:left .2s, top .2s;}
+.bot-target svg{filter:var(--sticker); overflow:visible;}

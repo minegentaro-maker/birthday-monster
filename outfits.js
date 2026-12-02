@@ -325,10 +325,13 @@
   }
 
   // ガチャ: レア度を確率で決めてから、そのガチャのそのレア度の中で均等に選ぶ
-  function rollItem(series){
+  // minSR: true なら SR以上が確定（SR と SSR の比率は ふだんの確率のまま）
+  function rollItem(series, opts){
     const g = GACHAS[series] || GACHAS.cute;
-    let r = Math.random(), rarity = "N";
-    for (const k of ["SSR", "SR", "R", "N"]){
+    const keys = opts && opts.minSR ? ["SSR", "SR"] : ["SSR", "SR", "R", "N"];
+    const total = keys.reduce((a, k) => a + g.rates[k], 0);
+    let r = Math.random() * total, rarity = keys[keys.length - 1];
+    for (const k of keys){
       if (r < g.rates[k]){ rarity = k; break; }
       r -= g.rates[k];
     }
