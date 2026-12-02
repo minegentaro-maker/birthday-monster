@@ -856,8 +856,8 @@
       charge: 0
     };
   }
-  function startBattle(opponentId, towerFloorNo){
-    const player = state.monsters.find(m=>m.id===selectedId);
+  function startBattle(opponentId, towerFloorNo, teamIds){
+    const player = state.monsters.find(m=>m.id===(teamIds ? teamIds[0] : selectedId));
     if (!player) return;
     // 仲間同士・対人戦はレベル差が出ないよう、両者ともLv50として計算する
     const pStats = effectiveStats(player, opponentId ? VS_FLAT_LEVEL : null);
@@ -870,6 +870,8 @@
     } else if (towerFloorNo){
       enemyMon = towerEnemy(towerFloorNo);
       eStats = towerEnemyStats(enemyMon, towerFloorNo);
+      // チームで ちょうせんする ボスは、人数に あわせて HP が ふえる（2ひき ×1.8、3びき ×2.6）
+      if (teamIds && teamIds.length > 1) eStats.hp = Math.round(eStats.hp * (1 + 0.8 * (teamIds.length - 1)));
       arriveMsg = `ぼうけんの塔 ${towerFloorNo}かい! ${enemyMon.nickname} (Lv.${enemyMon.level}) が あらわれた!`;
     } else {
       enemyMon = makeWildMonster(player);
@@ -879,7 +881,7 @@
 
     leaveOnlineBattle();
     battle = { player: makeCtx(player, pStats), enemy: makeCtx(enemyMon, eStats), over: false, vsOwn: !!opponentId,
-      tower: towerFloorNo ? { floor: towerFloorNo } : null, pHist: [] };
+      tower: towerFloorNo ? { floor: towerFloorNo, team: teamIds || [player.id], idx: 0, entered: [player] } : null, pHist: [] };
     $("btnBattleResult").textContent = towerFloorNo ? "塔に もどる" : "つぎの バトルへ";
     setBattleLayout(false, null);
     $("playerSvg").innerHTML = renderMonsterSvg(player, 112);
@@ -887,7 +889,7 @@
     $("playerSvg").classList.remove("fainted","attack-left","attack-right","hit-shake","level-up");
     closeLevelUp();
     $("enemySvg").classList.remove("fainted","attack-left","attack-right","hit-shake");
-    $("playerName").textContent = `${player.nickname} Lv.${opponentId ? VS_FLAT_LEVEL : player.level}`;
+    $("playerName").textContent = `${player.nickname} Lv.${opponentId ? VS_FLAT_LEVEL : player.level}` + (teamIds && teamIds.length > 1 ? ` (1/${teamIds.length})` : "");
     $("enemyName").textContent = `${enemyMon.nickname} Lv.${opponentId ? VS_FLAT_LEVEL : enemyMon.level}`;
     $("playerIndiv").textContent = "個性: " + indivName(player);
     $("enemyIndiv").textContent = "個性: " + indivName(enemyMon);
@@ -1292,6 +1294,7 @@
     function next(){
       if (battle.over || i >= steps.length){
         clearStances();
+        if (!battle.over && battle.pendingSwitch) switchTowerMember();
         if (!battle.over) setActionsEnabled(true);
         if (battle.onRoundEnd) battle.onRoundEnd();
         return;
@@ -1331,7 +1334,7 @@
       showBattleResult();
       $("enemySvg").classList.add("fainted");
       setStamp("win");
-      battle.player.mon.wins++;
+      battleTeam().forEach(m => { m.wins++; });
       if (battle.vsOwn){
         battle.enemy.mon.losses++;
         logMsg(`${battle.enemy.mon.nickname} をたおした!`);
@@ -1342,15 +1345,23 @@
         if (battle.tower) towerWin(); else addCoins(COIN_REWARD.wildWin);
         const lvInfo = grantExp(battle.player.mon, expGain);
         if (lvInfo) setTimeout(()=>playLevelUp(lvInfo), 500);
+        // チームで 先に たおれた子にも けいけんち
+        battleTeam().filter(m => m !== battle.player.mon).forEach(m => grantExp(m, expGain));
       }
       saveData();
+    } else if (battle.player.hp <= 0 && !battle.over && battle.tower && battle.tower.idx < battle.tower.team.length - 1){
+      if (!battle.pendingSwitch){
+        battle.pendingSwitch = true;
+        $("playerSvg").classList.add("fainted");
+        logMsg(`${battle.player.mon.nickname} は たおれた!`);
+      }
     } else if (battle.player.hp <= 0 && !battle.over){
       battle.over = true;
       showBattleResult();
       $("playerSvg").classList.add("fainted");
       setStamp("lose");
       logMsg(`${battle.player.mon.nickname} は たおれてしまった… でも大丈夫、休めばまた戦える!`);
-      battle.player.mon.losses++;
+      battleTeam().forEach(m => { m.losses++; });
       if (battle.tower) logMsg("また ちょうせん しよう! 仲間を そだてたり、コマンドの よみあいを くふう してみてね");
       else if (!battle.vsOwn) addCoins(COIN_REWARD.wildLose);
       if (battle.vsOwn) battle.enemy.mon.wins++;
@@ -2786,6 +2797,8 @@
   const NEWS = [
     { id: "2026-12-03-tower", date: "2026/12/03", title: "ぼうけんの塔 オープン!",
       items: [
+        { tag: "new", text: "ボスの かい（10・20・…100かい）は、ちがう子 3びきの チームで たたかう 勝ちぬき戦!" },
+        { tag: "new", text: "5・15・25…95かいは「ノーマルの子だけ」などの ルールが ある かい。いろんな子を そだてて ちょうせん しよう" },
         { tag: "new", text: "バトルの「ぼうけんの塔」で、1かい〜100かいに ちょうせん できます。はじめて クリアすると コイン、5かいごとに たからばこ、20・50・100かいでは 塔でしか てに はいらない いしょう!" },
         { tag: "new", text: "上の かいの 敵は とても つよく、こちらの くせを よんで きます。こうげき・ためる・まもるを うまく つかおう" },
         { tag: "new", text: "フレンドと「何かいまで のぼったか」の ランキングが 見られます" }
@@ -2899,6 +2912,7 @@
     // 51〜70かいは 1かいごとに +4.5%、71かいからは +9%（100かいで 4.6倍）
     let p = f <= 20 ? 0.76 + 0.24 * (f - 1) / 19 : (f <= 50 ? 1 : (f <= 70 ? 1 + (f - 50) * 0.045 : 1.9 + (f - 70) * 0.09));
     if (isBossFloor(f)) p *= 1.3;
+    if (towerRule(f)) p *= 0.85; // ルールのある階は 少し やさしく
     return p;
   }
   function towerEnemy(f){
@@ -2947,6 +2961,72 @@
     }
     return base;
   }
+  /* ルールのある階（5・15・…95かい）: 出られる子に 条件がつく */
+  const TOWER_RULES = [
+    { label: "ノーマルの子だけ", ok: m => rarityOf(m) === "normal", why: "キラ・ゴールドは でられない" },
+    { label: "こうげき系の 個性を もつ子だけ", ok: m => monSkillCats(m).includes("atk"), why: "こうげき系の 個性が ない" },
+    { label: "まもり・かいふく・じゃま系の 個性を もつ子だけ", ok: m => monSkillCats(m).some(c => c !== "atk"), why: "まもり・かいふく・じゃま系の 個性が ない" },
+    { label: "まだ 塔で 勝ったことのない子だけ", ok: m => !(m.towerWins > 0), why: "もう 塔で 勝ったことが ある" }
+  ];
+  function towerRule(f){ return f % 10 === 5 ? TOWER_RULES[((f - 5) / 10) % TOWER_RULES.length] : null; }
+  function monSkillCats(m){ return [m.individuality, m.individuality2].filter(x => x != null).map(i => skillCat(INDIVIDUALITIES[i]).id); }
+  const TOWER_TEAM_SIZE = 3;
+  let towerTeam = []; // ボスの階で えらんだ順
+  function towerEligible(f){ const r = towerRule(f); return state.monsters.filter(m => !r || r.ok(m)); }
+  function towerTeamNeed(f){ return Math.min(TOWER_TEAM_SIZE, towerEligible(f).length); }
+  function renderTowerPicker(){
+    const f = towerFloor, boss = isBossFloor(f), rule = towerRule(f);
+    const list = favoritesFirst(state.monsters);
+    const okIds = new Set(towerEligible(f).map(m => m.id));
+    if (boss) towerTeam = towerTeam.filter(id => okIds.has(id));
+    else if (!okIds.has(selectedId)) selectedId = (list.find(m => okIds.has(m.id)) || {}).id || selectedId;
+    const need = towerTeamNeed(f);
+    $("towerPickLabel").textContent = boss ? `ボスの かいは 3びき チーム! ちがう子を ${need}ひき えらんでね（えらんだ じゅんに たたかうよ）` : "たたかう仲間を えらんでね";
+    $("towerPicker").innerHTML = list.map(m => {
+      const ok = okIds.has(m.id);
+      const order = towerTeam.indexOf(m.id);
+      const on = boss ? order >= 0 : m.id === selectedId;
+      return `<button type="button" class="pick${on ? " on" : ""}${ok ? "" : " ng"}" data-id="${m.id}" ${ok ? "" : "disabled"} aria-pressed="${on}">
+        ${boss && order >= 0 ? `<span class="pick-order">${order + 1}</span>` : ""}${isFavorite(m) ? `<span class="fav-badge small">${HEART_SVG}</span>` : ""}
+        ${renderMonsterSvg(m, 56)}<span class="pick-name">${escapeHtml(m.nickname)}</span>
+        <span class="pick-lv">Lv.${m.level}</span>${ok ? "" : `<span class="pick-ng">${rule ? rule.why : ""}</span>`}</button>`;
+    }).join("");
+    const ready = boss ? (need > 0 && towerTeam.length >= need) : okIds.has(selectedId);
+    $("btnTowerGo").disabled = !ready;
+    $("btnTowerGo").textContent = ready ? "ちょうせん!" : (boss ? `あと ${need - towerTeam.length}ひき えらんでね` : (okIds.size ? "たたかう仲間を えらんでね" : "ルールに あう子が いないよ"));
+  }
+  $("towerPicker").addEventListener("click", e => {
+    const b = e.target.closest(".pick");
+    if (!b || b.disabled) return;
+    const id = b.dataset.id;
+    if (isBossFloor(towerFloor)){
+      const i = towerTeam.indexOf(id);
+      if (i >= 0) towerTeam.splice(i, 1);
+      else if (towerTeam.length < TOWER_TEAM_SIZE) towerTeam.push(id);
+      else showToast("3びき まで だよ（はずしたい子を もう一度 タップ）");
+    } else {
+      selectedId = id;
+    }
+    renderTowerPicker();
+  });
+  // ボス戦（チーム）: 先頭が たおれたら、ターンの おわりに 次の子へ
+  function battleTeam(){ return battle.tower && battle.tower.entered ? battle.tower.entered : [battle.player.mon]; }
+  function switchTowerMember(){
+    const t = battle.tower;
+    battle.pendingSwitch = false;
+    t.idx++;
+    const mon = state.monsters.find(m => m.id === t.team[t.idx]);
+    battle.player = makeCtx(mon, effectiveStats(mon));
+    t.entered.push(mon);
+    const stage = $("playerSvg");
+    stage.innerHTML = renderMonsterSvg(mon, 112);
+    stage.classList.remove("fainted", "attack-left", "attack-right", "hit-shake", "level-up");
+    $("playerName").textContent = `${mon.nickname} Lv.${mon.level} (${t.idx + 1}/${t.team.length})`;
+    $("playerIndiv").textContent = "個性: " + indivName(mon);
+    logMsg(`${mon.nickname} が でてきた! (のこり ${t.team.length - t.idx - 1}ひき)`);
+    updateBars();
+  }
+
   function towerReward(f){
     return { coins: 10 + f, chest: f % 5 === 0 ? f * 5 : 0, item: TOWER_ITEMS[f] || null };
   }
@@ -2955,6 +3035,7 @@
   let pendingChest = null;
   function towerWin(){
     const f = battle.tower.floor;
+    battleTeam().forEach(m => { m.towerWins = (m.towerWins || 0) + 1; });
     if (f !== towerBest() + 1){
       logMsg("この かいは クリアずみ（2かいめからは けいけんちだけ）");
       return;
@@ -2993,6 +3074,9 @@
     $("towerEnemyName").textContent = cleared ? `${mon.nickname}（${indivName(mon)}）` : (boss ? "ボスが まちかまえている…" : "なにかが いる…");
     $("towerLevel").innerHTML = f <= 50 ? `おすすめ <b>Lv.${f}</b>`
       : `むずかしさ <b class="stars">${"★".repeat(Math.min(5, Math.ceil((f - 50) / 10)))}${"☆".repeat(5 - Math.min(5, Math.ceil((f - 50) / 10)))}</b>`;
+    const rule = towerRule(f);
+    $("towerRule").classList.toggle("hidden", !rule && !boss);
+    $("towerRule").innerHTML = rule ? `<b>ルール</b> ${rule.label}` : (boss ? `<b>ボス</b> 3びき チームで たたかう 勝ちぬき戦` : "");
     const r = towerReward(f);
     $("towerReward").innerHTML = cleared ? "クリアずみ（けいけんちだけ もらえるよ）"
       : `はじめて クリア: <b>${r.coins}コイン</b>` + (r.chest ? ` ＋ たからばこ <b>${r.chest}コイン</b>` : "")
@@ -3020,8 +3104,7 @@
     $("btnTowerGo").disabled = !has;
     if (has){
       if (!state.monsters.some(m => m.id === selectedId)) selectedId = (favoriteMon() || state.monsters[0]).id;
-      onlinePickId = selectedId;
-      renderPicker("towerPicker", m => { selectedId = m.id; });
+      renderTowerPicker();
     }
     renderTowerRanking("towerRanking");
   }
@@ -3037,8 +3120,10 @@
   $("btnTower").addEventListener("click", () => { towerFloor = Math.min(TOWER_TOP, towerBest() + 1); showScreen("screen-tower"); });
   $("btnTowerBack").addEventListener("click", () => showScreen("screen-battlemenu"));
   $("btnTowerGo").addEventListener("click", () => {
-    if (!selectedId){ showToast("たたかう仲間を えらんでね"); return; }
-    startBattle(null, towerFloor);
+    const boss = isBossFloor(towerFloor);
+    const team = boss ? towerTeam.slice() : [selectedId];
+    if (!team.length || !team[0]){ showToast("たたかう仲間を えらんでね"); return; }
+    startBattle(null, towerFloor, team);
     showScreen("screen-battle");
   });
   function openTowerScreen(){

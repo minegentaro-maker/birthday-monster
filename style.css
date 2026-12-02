@@ -1298,3 +1298,14 @@ html, body, button, a, input, select, label, .mon-card, .pick{touch-action:manip
 .chest-item-name{font-family:var(--font-display); font-size:18px; margin:8px 0 0;}
 .chest-item-name small{display:block; font-family:var(--font-body); font-weight:900; font-size:11px; color:var(--pink);}
 .chest-coins{font-family:var(--font-display); font-size:22px; margin:10px 0 0;}
+
+/* 塔: ルール・チームえらび */
+.tower-rule{display:inline-block; margin:0 0 4px; padding:4px 12px; font-size:12px; font-weight:900; background:var(--lemon-soft); border:2px solid var(--ink); border-radius:999px;}
+.tower-rule b{font-family:var(--font-display); font-weight:400; color:#fff; background:var(--pink); border-radius:999px; padding:0 8px; margin-right:4px;}
+#towerPicker .pick{position:relative;}
+#towerPicker .pick.ng{opacity:.45; filter:grayscale(.7);}
+.pick-lv{display:block; font-size:10px; font-weight:900; color:var(--ink-soft);}
+.pick-ng{display:block; font-size:9px; font-weight:900; color:#e8364f; line-height:1.2; margin-top:2px;}
+.pick-order{position:absolute; top:-6px; left:-6px; z-index:2; width:22px; height:22px; display:flex; align-items:center; justify-content:center;
+  font-family:var(--font-display); font-size:12px; color:#fff; background:var(--lav); border:2px solid var(--ink); border-radius:50%;}
+#towerPickLabel{line-height:1.5;}
