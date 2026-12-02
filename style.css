@@ -1075,3 +1075,20 @@ nav.tabs button{position:relative;}
 .invite-bar span{flex:1; min-width:0; line-height:1.35;}
 .invite-bar button{flex:none;}
 #nameModal{z-index:120;}
+
+/* ==================== おしらせ ==================== */
+#newsModal{z-index:70;}
+#btnNews{margin-top:14px;}
+.news-item + .news-item{margin-top:14px; padding-top:12px; border-top:2px dashed var(--lav-soft);}
+.news-date{font-size:11px; font-weight:700; color:var(--ink-soft); margin-top:8px;}
+.news-item h3{font-family:var(--font-display); font-weight:400; font-size:15px; margin:2px 0 8px;}
+.news-item ul{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px;}
+.news-item li{font-size:13px; font-weight:700; line-height:1.6;}
+.news-tag{
+  display:inline-block; margin-right:6px; padding:0 8px; border:2px solid var(--ink); border-radius:999px;
+  font-family:var(--font-display); font-style:normal; font-size:10.5px; line-height:1.6; vertical-align:1px;
+}
+.news-down{background:var(--sky-soft);}
+.news-up{background:var(--pink-soft);}
+.news-rule{background:var(--lemon-soft);}
+.news-new{background:var(--mint-soft);}

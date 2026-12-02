@@ -9,13 +9,13 @@
   const INDIVIDUALITIES = [
     {name:"れんだ", desc:"こうげき時、威力60%の攻撃を2〜4回くり出す", type:"doubleHit", powerEach:0.6},
     {name:"かいしんのいちげき", desc:"こうげきが70%の確率でダメージ1.6倍になる", type:"crit", chance:0.7, mult:1.6},
-    {name:"きゅうけつ", desc:"与えたダメージの50%だけ自分のHPを回復する", type:"lifesteal", ratio:0.5},
+    {name:"きゅうけつ", desc:"与えたダメージの25%だけ自分のHPを回復する(1回のこうげきで最大HPの8%まで)", type:"lifesteal", ratio:0.25, capRatio:0.08},
     {name:"ばくれつ", desc:"こうげき時、1/2の確率で防御を無視した100の追加ダメージ", type:"bonusFixedDamage", chance:0.5, amount:100},
     {name:"こんじょう", desc:"HPが1/3以下のとき、あたえるダメージが1.4倍になる", type:"lowHpAtkBoost", threshold:0.33, mult:1.4},
     {name:"ふくしゅうしん", desc:"HPが半分以下のとき、あたえるダメージが1.3倍になる", type:"lowHpAtkBoost", threshold:0.5, mult:1.3},
     {name:"きあい", desc:"戦闘中1回だけ、たおれるはずの一撃をHP1でたえる", type:"surviveFatal"},
     {name:"ちょうはんしゃ", desc:"通常こうげきを受けたとき、そのダメージの30%を相手にはね返す", type:"reflectDamage", ratio:0.3},
-    {name:"さいせいりょく", desc:"自分のターン開始時、最大HPの10%を回復する", type:"regenOnTurn", ratio:0.10},
+    {name:"さいせいりょく", desc:"自分のターン開始時、最大HPの6%を回復する", type:"regenOnTurn", ratio:0.06},
     {name:"どくのキバ", desc:"こうげき命中時20%の確率で相手を毒状態にする", type:"poisonOnHit", chance:0.2, ratio:0.08},
     {name:"もうどく", desc:"こうげき命中時15%の確率で相手を猛毒状態にする(毎ターン悪化)", type:"poisonOnHit", chance:0.15, ratio:0.05, growing:true},
     {name:"せんせいのめ", desc:"すばやさに関係なく必ず先に行動する", type:"alwaysFirst"},
@@ -38,11 +38,11 @@
   const EGG_INTERVAL_MS = 10 * 60 * 1000;
   /* レア度: 孵化のたびに抽選（名前＋誕生日では決まらない）。HP・こうげき・すばやさに倍率がかかり、特別な能力を持つ
      キラ     … 生まれつき個性が2つ（ふつうはLv15で目覚める2つ目を最初から持つ）
-     ゴールド … 生まれつき個性が2つ ＋ バトル開始時から「ため ×2」 */
+     ゴールド … 生まれつき個性が2つ（倍率がキラより高い） */
   const RARITIES = {
     normal: {label:"",        mult:1.0},
     kira:   {label:"キラ",     mult:1.15, chance:0.08, perk:"生まれつき 個性が2つ"},
-    gold:   {label:"ゴールド", mult:1.3,  chance:0.03, perk:"生まれつき 個性が2つ ＋ バトル開始から ため×2"}
+    gold:   {label:"ゴールド", mult:1.3,  chance:0.03, perk:"生まれつき 個性が2つ"}
   };
   function rollRarity(){
     const r = Math.random();
@@ -809,8 +809,8 @@
     return {
       mon: mon, stats: stats, hp: stats.hp, maxHp: stats.hp,
       poison: null, nextAtkDebuff: 0, usedKiai: false,
-      // ためる成功で2(相手がまもるなら3)。次のこうげきの倍率になり、使うと0に戻る。ゴールドはため×2でスタート
-      charge: rarityOf(mon) === "gold" ? CHARGE_MULT : 0
+      // ためる成功で2(相手がまもるなら3)。次のこうげきの倍率になり、使うと0に戻る
+      charge: 0
     };
   }
   function startBattle(opponentId){
@@ -856,13 +856,7 @@
     $("rpsHint").classList.remove("hidden");
     setActionsEnabled(true);
     logMsg(arriveMsg);
-    announceGoldCharge();
     updateBars();
-  }
-  function announceGoldCharge(){
-    [battle.player, battle.enemy].forEach(ctx => {
-      if (rarityOf(ctx.mon) === "gold") logMsg(`ゴールドの ちから! ${ctx.mon.nickname} は さいしょから ちからを ためている! (ため×${CHARGE_MULT})`);
-    });
   }
   function randomBirthday(){
     const m = 1 + Math.floor(Math.random()*12);
@@ -983,7 +977,8 @@
 
     const lifesteal = findIndiv(atkCtx.mon, "lifesteal");
     if (lifesteal){
-      const heal = Math.round(totalDmg * lifesteal.ratio);
+      // 回復しすぎないよう、1回のこうげきで回復できる量に上限がある
+      const heal = Math.min(Math.round(totalDmg * lifesteal.ratio), Math.round(atkCtx.maxHp * (lifesteal.capRatio || 1)));
       atkCtx.hp = Math.min(atkCtx.maxHp, atkCtx.hp + heal);
       logMsg(`${atkCtx.mon.nickname} は ${heal} HP回復した!`);
     }
@@ -1434,7 +1429,6 @@
     setBattleLayout(role === "guest", role);
     $("onlineCode").textContent = online.code;
     logMsg((battle.online.round > 1 ? `${battle.online.round}せんめ ` : "") + `オンライン対戦 スタート! (Lv.${VS_FLAT_LEVEL}ルール)`);
-    announceGoldCharge();
     setOnlineStatus("コマンドを えらんでね");
     setActionsEnabled(true);
     updateBars();
@@ -2459,6 +2453,46 @@
   $("btnNameCancel").addEventListener("click", closeNameModal);
   $("btnEditName").addEventListener("click", () => openNameModal(false));
 
+  /* ---------- おしらせ（バランス調整・ルール変更・新しい機能） ----------
+     新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
+     はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
+  const NEWS = [
+    { id: "2026-12-02-balance", date: "2026/12/02", title: "バランス ちょうせい と あたらしい きのう",
+      items: [
+        { tag: "down", text: "ゴールドの「バトル開始から ため×2」を なくしました（ゴールドは HP・こうげき・すばやさ ×1.3 と 生まれつき個性2つ）" },
+        { tag: "down", text: "きゅうけつ: 回復が 与えたダメージの 50% → 25% に。1回のこうげきで 回復できるのは 最大HPの 8% まで" },
+        { tag: "down", text: "さいせいりょく: 毎ターンの回復が 最大HPの 10% → 6% に" },
+        { tag: "rule", text: "まもるが 成功したら（あいてが こうげきしてきたら）、つぎの ターンも まもれるように なりました" },
+        { tag: "new",  text: "フレンド: バトルの「フレンド」から フレンドコードで なかよくなって、たいせんに さそえます" }
+      ] }
+  ];
+  const NEWS_TAG = { down: "ナーフ", up: "つよく", rule: "ルール", new: "あたらしい" };
+  function unseenNews(){
+    const seen = state.newsSeen || [];
+    return NEWS.filter(n => !seen.includes(n.id));
+  }
+  function openNews(list){
+    $("newsBody").innerHTML = list.map(n => `<section class="news-item">
+      <p class="news-date">${n.date}</p><h3>${escapeHtml(n.title)}</h3>
+      <ul>${n.items.map(it => `<li><i class="news-tag news-${it.tag}">${NEWS_TAG[it.tag] || ""}</i>${escapeHtml(it.text)}</li>`).join("")}</ul>
+    </section>`).join("");
+    $("newsModal").classList.remove("hidden");
+  }
+  function closeNews(){
+    $("newsModal").classList.add("hidden");
+    state.newsSeen = NEWS.map(n => n.id);
+    saveData();
+  }
+  $("btnNewsClose").addEventListener("click", closeNews);
+  $("closeNews").addEventListener("click", closeNews);
+  $("btnNews").addEventListener("click", () => openNews(NEWS));
+  function showNewsOnStart(){
+    // はじめて遊ぶ人（まだ仲間がいない）には昔のおしらせは出さない
+    if (!state.monsters.length && !state.newsSeen){ state.newsSeen = NEWS.map(n => n.id); saveData(); return; }
+    const list = unseenNews();
+    if (list.length) openNews(list);
+  }
+
   /* ---------- 初期化 ---------- */
   function renderTitleHero(){
     // お気に入り → いちばん新しい仲間 → まだいなければその場限りのデモ
@@ -2489,6 +2523,7 @@
   $("btnTitleStart").addEventListener("click", ()=>{
     $("titleScreen").classList.add("hidden");
     applyIdleGrowth();
+    showNewsOnStart();
     // プレイヤー名がまだない人（はじめての人・前から遊んでいる人）は最初に決めてもらう
     if (!state.playerName) openNameModal(true);
   });
