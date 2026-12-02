@@ -33,7 +33,7 @@
   ];
   const BONUS_INDIVIDUALITY_LEVEL = 15;
   // 牧場に いられる 数の上限（セーブデータ1人ぶんの上限 1MB に余裕を持たせる。1匹 約1KB）
-  const FARM_MAX = 300;
+  const FARM_MAX = 100;
   const MAX_LEVEL = 50;        // レベル上限
   /* たまご: 仲間を1匹呼ぶたびに1個つかう。10分ごとに1個たまり、最大5個まで */
   const EGG_MAX = 5;
@@ -694,8 +694,8 @@
     const grid = $("collectionGrid");
     grid.innerHTML = "";
     $("emptyMsg").style.display = state.monsters.length ? "none" : "block";
-    // 上限が近づいたら「◯ / 300ひき」で知らせる
-    $("collectionCount").textContent = state.monsters.length >= FARM_MAX - 50
+    // 上限が近づいたら（8わり）「◯ / 100ひき」で知らせる
+    $("collectionCount").textContent = state.monsters.length >= FARM_MAX * 0.8
       ? `${state.monsters.length} / ${FARM_MAX}ひき` : state.monsters.length + "ひき";
     $("sortMode").value = SORTERS.hasOwnProperty(state.sortMode) ? state.sortMode : "added";
     favoritesFirst(state.monsters).forEach(m=>{
@@ -2769,7 +2769,7 @@
   const NEWS = [
     { id: "2026-12-02-farmmax", date: "2026/12/02", title: "牧場の 上限 と フレンド一覧",
       items: [
-        { tag: "rule", text: "牧場に いられるのは 300ぴき までに なりました（いっぱいの ときは、だれかを てばなすと 新しい子を むかえられます）" },
+        { tag: "rule", text: "牧場に いられるのは 100ぴき までに なりました（いっぱいの ときは、だれかを てばなすと 新しい子を むかえられます。いま 100ぴき より おおい人も、いる子は そのままです）" },
         { tag: "rule", text: "フレンド一覧の「オンライン」「◯ぷんまえ」の ひょうじを なくしました。かわりに フレンドの おきにいりの子の レベルが 見えます" }
       ] },
     { id: "2026-12-02-mikiri", date: "2026/12/02", title: "みきり の ちょうせい",
