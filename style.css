@@ -873,3 +873,12 @@ header{position:sticky;}
 .sound-toggle.off .wave{display:none;}
 .sound-toggle.off .mute{display:inline;}
 .sound-toggle.off .spk{fill:#e3dcf0;}
+
+/* ==================== 衣装のイラスト ==================== */
+.witem-img{width:60px; height:60px; object-fit:contain; display:block;}
+.witem.locked .witem-img{filter:grayscale(1) brightness(1.15) contrast(.35); opacity:.45;}
+.witem .q{top:18px;}
+#pullMon{position:relative; flex-direction:column; align-items:center; gap:6px;}
+.pull-item{width:150px; height:150px; object-fit:contain; display:block; animation:lvJump .9s .15s cubic-bezier(.3,1.4,.6,1) both;}
+.pull-wear{display:flex; align-items:center; gap:6px; padding:2px 12px 2px 4px; background:var(--lav-soft); border-radius:999px; font-size:11px; font-weight:700;}
+.pull-wear svg{filter:var(--sticker); overflow:visible; width:44px; height:44px;}

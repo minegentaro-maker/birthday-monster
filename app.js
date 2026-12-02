@@ -1762,11 +1762,10 @@
     btn.classList.toggle("is-empty", state.coins < GACHA_COST);
     btn.innerHTML = `1かい ひく <small>${GACHA_COST}コイン</small>`;
     // 持ち物一覧（持っていないものは「?」）
-    const mon = MANNEQUIN;
     $("wardrobeGrid").innerHTML = BMOutfits.ITEMS.map(it => {
       const has = !!state.wardrobe[it.id];
       return `<div class="witem${has ? "" : " locked"}" title="${has ? it.name : "まだ もっていない"}">
-        ${renderMonsterSvg(wearing(mon, it.id), 52)}
+        <img class="witem-img" src="${it.icon}" alt="" loading="lazy">
         ${has ? "" : '<span class="q">?</span>'}
         <span class="wname">${has ? it.name : "？？？"}</span>${rarityChip(it.rarity)}
       </div>`;
@@ -1796,7 +1795,9 @@
       const mon = previewMon();
       $("pullRarity").className = "pull-rarity r-" + item.rarity;
       $("pullRarity").textContent = item.rarity;
-      $("pullMon").innerHTML = renderMonsterSvg(wearing(mon, item.id), 120);
+      // 大きなアイテムのイラストと、お気に入りの子が着た見本
+      $("pullMon").innerHTML = `<img class="pull-item" src="${item.icon}" alt="">
+        <div class="pull-wear">${renderMonsterSvg(wearing(mon, item.id), 76)}<span>${escapeHtml(mon.nickname)}が きると</span></div>`;
       $("pullName").textContent = item.name;
       $("pullNote").textContent = isNew ? "NEW!" : `もっていたので ${GACHA_DUP_REFUND}コイン もどったよ`;
       $("pullNote").className = "pull-note" + (isNew ? " new" : "");

@@ -113,7 +113,8 @@
       } }
   ];
   const BY_ID = {};
-  ITEMS.forEach(it => { BY_ID[it.id] = it; });
+  // アイテムのイラスト（Geminiで作ったシール画像を切り出したもの。ガチャの発表・ずかんで使う）
+  ITEMS.forEach(it => { BY_ID[it.id] = it; it.icon = `icons/items/${it.id}.png`; });
 
   // モンスターに着せている衣装を、後ろ（back）と前（その他）に分けてSVG文字列で返す
   function renderLayers(mon){
