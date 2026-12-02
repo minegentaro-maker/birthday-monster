@@ -825,16 +825,9 @@
       eStats = effectiveStats(enemyMon, VS_FLAT_LEVEL);
       arriveMsg = `${enemyMon.nickname} が しょうぶを うけた! (Lv.${VS_FLAT_LEVEL}ルール: みんな同じレベルで戦うよ)`;
     } else {
-      const enemySeed = "wild_" + Date.now() + "_" + Math.floor(Math.random()*1e6);
-      enemyMon = generateMonster(enemySeed, randomBirthday(), {
-        hpMin: 1 + (player.level-1)*10,
-        hpMax: 1000 + (player.level-1)*40,
-        statMin: 1 + (player.level-1)*5,
-        statMax: 500 + (player.level-1)*20
-      });
-      enemyMon.nickname = "やせいの" + enemyMon.nickname;
+      enemyMon = makeWildMonster(player);
       eStats = effectiveStats(enemyMon);
-      arriveMsg = `${enemyMon.nickname} が あらわれた!`;
+      arriveMsg = `${enemyMon.nickname} (Lv.${enemyMon.level}) が あらわれた!`;
     }
 
     leaveOnlineBattle();
@@ -846,7 +839,7 @@
     closeLevelUp();
     $("enemySvg").classList.remove("fainted","attack-left","attack-right","hit-shake");
     $("playerName").textContent = `${player.nickname} Lv.${opponentId ? VS_FLAT_LEVEL : player.level}`;
-    $("enemyName").textContent = opponentId ? `${enemyMon.nickname} Lv.${VS_FLAT_LEVEL}` : enemyMon.nickname;
+    $("enemyName").textContent = `${enemyMon.nickname} Lv.${opponentId ? VS_FLAT_LEVEL : enemyMon.level}`;
     $("playerIndiv").textContent = "個性: " + indivName(player);
     $("enemyIndiv").textContent = "個性: " + indivName(enemyMon);
     $("battleLog").innerHTML = "";
@@ -857,6 +850,33 @@
     setActionsEnabled(true);
     logMsg(arriveMsg);
     updateBars();
+  }
+  /* やせいの モンスター: 戦う子の レベル感に あわせる
+     ・レベルは 戦う子の −2〜+1（1〜50）。レベルによる伸びは 仲間と同じ計算
+     ・HP・こうげき・すばやさは 戦う子の素のステータスの 85%〜110%、ぼうぎょは ±5%
+       （レアの倍率は敵につかないので、キラ・ゴールドの子は すこし有利なまま）
+     ・Lv15以上なら 仲間と同じく 個性が2つ */
+  const WILD_LEVEL_OFFSET = { min: -2, max: 1 };
+  const WILD_STAT_RANGE = { min: 0.85, max: 1.10 };
+  function makeWildMonster(player){
+    const seed = "wild_" + Date.now() + "_" + Math.floor(Math.random()*1e6);
+    const mon = generateMonster(seed, randomBirthday());
+    mon.nickname = "やせいの" + mon.nickname;
+    const off = WILD_LEVEL_OFFSET.min + Math.floor(Math.random() * (WILD_LEVEL_OFFSET.max - WILD_LEVEL_OFFSET.min + 1));
+    mon.level = Math.max(1, Math.min(MAX_LEVEL, player.level + off));
+    const pb = player.baseStats;
+    const r = () => WILD_STAT_RANGE.min + Math.random() * (WILD_STAT_RANGE.max - WILD_STAT_RANGE.min);
+    mon.baseStats = {
+      hp:  Math.max(1, Math.round(pb.hp  * r())),
+      atk: Math.max(1, Math.round(pb.atk * r())),
+      spd: Math.max(1, Math.round(pb.spd * r())),
+      defPct: Math.max(0, Math.round(pb.defPct + (Math.random() * 10 - 5)))
+    };
+    if (mon.level >= BONUS_INDIVIDUALITY_LEVEL){
+      const choices = INDIVIDUALITIES.map((_, i) => i).filter(i => i !== mon.individuality);
+      mon.individuality2 = choices[Math.floor(Math.random() * choices.length)];
+    }
+    return mon;
   }
   function randomBirthday(){
     const m = 1 + Math.floor(Math.random()*12);
@@ -2520,6 +2540,11 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-02-wild", date: "2026/12/02", title: "やせいの モンスターが レベルに あった つよさに",
+      items: [
+        { tag: "rule", text: "やせいの モンスターは、たたかう子の レベル −2〜+1 で あらわれるように なりました（名前の よこに Lv. が でます）。つよさも たたかう子に あわせるので、つよすぎたり よわすぎたりする あいてが でにくく なります" },
+        { tag: "rule", text: "Lv.15 いじょうの やせいの モンスターは、こせいを 2つ もっています" }
+      ] },
     { id: "2026-12-02-nocap", date: "2026/12/02", title: "コインの 上限を なくしました",
       items: [
         { tag: "up", text: "やせいバトルの コインの「1日 300コイン まで」を なくしました。これまでどおり いくらでも もらえます" }
