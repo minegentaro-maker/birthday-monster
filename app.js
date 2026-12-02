@@ -732,6 +732,7 @@
     $("detailIndiv").textContent = "個性: " + indiv.name + (indiv2 ? " / " + indiv2.name : "");
     $("detailIndivDesc").textContent = indiv.desc + (indiv2 ? " ／ " + indiv2.desc : "");
     fillStats("d", stats);
+    $("dBirthday").innerHTML = birthdayText(m.birthday);
     $("dExp").textContent = m.level >= MAX_LEVEL ? "MAX" : `${m.exp} / ${m.level*30}`;
     $("dRecord").textContent = `${m.wins}勝 ${m.losses}敗`;
     detailMon = m;
@@ -739,6 +740,23 @@
     $("monsterDetailModal").classList.remove("hidden");
   }
   let detailMon = null;
+  // 誕生日の表示: 「1998年3月30日（あと118日）」。当日は「きょうが たんじょうび!」
+  function birthdayText(bd){
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(bd || "");
+    if (!m) return "ーー";
+    const y = +m[1], mo = +m[2], d = +m[3];
+    const label = `${y}年${mo}月${d}日`;
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    let next = new Date(today.getFullYear(), mo - 1, d);
+    // 2月29日生まれは、うるう年でない年は2月28日にお祝いする
+    if (mo === 2 && d === 29 && next.getMonth() !== 1) next = new Date(today.getFullYear(), 1, 28);
+    if (next < today){
+      next = new Date(today.getFullYear() + 1, mo - 1, d);
+      if (mo === 2 && d === 29 && next.getMonth() !== 1) next = new Date(today.getFullYear() + 1, 1, 28);
+    }
+    const days = Math.round((next - today) / 86400000);
+    return days === 0 ? `${label}<b class="bday-today">きょうが たんじょうび!</b>` : `${label}<small>（あと ${days}日）</small>`;
+  }
   function renderFavButton(){
     const on = isFavorite(detailMon);
     const b = $("btnFavorite");
