@@ -2,6 +2,8 @@
   "use strict";
 
   const $ = id => document.getElementById(id);
+  // 効果音（sound.js が読み込めなければ鳴らさない）
+  const sfx = name => { if (window.BMSound) BMSound.play(name); };
 
   /* ---------- 基礎データ ---------- */
   const INDIVIDUALITIES = [
@@ -534,6 +536,7 @@
     setTimeout(()=>{ box.classList.add("wiggle"); }, 150);
     setTimeout(()=>{
       box.classList.add("opened");
+      sfx(rarity !== "normal" ? "hatchRare" : "hatch");
       mon.classList.add("show");
       spawnSparkles(sparkles);
       if (rarity !== "normal") setTimeout(()=>spawnSparkles(sparkles), 350);
@@ -982,6 +985,7 @@
     clearAttackAnim(atkStage);
     void atkStage.offsetWidth; // アニメーションをリスタートさせるための強制リフロー
     atkStage.classList.add(lungeClass);
+    sfx("attack");
     setTimeout(()=>{
       clearAttackAnim(defStage);
       void defStage.offsetWidth;
@@ -1101,6 +1105,7 @@
             broken[foeOf(side)] = true;
             logMsg(`ためている すきを ついた!`);
           }
+          sfx(guarded ? "guard" : (charged ? "bigHit" : "hit"));
           resolveAttack(atk, def, mult, label, true, guarded, guarded ? GUARD_DAMAGE_MULT : 0);
           const stackBoost = findIndiv(atk.mon, "stackingAtkBoost");
           if (stackBoost && atk.hp > 0){
@@ -1109,6 +1114,7 @@
           }
           // まもりが成功したら反撃
           if (guarded && def.hp > 0 && atk.hp > 0){
+            setTimeout(()=>sfx("counter"), 180);
             resolveAttack(def, atk, GUARD_COUNTER_MULT, "はんげき", false, true);
           }
         }};
@@ -1125,6 +1131,7 @@
             logMsg(`${me.mon.nickname} の ためが くずれた…`);
           } else {
             me.charge = foeCmd === "guard" ? CHARGE_MULT_VS_GUARD : CHARGE_MULT;
+            sfx("charge");
             logMsg(foeCmd === "guard"
               ? `${me.mon.nickname} は あいてが まもる すきに ふかく ためた! (つぎのこうげき×${me.charge})`
               : `${me.mon.nickname} は ちからを ためた! (つぎのこうげき×${me.charge})`);
@@ -1162,6 +1169,8 @@
   }
   // 決着時にバトル場の上へ「かち!」などのシールを貼る（表示のみ）
   function setStamp(kind){
+    if (kind === "win") sfx("win");
+    else if (kind === "lose") sfx("lose");
     const el = $("battleStamp");
     el.className = "result-stamp" + (kind ? " " + kind : " hidden");
     el.textContent = kind === "win" ? "かち!" : kind === "lose" ? "まけ…" : kind === "run" ? "にげた" : "";
@@ -1233,6 +1242,7 @@
   /* ---------- レベルアップ演出 ---------- */
   function playLevelUp(info){
     if (!info) return;
+    sfx("levelUp");
     // 1) 自分のモンスターがぴょんと跳ねて、星が飛び散る
     const stage = $("playerSvg");
     stage.classList.remove("fainted","level-up");
@@ -1729,6 +1739,7 @@
   function addCoins(n){
     state.coins = (state.coins || 0) + n;
     if (battle) logMsg(`コイン +${n} (もちコイン ${state.coins})`);
+    setTimeout(()=>sfx("coin"), 700); // 勝ち負けの音のあとに鳴らす
   }
   // 衣装の見本として使うモンスター（お気に入り → 選択中 → 最初の子 → 見本用）
   const MANNEQUIN = generateMonster("mannequin", "2000-01-01");
@@ -1779,6 +1790,7 @@
     const machine = $("gachaMachine");
     $("btnGacha").disabled = true;
     machine.classList.remove("spin"); void machine.offsetWidth; machine.classList.add("spin");
+    sfx("spin");
     machine.style.setProperty("--cap", BMOutfits.RARITY[item.rarity].color);
     setTimeout(()=>{
       const mon = previewMon();
@@ -1794,6 +1806,7 @@
       $("btnPullWear").textContent = canWear ? `${previewMon().nickname} に きせる` : "";
       $("pullOverlay").classList.remove("hidden");
       $("pullOverlay").classList.toggle("ssr", item.rarity === "SSR");
+      sfx("pull" + item.rarity);
       renderGacha();
     }, 1100);
   });
@@ -1854,6 +1867,23 @@
   $("closeDress").addEventListener("click", closeDress);
   $("btnDressDone").addEventListener("click", closeDress);
   $("dressModal").addEventListener("click", e => { if (e.target.id === "dressModal") closeDress(); });
+
+  /* ---------- 効果音: ボタンの音とオン/オフ ---------- */
+  const NO_TAP_SFX = new Set(["btnGacha", "btnSound"]);
+  document.addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (b && !b.disabled && !NO_TAP_SFX.has(b.id)) sfx("tap");
+  }, true);
+  function renderSoundButton(){
+    const on = window.BMSound && BMSound.enabled;
+    const b = $("btnSound");
+    if (!window.BMSound){ b.classList.add("hidden"); return; }
+    b.classList.toggle("off", !on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    b.setAttribute("aria-label", on ? "音をけす" : "音をだす");
+  }
+  $("btnSound").addEventListener("click", ()=>{ BMSound.toggle(); renderSoundButton(); });
+  renderSoundButton();
 
   /* ---------- 初期化 ---------- */
   function renderTitleHero(){
