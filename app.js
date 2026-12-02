@@ -2453,10 +2453,68 @@
   $("btnNameCancel").addEventListener("click", closeNameModal);
   $("btnEditName").addEventListener("click", () => openNameModal(false));
 
+  /* ---------- こせい ずかん（個性の一覧） ----------
+     全部の個性を種類べつに見られる。自分の牧場で その個性を持っている子の数も出す */
+  const SKILL_CATS = [
+    { id: "all",  label: "ぜんぶ" },
+    { id: "atk",  label: "こうげき", types: ["doubleHit","crit","bonusFixedDamage","lowHpAtkBoost","everyNthBoost","ignoreDefense","wildVariance","stackingAtkBoost","instaKill","alwaysFirst"] },
+    { id: "def",  label: "まもり",   types: ["surviveFatal","reflectDamage","defBonus","dodgeChance","critImmune"] },
+    { id: "heal", label: "かいふく", types: ["lifesteal","regenOnTurn","healOnHitTaken"] },
+    { id: "foe",  label: "じゃま",   types: ["poisonOnHit","debuffOnHit","spdDownOnHit"] }
+  ];
+  function skillCat(ind){ return SKILL_CATS.find(c => c.types && c.types.includes(ind.type)) || SKILL_CATS[0]; }
+  let skillTab = "all", skillMark = [];
+  function openSkills(mark){
+    skillMark = mark || [];
+    skillTab = "all";
+    renderSkills();
+    $("skillModal").classList.remove("hidden");
+    const first = $("skillList").querySelector(".skill-row.mark");
+    if (first) first.scrollIntoView({ block: "center" });
+    else $("skillList").scrollTop = 0;
+  }
+  function renderSkills(){
+    $("skillTabs").innerHTML = SKILL_CATS.map(c =>
+      `<button type="button" class="gacha-tab${c.id === skillTab ? " on" : ""}" data-cat="${c.id}" role="tab" aria-selected="${c.id === skillTab}">${c.label}</button>`).join("");
+    // 牧場で その個性を持っている子の数
+    const owned = INDIVIDUALITIES.map(() => 0);
+    state.monsters.forEach(m => {
+      owned[m.individuality]++;
+      if (m.individuality2 != null) owned[m.individuality2]++;
+    });
+    const rows = INDIVIDUALITIES.map((ind, i) => ({ ind, i, cat: skillCat(ind) }))
+      .filter(r => skillTab === "all" || r.cat.id === skillTab);
+    const have = INDIVIDUALITIES.filter((_, i) => owned[i] > 0).length;
+    $("skillCount").textContent = `ぼくじょうで みつけた こせい ${have} / ${INDIVIDUALITIES.length}`;
+    $("skillList").innerHTML = rows.map(({ ind, i, cat }) => `<div class="skill-row${skillMark.includes(i) ? " mark" : ""}${owned[i] ? "" : " none"}">
+        <div class="skill-head"><b>${escapeHtml(ind.name)}</b><i class="skill-cat cat-${cat.id}">${cat.label}</i></div>
+        <p>${escapeHtml(ind.desc)}</p>
+        <small>${owned[i] ? `もっている子: ${owned[i]}ひき` : "まだ いない"}${skillMark.includes(i) ? " ・ この子の こせい" : ""}</small>
+      </div>`).join("");
+  }
+  $("skillTabs").addEventListener("click", e => {
+    const b = e.target.closest("[data-cat]");
+    if (!b) return;
+    skillTab = b.dataset.cat;
+    renderSkills();
+    $("skillList").scrollTop = 0;
+  });
+  $("btnSkills").addEventListener("click", () => openSkills());
+  $("btnDetailSkills").addEventListener("click", () => {
+    const m = detailMon;
+    openSkills(m ? [m.individuality, m.individuality2].filter(x => x != null) : []);
+  });
+  $("closeSkills").addEventListener("click", () => $("skillModal").classList.add("hidden"));
+  $("skillModal").addEventListener("click", e => { if (e.target.id === "skillModal") $("skillModal").classList.add("hidden"); });
+
   /* ---------- おしらせ（バランス調整・ルール変更・新しい機能） ----------
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-02-skills", date: "2026/12/02", title: "こせい ずかん が できました",
+      items: [
+        { tag: "new", text: "牧場の下の「こせい ずかん」で、ぜんぶで 23しゅるいの こせいを 見られます。くわしく画面の「ほかの こせいも 見る」からも ひらけます" }
+      ] },
     { id: "2026-12-02-balance", date: "2026/12/02", title: "バランス ちょうせい と あたらしい きのう",
       items: [
         { tag: "down", text: "ゴールドの「バトル開始から ため×2」を なくしました（ゴールドは HP・こうげき・すばやさ ×1.3 と 生まれつき個性2つ）" },

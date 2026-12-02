@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f1ecff">
 <title>バースデーモンスター</title>
 <!-- ホーム画面に追加したときのアイコンと名前 -->
-<link rel="manifest" href="manifest.json?v=202612021453">
+<link rel="manifest" href="manifest.json?v=202612021456">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612021453">
+<link rel="stylesheet" href="style.css?v=202612021456">
 </head>
 <body>
 <div id="app">
@@ -138,7 +138,10 @@
         <button class="btn-sub btn-google hidden" id="btnGoogleLogin">Googleでログインして ひきつぐ</button>
         <button class="btn-text hidden" id="btnLogout">ログアウト</button>
       </div>
-      <button type="button" class="btn-text" id="btnNews">おしらせ</button>
+      <div class="home-links">
+        <button type="button" class="link-chip" id="btnSkills">こせい ずかん</button>
+        <button type="button" class="link-chip" id="btnNews">おしらせ</button>
+      </div>
     </section>
 
     <!-- バトルメニュー（バトルタブを押すと最初に出る） -->
@@ -328,6 +331,17 @@
     <button type="button" class="invite-later" id="btnInviteLater">ことわる</button>
   </div>
 
+  <div id="skillModal" class="modal-overlay hidden">
+    <div class="modal-card skill-card" role="dialog" aria-modal="true" aria-labelledby="skillTitle">
+      <button class="modal-close" id="closeSkills" aria-label="とじる">×</button>
+      <h2 class="card-title center" id="skillTitle">こせい ずかん</h2>
+      <p class="mini center">どの子も 生まれつき こせいを 1つ もっていて、Lv.15で 2つめに めざめるよ。キラ・ゴールドは さいしょから 2つ!</p>
+      <div class="skill-tabs" id="skillTabs" role="tablist"></div>
+      <p class="skill-count mini center" id="skillCount"></p>
+      <div class="skill-list" id="skillList"></div>
+    </div>
+  </div>
+
   <div id="newsModal" class="modal-overlay hidden">
     <div class="modal-card news-card" role="dialog" aria-modal="true" aria-labelledby="newsTitle">
       <button class="modal-close" id="closeNews" aria-label="とじる">×</button>
@@ -442,6 +456,7 @@
         <span class="badge" id="detailIndiv"></span>
       </div>
       <p class="mini indiv-desc" id="detailIndivDesc"></p>
+      <div class="center"><button type="button" class="btn-text skills-link" id="btnDetailSkills">ほかの こせいも 見る</button></div>
       <p class="rarity-perk" id="detailRarityPerk"></p>
       <div class="stat-box">
         <div class="stat-row"><span class="stat-label">HP</span><span class="stat-track"><i class="c-hp" id="dHpBar"></i></span><span class="stat-val" id="dHp"></span></div>
@@ -481,9 +496,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <!-- ?v= はキャッシュ対策のバージョン番号。公開前に `node tools/bump-version.js` で、ここと version.json をまとめて上げる -->
-<script src="net.js?v=202612021453"></script>
-<script src="sound.js?v=202612021453"></script>
-<script src="outfits.js?v=202612021453"></script>
-<script src="app.js?v=202612021453"></script>
+<script src="net.js?v=202612021456"></script>
+<script src="sound.js?v=202612021456"></script>
+<script src="outfits.js?v=202612021456"></script>
+<script src="app.js?v=202612021456"></script>
 </body>
 </html>
