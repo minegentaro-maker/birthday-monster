@@ -772,3 +772,22 @@ svg.mon-svg.rarity-kira{
 /* まもるの連続使用不可 */
 .cmd-btn small{display:block; font-family:var(--font-body); font-weight:700; font-size:9.5px; line-height:1.2; margin-top:2px; text-shadow:none;}
 .actions .act-guard.locked{background:#e3dcf0; color:var(--ink-soft); text-shadow:none; opacity:1;}
+
+/* ==================== お気に入り ==================== */
+.fav-badge{
+  position:absolute; z-index:2; top:58px; right:10px; width:28px; height:26px;
+  display:flex; align-items:center; justify-content:center; transform:rotate(12deg);
+  filter:drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff) drop-shadow(0 2px 1px rgba(67,48,94,.3));
+}
+.fav-badge svg{width:100%; height:100%; fill:var(--pink); stroke:var(--ink); stroke-width:1.8; stroke-linejoin:round;}
+.fav-badge.small{top:4px; right:6px; width:20px; height:18px;}
+.pick{position:relative;}
+.mon-card.fav:not(.selected){background:var(--pink-soft); border-color:transparent;}
+
+.fav-btn{
+  display:inline-flex; align-items:center; gap:6px; margin-top:8px; min-height:40px; padding:6px 16px;
+  font-size:13px; background:#fff; border:2px solid var(--ink); box-shadow:var(--pop-sm);
+}
+.fav-btn svg{width:18px; height:17px; fill:#fff; stroke:var(--ink); stroke-width:2; stroke-linejoin:round;}
+.fav-btn.on{background:var(--pink-soft);}
+.fav-btn.on svg{fill:var(--pink);}

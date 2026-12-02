@@ -577,17 +577,31 @@
   }
   $("btnAdopt").addEventListener("click", ()=>adoptPending(true));
 
+  /* ---------- お気に入り（牧場で1匹だけ） ---------- */
+  const HEART_SVG = '<svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 20.5C6 16 2 12.4 2 8a5 5 0 0 1 10-1.2A5 5 0 0 1 22 8c0 4.4-4 8-10 12.5z"/></svg>';
+  function isFavorite(m){ return !!m && state.favoriteId === m.id; }
+  function favoriteMon(){ return state.monsters.find(m => m.id === state.favoriteId) || null; }
+  function toggleFavorite(m){
+    state.favoriteId = isFavorite(m) ? null : m.id;
+    saveData();
+    showToast(state.favoriteId ? `${m.nickname} を おきにいりに したよ` : "おきにいりを はずしたよ");
+    renderTitleHero();
+  }
+
   /* ---------- コレクション表示 ---------- */
   function renderCollection(){
     const grid = $("collectionGrid");
     grid.innerHTML = "";
     $("emptyMsg").style.display = state.monsters.length ? "none" : "block";
     $("collectionCount").textContent = state.monsters.length + "ひき";
-    state.monsters.forEach(m=>{
+    const fav = favoriteMon();
+    const ordered = fav ? [fav, ...state.monsters.filter(m => m !== fav)] : state.monsters;
+    ordered.forEach(m=>{
       const div = document.createElement("div");
-      div.className = "mon-card" + (m.id===selectedId ? " selected" : "");
+      div.className = "mon-card" + (m.id===selectedId ? " selected" : "") + (isFavorite(m) ? " fav" : "");
       div.innerHTML = `
         <button class="del" data-id="${m.id}" aria-label="${escapeHtml(m.nickname)} を手放す">×</button>
+        ${isFavorite(m) ? `<span class="fav-badge" title="おきにいり">${HEART_SVG}</span>` : ""}
         ${renderMonsterSvg(m, 84)}
         <div class="nm">${escapeHtml(m.nickname)}</div>
         <div class="lv"><b>Lv.${m.level}</b>${rarityOf(m) !== "normal" ? `<i class="rar rar-${rarityOf(m)}">${RARITIES[rarityOf(m)].label}</i>` : ""}<span>${indivName(m)}</span></div>
@@ -620,7 +634,8 @@
       });
       div.querySelector(".del").addEventListener("click", (e)=>{
         e.stopPropagation();
-        if (confirm(`${m.nickname} を牧場から手放す?`)){
+        if (confirm(`${m.nickname} を牧場から手放す?` + (isFavorite(m) ? "（おきにいりの子です）" : ""))){
+          if (isFavorite(m)) state.favoriteId = null;
           state.monsters = state.monsters.filter(x=>x.id!==m.id);
           if (selectedId===m.id) selectedId = state.monsters[0] ? state.monsters[0].id : null;
           saveData();
@@ -662,8 +677,24 @@
     fillStats("d", stats);
     $("dExp").textContent = m.level >= MAX_LEVEL ? "MAX" : `${m.exp} / ${m.level*30}`;
     $("dRecord").textContent = `${m.wins}勝 ${m.losses}敗`;
+    detailMon = m;
+    renderFavButton();
     $("monsterDetailModal").classList.remove("hidden");
   }
+  let detailMon = null;
+  function renderFavButton(){
+    const on = isFavorite(detailMon);
+    const b = $("btnFavorite");
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    b.innerHTML = HEART_SVG + (on ? "<span>おきにいり</span>" : "<span>おきにいりに する</span>");
+  }
+  $("btnFavorite").addEventListener("click", ()=>{
+    if (!detailMon) return;
+    toggleFavorite(detailMon);
+    renderFavButton();
+    if ($("screen-home").classList.contains("active")) renderCollection();
+  });
   $("closeMonsterDetail").addEventListener("click", ()=>{
     $("monsterDetailModal").classList.add("hidden");
   });
@@ -1514,7 +1545,7 @@
       b.type = "button";
       b.className = "pick" + (m.id === onlinePickId ? " on" : "");
       b.setAttribute("aria-pressed", m.id === onlinePickId ? "true" : "false");
-      b.innerHTML = `${renderMonsterSvg(m, 56)}<span class="pick-name">${escapeHtml(m.nickname)}</span>`;
+      b.innerHTML = `${isFavorite(m) ? `<span class="fav-badge small">${HEART_SVG}</span>` : ""}${renderMonsterSvg(m, 56)}<span class="pick-name">${escapeHtml(m.nickname)}</span>`;
       b.addEventListener("click", () => {
         onlinePickId = m.id;
         box.querySelectorAll(".pick").forEach(el => { el.classList.remove("on"); el.setAttribute("aria-pressed","false"); });
@@ -1531,7 +1562,8 @@
   function openOnlineModal(){
     if (!window.BMNet){ showToast("オンラインにつながっていないよ"); return; }
     if (!state.monsters.length){ showToast("まず「生み出す」で仲間を迎えてね"); return; }
-    onlinePickId = state.monsters.some(m => m.id === selectedId) ? selectedId : state.monsters[0].id;
+    onlinePickId = favoriteMon() ? state.favoriteId
+      : (state.monsters.some(m => m.id === selectedId) ? selectedId : state.monsters[0].id);
     renderPicker("onlinePicker");
     $("onlineStart").classList.remove("hidden");
     $("onlineWaiting").classList.add("hidden");
@@ -1675,9 +1707,10 @@
 
   /* ---------- 初期化 ---------- */
   function renderTitleHero(){
-    const heroMon = state.monsters.length
-      ? state.monsters[state.monsters.length - 1]
-      : generateMonster("titledemo_" + Date.now(), randomBirthday());
+    // お気に入り → いちばん新しい仲間 → まだいなければその場限りのデモ
+    const heroMon = favoriteMon()
+      || state.monsters[state.monsters.length - 1]
+      || generateMonster("titledemo_" + Date.now(), randomBirthday());
     $("titleHero").innerHTML = renderMonsterSvg(heroMon, 160);
   }
   renderTitleHero();
