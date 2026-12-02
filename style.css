@@ -947,3 +947,13 @@ header{position:sticky;}
 .mode-wild b{text-shadow:0 1.5px 0 rgba(67,48,94,.35);}
 .mode-online{background:var(--mint);}
 .mode-own{background:#fff;}
+
+/* ==================== 誕生日（年・月・日） ==================== */
+.bd-row{display:grid; grid-template-columns:1.5fr auto 1fr auto 1fr auto; align-items:center; gap:6px;}
+.bd-row span{font-weight:700; font-size:14px;}
+.bd-row select{
+  width:100%; min-height:50px; padding:10px 8px; font:inherit; font-size:16px; font-weight:700; color:var(--ink);
+  background:var(--lav-soft); border:var(--line); border-radius:14px; text-align:center; text-align-last:center;
+  -webkit-appearance:none; appearance:none;
+}
+.bd-row select:focus{background:#fff; box-shadow:0 0 0 4px var(--lemon); outline:none;}

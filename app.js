@@ -507,6 +507,39 @@
     });
   });
 
+  /* ---------- 誕生日の入力（年・月・日を別々に選ぶ） ----------
+     選んだ結果は、今までと同じ YYYY-MM-DD の形で #inputBirthday に入れる
+     （同じ名前と誕生日なら同じ子が生まれるしくみは変わらない） */
+  function fillSelect(sel, values, placeholder, keep){
+    sel.innerHTML = `<option value="">${placeholder}</option>` + values.map(v => `<option value="${v}">${v}</option>`).join("");
+    if (keep && values.includes(+keep)) sel.value = keep;
+  }
+  function daysIn(y, m){ return new Date(y || 2000, m, 0).getDate(); } // 年が未選択ならうるう年(2000)として29日まで出す
+  function setupBirthdayPicker(){
+    const thisYear = new Date().getFullYear();
+    const years = []; for (let y = thisYear; y >= 1900; y--) years.push(y);
+    fillSelect($("bdYear"), years, "----");
+    fillSelect($("bdMonth"), Array.from({length:12}, (_, i) => i + 1), "--");
+    updateBirthdayDays();
+    ["bdYear","bdMonth","bdDay"].forEach(id => $(id).addEventListener("change", ()=>{
+      if (id !== "bdDay") updateBirthdayDays();
+      syncBirthday();
+    }));
+  }
+  function updateBirthdayDays(){
+    const y = +$("bdYear").value, m = +$("bdMonth").value;
+    const n = m ? daysIn(y, m) : 31;
+    fillSelect($("bdDay"), Array.from({length:n}, (_, i) => i + 1), "--", $("bdDay").value);
+  }
+  function syncBirthday(){
+    const y = $("bdYear").value, m = $("bdMonth").value, d = $("bdDay").value;
+    $("inputBirthday").value = (y && m && d) ? `${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}` : "";
+  }
+  function resetBirthday(){
+    $("bdYear").value = ""; $("bdMonth").value = ""; updateBirthdayDays(); $("bdDay").value = ""; syncBirthday();
+  }
+  setupBirthdayPicker();
+
   /* ---------- 生成フロー ---------- */
   let pendingMonster = null;
 
@@ -596,7 +629,7 @@
     showToast(`${pendingMonster.nickname} が牧場に加わった!`);
     pendingMonster = null;
     $("inputName").value = "";
-    $("inputBirthday").value = "";
+    resetBirthday();
     if (goHome) showScreen("screen-home");
   }
   $("btnAdopt").addEventListener("click", ()=>adoptPending(true));
