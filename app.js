@@ -2033,7 +2033,7 @@
     document.querySelectorAll(".gacha-tab").forEach(b => b.classList.toggle("on", b.dataset.series === gachaSeries));
     $("gachaMachine").classList.toggle("cool", gachaSeries === "cool");
     $("gachaTitle").textContent = `${g.label}ガチャ`;
-    $("gachaRates").innerHTML = `N ${Math.round(g.rates.N*100)}% ・ R ${Math.round(g.rates.R*100)}% ・ SR ${Math.round(g.rates.SR*100)}% ・ SSR ${Math.round(g.rates.SSR*100)}%<br>もっている いしょうが でたら ${GACHA_DUP_REFUND}コイン もどるよ`;
+    $("gachaRates").innerHTML = `N ${Math.round(g.rates.N*100)}% ・ R ${Math.round(g.rates.R*100)}% ・ SR ${Math.round(g.rates.SR*100)}% ・ SSR ${Math.round(g.rates.SSR*100)}%<br>10れんの かくてい枠: SR ${100 - Math.round(BMOutfits.SURE_SSR_RATE*100)}% ・ SSR ${Math.round(BMOutfits.SURE_SSR_RATE*100)}%<br>もっている いしょうが でたら ${GACHA_DUP_REFUND}コイン もどるよ`;
     // レア度順（N→R→SR→SSR）、同じレア度の中は部位の順（どうぐは最後）
     const RANK = { N: 0, R: 1, SR: 2, SSR: 3 };
     const SLOT_ORDER = ["head", "face", "neck", "back", "hand", "feet"];
@@ -2813,6 +2813,10 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-03-sure", date: "2026/12/03", title: "10れんの かくてい枠の ちょうせい",
+      items: [
+        { tag: "down", text: "10れんの「SR いじょう かくてい」の 枠で SSR が でる かくりつを 10%に しました（これまでは かわいい 25%・かっこいい 約33%）。のこり 90% は SR です" }
+      ] },
     { id: "2026-12-03-towerfloors", date: "2026/12/03", title: "ぼうけんの塔に あたらしい かい",
       items: [
         { tag: "rule", text: "下1けたが 2・4・8 の かいは「レベル上限」: その かいの 数の レベルまでに そろえて たたかいます（41かいより上は Lv.40 まで）" },

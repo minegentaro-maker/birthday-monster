@@ -346,20 +346,25 @@
   }
 
   // ガチャ: レア度を確率で決めてから、そのガチャのそのレア度の中で均等に選ぶ
-  // minSR: true なら SR以上が確定（SR と SSR の比率は ふだんの確率のまま）
+  // 10れんの 確定枠（SR以上 確定）の SSR の確率。のこりは SR
+  const SURE_SSR_RATE = 0.10;
+  // minSR: true なら SR以上が確定（SSR 10%・SR 90%）
   function rollItem(series, opts){
     const g = GACHAS[series] || GACHAS.cute;
-    const keys = opts && opts.minSR ? ["SSR", "SR"] : ["SSR", "SR", "R", "N"];
-    const total = keys.reduce((a, k) => a + g.rates[k], 0);
-    let r = Math.random() * total, rarity = keys[keys.length - 1];
-    for (const k of keys){
-      if (r < g.rates[k]){ rarity = k; break; }
-      r -= g.rates[k];
+    let rarity = "N";
+    if (opts && opts.minSR){
+      rarity = Math.random() < SURE_SSR_RATE ? "SSR" : "SR";
+    } else {
+      let r = Math.random();
+      for (const k of ["SSR", "SR", "R", "N"]){
+        if (r < g.rates[k]){ rarity = k; break; }
+        r -= g.rates[k];
+      }
     }
     let pool = ITEMS.filter(it => it.series === (GACHAS[series] ? series : "cute") && it.rarity === rarity);
     if (!pool.length) pool = ITEMS.filter(it => it.series === series);
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
-  window.BMOutfits = { SLOTS, RARITY, GACHAS, ITEMS, BY_ID, renderLayers, rollItem };
+  window.BMOutfits = { SLOTS, RARITY, GACHAS, ITEMS, BY_ID, renderLayers, rollItem, SURE_SSR_RATE };
 })();
