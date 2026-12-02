@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f1ecff">
 <title>バースデーモンスター</title>
 <!-- ホーム画面に追加したときのアイコンと名前 -->
-<link rel="manifest" href="manifest.json?v=202612021515">
+<link rel="manifest" href="manifest.json?v=202612021529">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612021515">
+<link rel="stylesheet" href="style.css?v=202612021529">
 </head>
 <body>
 <div id="app">
@@ -121,6 +121,10 @@
           <span class="count-chip" id="collectionCount"></span>
         </div>
         <p class="mini hint" id="collectionHint">タップで選択・ダブルタップでステータス確認</p>
+        <div class="home-links">
+          <button type="button" class="link-chip" id="btnSkills"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 5.2c0-.5.4-.9.9-.9 2.9 0 5.4.7 7.6 2.2v13.6c-2.2-1.5-4.7-2.2-7.6-2.2-.5 0-.9-.4-.9-.9zM21.5 5.2c0-.5-.4-.9-.9-.9-2.9 0-5.4.7-7.6 2.2v13.6c2.2-1.5 4.7-2.2 7.6-2.2.5 0 .9-.4.9-.9z"/></svg>こせい ずかん</button>
+          <button type="button" class="link-chip" id="btnNews"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zM10 18a2 2 0 0 0 4 0z"/></svg>おしらせ</button>
+        </div>
         <div class="grid" id="collectionGrid"></div>
         <div class="empty" id="emptyMsg" style="display:none;">
           <p>まだ仲間がいないよ。<br>「生み出す」から最初の1匹を迎えよう!</p>
@@ -137,10 +141,6 @@
         <p class="mini" id="accountNote"></p>
         <button class="btn-sub btn-google hidden" id="btnGoogleLogin">Googleでログインして ひきつぐ</button>
         <button class="btn-text hidden" id="btnLogout">ログアウト</button>
-      </div>
-      <div class="home-links">
-        <button type="button" class="link-chip" id="btnSkills">こせい ずかん</button>
-        <button type="button" class="link-chip" id="btnNews">おしらせ</button>
       </div>
     </section>
 
@@ -496,9 +496,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <!-- ?v= はキャッシュ対策のバージョン番号。公開前に `node tools/bump-version.js` で、ここと version.json をまとめて上げる -->
-<script src="net.js?v=202612021515"></script>
-<script src="sound.js?v=202612021515"></script>
-<script src="outfits.js?v=202612021515"></script>
-<script src="app.js?v=202612021515"></script>
+<script src="net.js?v=202612021529"></script>
+<script src="sound.js?v=202612021529"></script>
+<script src="outfits.js?v=202612021529"></script>
+<script src="app.js?v=202612021529"></script>
 </body>
 </html>
