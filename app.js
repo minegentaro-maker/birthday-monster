@@ -483,7 +483,9 @@
   function showScreen(id){
     document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
     $(id).classList.add("active");
-    document.querySelectorAll(".tabbtn").forEach(b=>b.classList.toggle("active", b.dataset.screen===(id==="screen-reveal" ? "screen-create" : id)));
+    const tabOf = {"screen-reveal":"screen-create", "screen-battlemenu":"screen-battle"};
+    document.querySelectorAll(".tabbtn").forEach(b=>b.classList.toggle("active", b.dataset.screen===(tabOf[id] || id)));
+    if (id === "screen-battlemenu") renderBattleMenu();
     if (id === "screen-create") renderEggs();
     if (id === "screen-gacha") renderGacha();
     if (id === "screen-home"){
@@ -497,12 +499,10 @@
     btn.addEventListener("click", ()=>{
       // たまごを使って生まれた子は、迎えるボタンを押さずに画面を移っても牧場に入る（引き直し防止）
       if (pendingMonster) adoptPending(false);
-      if (btn.dataset.screen === "screen-battle" && !selectedId){
-        showToast("まず牧場で仲間を選んでね");
-        showScreen("screen-home");
+      if (btn.dataset.screen === "screen-battle"){
+        showScreen(battle && !battle.over ? "screen-battle" : "screen-battlemenu");
         return;
       }
-      if (btn.dataset.screen === "screen-battle" && !(battle && battle.online && !battle.over)) startBattle();
       showScreen(btn.dataset.screen);
     });
   });
@@ -727,8 +727,7 @@
   });
   $("btnGoBattle").addEventListener("click", ()=>{
     if (!selectedId){ showToast("仲間を選んでね"); return; }
-    startBattle();
-    showScreen("screen-battle");
+    showScreen(battle && !battle.over ? "screen-battle" : "screen-battlemenu");
   });
   function updateCollectionHint(){
     $("collectionHint").textContent = pickingOpponent
@@ -739,10 +738,11 @@
     $("collectionHint").classList.toggle("picking", pickingOpponent);
   }
   $("btnBattleVsOwn").addEventListener("click", ()=>{
-    if (!selectedId){ showToast("まず1匹目(自分)を選んでね"); return; }
+    if (!selectedId){ showToast("まず たたかう仲間を えらんでね"); return; }
     if (state.monsters.length < 2){ showToast("仲間が2匹以上いないと対戦できないよ"); return; }
     pickingOpponent = true;
-    updateCollectionHint();
+    showScreen("screen-home");
+    showToast("牧場で 対戦相手を タップしてね");
   });
   $("btnCancelPickOpponent").addEventListener("click", ()=>{
     pickingOpponent = false;
@@ -1299,7 +1299,7 @@
     showBattleResult();
   });
   $("btnBattleResult").addEventListener("click", ()=>{
-    showScreen("screen-home");
+    showScreen("screen-battlemenu");
   });
 
   /* =========================================================
@@ -1571,12 +1571,28 @@
     $("rematchBox").classList.add("hidden");
     $("btnRematch").classList.remove("hidden");
     $("btnLeaveRoom").textContent = "おわる";
-    showScreen("screen-home");
+    showScreen("screen-battlemenu");
+  });
+
+  /* ---------- バトルメニュー ---------- */
+  function renderBattleMenu(){
+    const has = state.monsters.length > 0;
+    $("battleMenuEmpty").classList.toggle("hidden", has);
+    $("battleMenuBody").classList.toggle("hidden", !has);
+    if (!has) return;
+    if (!state.monsters.some(m => m.id === selectedId)) selectedId = (favoriteMon() || state.monsters[0]).id;
+    onlinePickId = selectedId;
+    renderPicker("battlePicker", m => { selectedId = m.id; });
+  }
+  $("btnWildBattle").addEventListener("click", ()=>{
+    if (!selectedId) return;
+    startBattle();
+    showScreen("screen-battle");
   });
 
   /* ---------- 仲間えらび（オンライン対戦・連戦で使う） ---------- */
   let onlinePickId = null;
-  function renderPicker(containerId){
+  function renderPicker(containerId, onPick){
     const box = $(containerId);
     box.innerHTML = "";
     state.monsters.forEach(m => {
@@ -1589,6 +1605,7 @@
         onlinePickId = m.id;
         box.querySelectorAll(".pick").forEach(el => { el.classList.remove("on"); el.setAttribute("aria-pressed","false"); });
         b.classList.add("on"); b.setAttribute("aria-pressed","true");
+        if (onPick) onPick(m);
       });
       box.appendChild(b);
     });
@@ -1601,8 +1618,8 @@
   function openOnlineModal(){
     if (!window.BMNet){ showToast("オンラインにつながっていないよ"); return; }
     if (!state.monsters.length){ showToast("まず「生み出す」で仲間を迎えてね"); return; }
-    onlinePickId = favoriteMon() ? state.favoriteId
-      : (state.monsters.some(m => m.id === selectedId) ? selectedId : state.monsters[0].id);
+    onlinePickId = state.monsters.some(m => m.id === selectedId) ? selectedId
+      : (favoriteMon() ? state.favoriteId : state.monsters[0].id);
     renderPicker("onlinePicker");
     $("onlineStart").classList.remove("hidden");
     $("onlineWaiting").classList.add("hidden");

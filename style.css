@@ -933,3 +933,17 @@ header{position:sticky;}
 #colorModal .color-grid{gap:4px 4px; margin:8px 0;}
 #colorModal .swatch i{width:30px; height:30px;}
 #btnColorClose{margin-top:2px;}
+
+/* ==================== バトルメニュー ==================== */
+#screen-battlemenu .picker-label{text-align:left; margin-top:10px;}
+.battle-modes{display:flex; flex-direction:column; gap:12px;}
+.mode-btn{
+  display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left;
+  border-radius:22px; padding:14px 18px; min-height:68px; box-shadow:var(--pop);
+}
+.mode-btn b{font-family:var(--font-display); font-weight:400; font-size:16px;}
+.mode-btn span{font-family:var(--font-body); font-weight:700; font-size:11.5px; opacity:.85;}
+.mode-wild{background:var(--pink); color:#fff;}
+.mode-wild b{text-shadow:0 1.5px 0 rgba(67,48,94,.35);}
+.mode-online{background:var(--mint);}
+.mode-own{background:#fff;}
