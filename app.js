@@ -2078,25 +2078,107 @@
     machine.classList.remove("spin"); void machine.offsetWidth; machine.classList.add("spin");
     sfx("spin");
     machine.style.setProperty("--cap", BMOutfits.RARITY[RARITY_ORDER[best]].color);
-    setTimeout(()=>{
-      $("pull10Grid").innerHTML = results.map((r, i) => `<div class="p10 r-${r.item.rarity}" style="animation-delay:${i * 0.08}s">
+    setTimeout(()=>{ showPull10(results, refund); renderGacha(); }, 1100);
+  });
+
+  /* 10れんの演出: カプセル10こを並べて 1こずつ ひらく（タップ or「ぜんぶ ひらく」）。
+     SSR だけは カプセルが金色に光って長く ふるえ → 画面が光って 大きく発表する。
+     カプセルの色は中身と関係なく ランダム（ひらくまで わからない） */
+  const CAP_COLORS = ["#ffb3cc", "#a9d8ff", "#9fe8cf", "#ffe27a", "#cdbcff", "#ffc69e"];
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  let p10 = null, ssrBurstOn = false;
+  function showPull10(results, refund){
+    p10 = { results, refund, opened: results.map(() => false), auto: false };
+    $("pull10Grid").innerHTML = results.map((r, i) => `<button type="button" class="p10 closed r-${r.item.rarity}" data-i="${i}"
+        style="--cap:${CAP_COLORS[Math.floor(Math.random() * CAP_COLORS.length)]}; animation-delay:${i * 0.06}s" aria-label="カプセル ${i + 1}">
+        <span class="cap" aria-hidden="true"><i class="cap-top"></i><i class="cap-bot"></i></span>
+        <span class="p10-in">
           ${itemVisual(r.item, 56, "p10-img")}
           ${rarityChip(r.item.rarity)}
           <span class="p10-name">${escapeHtml(r.item.name)}</span>
           <span class="p10-tag${r.isNew || r.consumable ? " new" : ""}">${r.consumable ? "どうぐ" : (r.isNew ? "NEW!" : `+${GACHA_DUP_REFUND}`)}</span>
           ${r.guaranteed ? '<i class="p10-sure">かくてい</i>' : ""}
-        </div>`).join("");
-      const newCount = results.filter(r => r.isNew && !r.consumable).length;
-      $("pull10Note").textContent = `あたらしい いしょう ${newCount}こ` + (refund ? ` ・ もっていた ぶん ${refund}コイン もどったよ` : "");
-      $("pull10Overlay").classList.toggle("ssr", best === 3);
-      $("pull10Overlay").classList.remove("hidden");
-      fitItemIcons($("pull10Grid"));
-      sfx("pull" + RARITY_ORDER[best]);
-      renderGacha();
-    }, 1100);
+        </span>
+      </button>`).join("");
+    $("pull10Title").textContent = "カプセルを ひらこう!";
+    $("pull10Note").textContent = "タップで 1こずつ ひらけるよ";
+    $("pull10Note").className = "pull-note";
+    $("btnPull10All").classList.remove("hidden");
+    $("btnPull10Close").classList.add("hidden");
+    $("pull10Overlay").classList.remove("ssr");
+    $("pull10Overlay").classList.remove("hidden");
+    fitItemIcons($("pull10Grid"));
+  }
+  async function openP10(i){
+    if (!p10 || p10.opened[i]) return;
+    while (ssrBurstOn) await wait(100);
+    if (!p10 || p10.opened[i]) return;
+    p10.opened[i] = true;
+    const r = p10.results[i];
+    const cell = $("pull10Grid").querySelector(`[data-i="${i}"]`);
+    const ssr = r.item.rarity === "SSR";
+    cell.classList.add(ssr ? "charging" : "shaking");
+    if (ssr) sfx("spin");
+    await wait(ssr ? 1100 : 260);
+    if (ssr) await playSsrBurst(r.item);
+    cell.classList.remove("closed", "shaking", "charging");
+    cell.classList.add("open");
+    if (!ssr) sfx("pull" + r.item.rarity);
+    if (p10.opened.every(Boolean)) finishP10();
+  }
+  async function openAllP10(){
+    if (!p10 || p10.auto) return;
+    p10.auto = true;
+    $("btnPull10All").classList.add("hidden");
+    for (let i = 0; i < p10.results.length; i++){
+      if (!p10) return;
+      if (!p10.opened[i]){ await openP10(i); await wait(160); }
+    }
+  }
+  function finishP10(){
+    const results = p10.results;
+    const newCount = results.filter(r => r.isNew && !r.consumable).length;
+    $("pull10Title").textContent = "10れん けっか";
+    $("pull10Note").textContent = `あたらしい いしょう ${newCount}こ` + (p10.refund ? ` ・ もっていた ぶん ${p10.refund}コイン もどったよ` : "");
+    $("pull10Note").className = "pull-note" + (newCount ? " new" : "");
+    $("pull10Overlay").classList.toggle("ssr", results.some(r => r.item.rarity === "SSR"));
+    $("btnPull10All").classList.add("hidden");
+    $("btnPull10Close").classList.remove("hidden");
+  }
+  // SSR の特別演出（タップ、または しばらくすると もどる）
+  function playSsrBurst(item){
+    return new Promise(resolve => {
+      ssrBurstOn = true;
+      const box = $("ssrBurst");
+      $("ssrBurstItem").innerHTML = itemVisual(item, 170, "ssr-img");
+      $("ssrBurstName").textContent = item.name;
+      box.classList.remove("hidden", "go"); void box.offsetWidth; box.classList.add("go");
+      fitItemIcons($("ssrBurstItem"));
+      sfx("pullSSR");
+      const started = Date.now();
+      let done = false;
+      const finish = () => {
+        if (done) return; done = true;
+        box.removeEventListener("click", onTap);
+        box.classList.add("hidden");
+        ssrBurstOn = false;
+        resolve();
+      };
+      const onTap = () => { if (Date.now() - started > 700) finish(); };
+      box.addEventListener("click", onTap);
+      setTimeout(finish, 4000);
+    });
+  }
+  $("pull10Grid").addEventListener("click", e => {
+    const c = e.target.closest(".p10.closed");
+    if (c) openP10(Number(c.dataset.i));
   });
-  $("btnPull10Close").addEventListener("click", () => $("pull10Overlay").classList.add("hidden"));
-  $("pull10Overlay").addEventListener("click", e => { if (e.target.id === "pull10Overlay") $("pull10Overlay").classList.add("hidden"); });
+  $("btnPull10All").addEventListener("click", openAllP10);
+  $("btnPull10Close").addEventListener("click", () => { $("pull10Overlay").classList.add("hidden"); p10 = null; });
+  $("pull10Overlay").addEventListener("click", e => {
+    // ぜんぶ ひらいたあとだけ、外側タップで とじる
+    if (e.target.id === "pull10Overlay" && p10 && p10.opened.every(Boolean)){ $("pull10Overlay").classList.add("hidden"); p10 = null; }
+  });
 
   function closePull(){ $("pullOverlay").classList.add("hidden"); }
   $("btnPullClose").addEventListener("click", closePull);
@@ -2682,6 +2764,10 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-02-p10fx", date: "2026/12/02", title: "10れんに カプセル演出",
+      items: [
+        { tag: "new", text: "10れんガチャは カプセル10こを 1こずつ ひらけるように なりました。SSR の ときは とくべつな 演出が あるよ!" }
+      ] },
     { id: "2026-12-02-maxreward", date: "2026/12/02", title: "Lv.MAX ごほうび",
       items: [
         { tag: "new", text: "仲間が Lv.50（MAX）に なると、ごほうびに 400コイン もらえます（1ぴきにつき 1かい）。もう Lv.50 の子の ぶんも もらえます" }

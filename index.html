@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f1ecff">
 <title>バースデーモンスター</title>
 <!-- ホーム画面に追加したときのアイコンと名前 -->
-<link rel="manifest" href="manifest.json?v=202612021605">
+<link rel="manifest" href="manifest.json?v=202612021611">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612021605">
+<link rel="stylesheet" href="style.css?v=202612021611">
 </head>
 <body>
 <div id="app">
@@ -417,7 +417,19 @@
       <h2 class="pull10-title" id="pull10Title">10れん けっか</h2>
       <div class="pull10-grid" id="pull10Grid"></div>
       <p class="pull-note" id="pull10Note"></p>
-      <button class="btn-main" id="btnPull10Close">とじる</button>
+      <button class="btn-main" id="btnPull10All">ぜんぶ ひらく</button>
+      <button class="btn-main hidden" id="btnPull10Close">とじる</button>
+    </div>
+  </div>
+
+  <div id="ssrBurst" class="ssr-burst hidden" role="dialog" aria-modal="true" aria-labelledby="ssrBurstName">
+    <span class="ssr-rays" aria-hidden="true"></span>
+    <span class="ssr-flash" aria-hidden="true"></span>
+    <div class="ssr-body">
+      <p class="ssr-label">SSR!!</p>
+      <div class="ssr-item" id="ssrBurstItem"></div>
+      <p class="ssr-name" id="ssrBurstName"></p>
+      <p class="ssr-tap">タップで つづける</p>
     </div>
   </div>
 
@@ -526,9 +538,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <!-- ?v= はキャッシュ対策のバージョン番号。公開前に `node tools/bump-version.js` で、ここと version.json をまとめて上げる -->
-<script src="net.js?v=202612021605"></script>
-<script src="sound.js?v=202612021605"></script>
-<script src="outfits.js?v=202612021605"></script>
-<script src="app.js?v=202612021605"></script>
+<script src="net.js?v=202612021611"></script>
+<script src="sound.js?v=202612021611"></script>
+<script src="outfits.js?v=202612021611"></script>
+<script src="app.js?v=202612021611"></script>
 </body>
 </html>
