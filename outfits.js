@@ -255,6 +255,36 @@
           <path d="M-3 -8 L2 -4 M-1 -9 L4 -6" stroke="#ff6f9f" stroke-width="1.6" stroke-linecap="round"/></g>`;
         return shoe(60 - g, true) + shoe(60 + g, false);
       } },
+    { id: "loafers", slot: "feet", series: "cool", rarity: "N", name: "ローファー",
+      draw: (y, gap) => {
+        const g = gap != null ? gap : 16;
+        const shoe = (x, flip) => `<g transform="translate(${x} ${y}) scale(${flip ? -1 : 1} 1)">
+          <path d="M-9 -3 Q-9 -9 -2 -9 L4 -8 Q6 -3 11 -2 Q14 -1 14 2 Q14 5 10 5 L-7 5 Q-10 5 -10 2 Z" fill="#8a5a3a" ${S}/>
+          <path d="M-2 -6 Q3 -6 6 -3" stroke="#c99466" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+          <circle cx="2" cy="-5.5" r="1.6" fill="#ffd84a"/>
+          <path d="M-4 -7 Q-3 -8 0 -8" stroke="#fff" stroke-width="1.4" stroke-linecap="round" opacity=".5"/></g>`;
+        return shoe(60 - g, true) + shoe(60 + g, false);
+      } },
+    { id: "geta", slot: "feet", series: "cool", rarity: "N", name: "げた",
+      draw: (y, gap) => {
+        const g = gap != null ? gap : 16;
+        const geta = x => `<g transform="translate(${x} ${y})">
+          <rect x="-4.5" y="3" width="3.4" height="6" rx="1" fill="#b8814a" ${S}/>
+          <rect x="4" y="3" width="3.4" height="6" rx="1" fill="#b8814a" ${S}/>
+          <rect x="-8" y="-1" width="19" height="5" rx="2" fill="#e9b97c" ${S}/>
+          <path d="M-6 -1 Q1.5 -9 9 -1 M1.5 -6 L1.5 -1" stroke="#e8457d" stroke-width="2.4" fill="none" stroke-linecap="round"/></g>`;
+        return geta(60 - g - 1) + geta(60 + g - 2);
+      } },
+    { id: "rollerskates", slot: "feet", series: "cool", rarity: "R", name: "ローラースケート",
+      draw: (y, gap) => {
+        const g = gap != null ? gap : 16;
+        const skate = (x, flip) => `<g transform="translate(${x} ${y - 4}) scale(${flip ? -1 : 1} 1)">
+          <path d="M-8 -9 Q-8 -14 -2 -14 L3 -14 Q4 -6 10 -5 Q13 -4 13 0 L13 3 L-9 3 L-9 -2 Z" fill="#ffb3cc" ${S}/>
+          <path d="M-8 -6 L3 -6" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>
+          <rect x="-10" y="2" width="24" height="3.5" rx="1.5" fill="#43305e"/>
+          <circle cx="-5" cy="8" r="3.4" fill="#ffd84a" ${S}/><circle cx="9" cy="8" r="3.4" fill="#ffd84a" ${S}/></g>`;
+        return skate(60 - g, true) + skate(60 + g, false);
+      } },
 
     /* ---------- どうぐ（使うとなくなる） ---------- */
     { id: "colorspray", slot: null, kind: "consumable", series: "cool", rarity: "N", name: "いろかえスプレー",
