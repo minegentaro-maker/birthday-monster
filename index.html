@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f1ecff">
 <title>バースデーモンスター</title>
 <!-- ホーム画面に追加したときのアイコンと名前 -->
-<link rel="manifest" href="manifest.json?v=202612021247">
+<link rel="manifest" href="manifest.json?v=202612021251">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612021247">
+<link rel="stylesheet" href="style.css?v=202612021251">
 </head>
 <body>
 <div id="app">
@@ -170,6 +170,18 @@
           <button type="button" class="gacha-tab on" data-series="cute">かわいい</button>
           <button type="button" class="gacha-tab" data-series="cool">かっこいい</button>
         </div>
+        <!-- ピックアップ: そのガチャのSSRを順番に見せる看板（確率は変えない） -->
+        <button type="button" class="pickup" id="pickup" aria-label="ピックアップ（タップで つぎへ）">
+          <span class="pickup-rays" aria-hidden="true"></span>
+          <span class="pickup-label">ピックアップ</span>
+          <span class="pickup-art" id="pickupArt"></span>
+          <span class="pickup-info">
+            <i class="ochip ochip-SSR">SSR</i>
+            <b class="pickup-name" id="pickupName"></b>
+            <span class="pickup-wear" id="pickupWear"></span>
+          </span>
+          <span class="pickup-dots" id="pickupDots" aria-hidden="true"></span>
+        </button>
         <div class="gacha-machine" id="gachaMachine" aria-hidden="true">
           <svg viewBox="0 0 160 190">
             <g stroke="#43305e" stroke-width="3" stroke-linejoin="round">
@@ -396,9 +408,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <!-- ?v= はキャッシュ対策のバージョン番号。公開前に `node tools/bump-version.js` で、ここと version.json をまとめて上げる -->
-<script src="net.js?v=202612021247"></script>
-<script src="sound.js?v=202612021247"></script>
-<script src="outfits.js?v=202612021247"></script>
-<script src="app.js?v=202612021247"></script>
+<script src="net.js?v=202612021251"></script>
+<script src="sound.js?v=202612021251"></script>
+<script src="outfits.js?v=202612021251"></script>
+<script src="app.js?v=202612021251"></script>
 </body>
 </html>

@@ -1839,8 +1839,41 @@
   }));
   function rarityChip(r){ return `<i class="ochip ochip-${r}">${r}</i>`; }
 
+  /* ---------- ピックアップ（SSRを順番に見せる看板） ---------- */
+  const PICKUP_INTERVAL_MS = 3000;
+  let pickupIndex = 0, pickupTimer = null, pickupSeries = null;
+  function pickupItems(){ return BMOutfits.ITEMS.filter(it => it.series === gachaSeries && it.rarity === "SSR"); }
+  function showPickup(){
+    const items = pickupItems();
+    if (!items.length){ $("pickup").classList.add("hidden"); return; }
+    $("pickup").classList.remove("hidden");
+    $("pickup").classList.toggle("cool", gachaSeries === "cool");
+    const it = items[pickupIndex % items.length];
+    const art = $("pickupArt");
+    art.innerHTML = itemVisual(it, 110, "pickup-img");
+    art.classList.remove("pop"); void art.offsetWidth; art.classList.add("pop");
+    $("pickupName").textContent = it.name;
+    const mon = previewMon();
+    $("pickupWear").innerHTML = it.slot ? `${renderMonsterSvg(wearing(mon, it.id), 40)}<small>${escapeHtml(mon.nickname)}が きると</small>` : "";
+    $("pickupDots").innerHTML = items.map((_, i) => `<i class="${i === pickupIndex % items.length ? "on" : ""}"></i>`).join("");
+    fitItemIcons(art);
+  }
+  function startPickup(){
+    if (pickupSeries !== gachaSeries){ pickupSeries = gachaSeries; pickupIndex = 0; }
+    showPickup();
+    clearInterval(pickupTimer);
+    pickupTimer = setInterval(()=>{
+      // ガチャ画面を見ていないときは止めておく
+      if (!$("screen-gacha").classList.contains("active")){ clearInterval(pickupTimer); pickupTimer = null; return; }
+      pickupIndex++;
+      showPickup();
+    }, PICKUP_INTERVAL_MS);
+  }
+  $("pickup").addEventListener("click", ()=>{ pickupIndex++; startPickup(); });
+
   function renderGacha(){
     $("coinCount").textContent = state.coins;
+    startPickup();
     const g = BMOutfits.GACHAS[gachaSeries];
     document.querySelectorAll(".gacha-tab").forEach(b => b.classList.toggle("on", b.dataset.series === gachaSeries));
     $("gachaMachine").classList.toggle("cool", gachaSeries === "cool");
