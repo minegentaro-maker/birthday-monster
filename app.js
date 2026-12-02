@@ -1875,38 +1875,56 @@
   /* ---------- いろかえスプレー ---------- */
   let colorMon = null;
   function sprayCount(){ return state.wardrobe.colorspray || 0; }
+  // colorPreview: 見本として選んでいる色（スプレーは「このいろに する」で決めたときだけ使う）
+  let colorPreview = null;
+  function currentColor(mon){ return COLOR_CHOICES[mon.colorOverride] ? mon.colorOverride : null; }
   function openColor(mon){
     colorMon = mon;
+    colorPreview = currentColor(mon);
     renderColor();
     $("colorModal").classList.remove("hidden");
   }
   function renderColor(){
     const mon = colorMon;
-    $("colorSvg").innerHTML = renderMonsterSvg(mon, 110);
+    // 見本は、えらんでいる色で表示する（まだ決まっていない）
+    const preview = Object.assign({}, mon, { colorOverride: colorPreview == null ? undefined : colorPreview });
+    $("colorSvg").innerHTML = renderMonsterSvg(preview, 110);
     $("colorLeft").textContent = `いろかえスプレー のこり ${sprayCount()}こ`;
     const cells = COLOR_CHOICES.map((c, i) => {
       const pal = familyPalette(c);
-      return `<button type="button" class="swatch${mon.colorOverride === i ? " on" : ""}" data-i="${i}" title="${c.name}">
+      return `<button type="button" class="swatch${colorPreview === i ? " on" : ""}" data-i="${i}" title="${c.name}">
         <i style="background:radial-gradient(circle at 35% 30%, ${pal.c2}, ${pal.c1} 55%, ${pal.dark})"></i><span>${c.name}</span></button>`;
     });
-    cells.push(`<button type="button" class="swatch reset${mon.colorOverride == null ? " on" : ""}" data-i=""><i></i><span>もとの いろ</span></button>`);
+    cells.push(`<button type="button" class="swatch reset${colorPreview == null ? " on" : ""}" data-i=""><i></i><span>もとの いろ</span></button>`);
     $("colorGrid").innerHTML = cells.join("");
     $("colorGrid").querySelectorAll(".swatch").forEach(b => b.addEventListener("click", ()=>{
-      const i = b.dataset.i;
-      if (i === ""){
-        // もとの色にもどすのは無料
-        delete mon.colorOverride;
-      } else {
-        if (mon.colorOverride === +i) return;
-        if (sprayCount() <= 0){ sfx("error"); showToast("いろかえスプレーが ないよ。かっこいいガチャで ひこう!"); return; }
-        state.wardrobe.colorspray--;
-        mon.colorOverride = +i;
-        showToast(`${COLOR_CHOICES[+i].name}いろに なったよ!`);
-      }
-      saveData();
+      colorPreview = b.dataset.i === "" ? null : +b.dataset.i;
       renderColor();
     }));
+    // 決定ボタン: 今の色と同じ／もとの色に戻す（無料）／スプレーを使う／スプレーが足りない
+    const btn = $("btnColorApply");
+    const same = colorPreview === currentColor(mon);
+    btn.disabled = same || (colorPreview != null && sprayCount() <= 0);
+    btn.innerHTML = same ? "いまの いろだよ"
+      : colorPreview == null ? "もとの いろに もどす <small>むりょう</small>"
+      : sprayCount() <= 0 ? "スプレーが たりないよ"
+      : `${COLOR_CHOICES[colorPreview].name}に する <small>スプレー1こ</small>`;
   }
+  $("btnColorApply").addEventListener("click", ()=>{
+    const mon = colorMon;
+    if (!mon || colorPreview === currentColor(mon)) return;
+    if (colorPreview == null){
+      delete mon.colorOverride; // もとの色にもどすのは無料
+      showToast("もとの いろに もどったよ");
+    } else {
+      if (sprayCount() <= 0){ sfx("error"); showToast("いろかえスプレーが ないよ。かっこいいガチャで ひこう!"); return; }
+      state.wardrobe.colorspray--;
+      mon.colorOverride = colorPreview;
+      showToast(`${COLOR_CHOICES[colorPreview].name}いろに なったよ!`);
+    }
+    saveData();
+    renderColor();
+  });
   function closeColor(){
     $("colorModal").classList.add("hidden");
     if (colorMon && !$("monsterDetailModal").classList.contains("hidden")) showMonsterDetail(colorMon);
@@ -1916,7 +1934,7 @@
   }
   $("btnColor").addEventListener("click", ()=>{ if (detailMon) openColor(detailMon); });
   $("closeColor").addEventListener("click", closeColor);
-  $("btnColorDone").addEventListener("click", closeColor);
+  $("btnColorClose").addEventListener("click", closeColor);
   $("colorModal").addEventListener("click", e => { if (e.target.id === "colorModal") closeColor(); });
 
   /* ---------- きせかえ ---------- */

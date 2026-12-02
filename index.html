@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f1ecff">
 <title>バースデーモンスター</title>
 <!-- ホーム画面に追加したときのアイコンと名前 -->
-<link rel="manifest" href="manifest.json?v=202612021212">
+<link rel="manifest" href="manifest.json?v=202612021217">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612021212">
+<link rel="stylesheet" href="style.css?v=202612021217">
 </head>
 <body>
 <div id="app">
@@ -286,11 +286,12 @@
     <div class="modal-card dress-card" role="dialog" aria-modal="true" aria-labelledby="colorTitle">
       <button class="modal-close" id="closeColor" aria-label="とじる">×</button>
       <h2 class="card-title center" id="colorTitle">いろをかえる</h2>
-      <div class="mon-stage" id="colorSvg" style="height:140px; margin-top:10px;"></div>
+      <div class="mon-stage" id="colorSvg" style="height:118px; margin-top:8px;"></div>
       <p class="color-left" id="colorLeft"></p>
       <div class="color-grid" id="colorGrid"></div>
-      <p class="mini center">いろを かえると スプレーを 1こ つかうよ。「もとの いろ」に もどすのは むりょう</p>
-      <button class="btn-main" id="btnColorDone">できた!</button>
+      <p class="mini center">いろを タップすると みほんが かわるよ。きめたときだけ スプレーを 1こ つかうよ（「もとの いろ」に もどすのは むりょう）</p>
+      <button class="btn-main" id="btnColorApply">いまの いろだよ</button>
+      <button class="btn-text" id="btnColorClose">とじる</button>
     </div>
   </div>
 
@@ -374,9 +375,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <!-- ?v= はキャッシュ対策のバージョン番号。公開前に `node tools/bump-version.js` で、ここと version.json をまとめて上げる -->
-<script src="net.js?v=202612021212"></script>
-<script src="sound.js?v=202612021212"></script>
-<script src="outfits.js?v=202612021212"></script>
-<script src="app.js?v=202612021212"></script>
+<script src="net.js?v=202612021217"></script>
+<script src="sound.js?v=202612021217"></script>
+<script src="outfits.js?v=202612021217"></script>
+<script src="app.js?v=202612021217"></script>
 </body>
 </html>

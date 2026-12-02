@@ -927,3 +927,9 @@ header{position:sticky;}
 }
 .update-bar button{min-height:34px; padding:4px 14px; font-size:13px; background:var(--pink); color:#fff; border:2px solid var(--ink); box-shadow:none;}
 .update-bar .update-later{width:30px; min-height:30px; padding:0; background:#fff; color:var(--ink); font-family:var(--font-body); font-weight:900;}
+#btnColorApply:disabled{background:#e3dcf0; color:var(--ink-soft); text-shadow:none; opacity:1;}
+#btnColorApply{margin-top:12px;}
+#btnColorApply small{display:block; font-family:var(--font-body); font-weight:900; font-size:11px; line-height:1.2; opacity:.9;}
+#colorModal .color-grid{gap:4px 4px; margin:8px 0;}
+#colorModal .swatch i{width:30px; height:30px;}
+#btnColorClose{margin-top:2px;}
