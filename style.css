@@ -768,3 +768,7 @@ svg.mon-svg.rarity-kira{
 
 .rarity-perk{text-align:center; margin:6px 0 0; font-family:var(--font-display); font-size:12px; color:#c9930a;}
 .rarity-perk:empty{display:none;}
+
+/* まもるの連続使用不可 */
+.cmd-btn small{display:block; font-family:var(--font-body); font-weight:700; font-size:9.5px; line-height:1.2; margin-top:2px; text-shadow:none;}
+.actions .act-guard.locked{background:#e3dcf0; color:var(--ink-soft); text-shadow:none; opacity:1;}

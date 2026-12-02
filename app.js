@@ -912,8 +912,18 @@
     }
     return totalDmg;
   }
+  // 自分が操作している側（オンラインのゲストは battle.enemy）
+  function myCtx(){
+    return battle && battle.online && battle.online.role === "guest" ? battle.enemy : battle.player;
+  }
   function setActionsEnabled(enabled){
     ["actAttack","actCharge","actGuard","actRun"].forEach(id => { $(id).disabled = !enabled; });
+    // まもるは2ターン続けて選べない
+    const locked = !!(battle && myCtx() && myCtx().lastCmd === "guard");
+    const g = $("actGuard");
+    g.classList.toggle("locked", locked);
+    g.innerHTML = locked ? "まもる<small>つづけて つかえない</small>" : "まもる";
+    if (locked) g.disabled = true;
   }
   const ATTACK_ANIM_MS = 220;
   function clearAttackAnim(stage){
@@ -954,10 +964,12 @@
   // 相手の作戦: 基本はこうげき多め。自分がためていれば撃つ、相手がためていれば割り込みを狙う
   function enemyChooseCommand(){
     const me = battle.enemy, foe = battle.player;
-    if (me.charge) return Math.random() < 0.8 ? "attack" : "guard";
+    const canGuard = me.lastCmd !== "guard"; // まもるは2ターン続けて選べない
+    if (me.charge) return (!canGuard || Math.random() < 0.8) ? "attack" : "guard";
     let w = {attack:50, charge:25, guard:25};
-    if (foe.charge) w = {attack:65, charge:15, guard:20}; // ためこうげきはまもれないので撃ち合う
+    if (foe.charge) w = {attack:35, charge:15, guard:50}; // ためこうげきは まもれば止められる
     if (me.hp / me.maxHp < 0.3) w.guard += 15;
+    if (!canGuard) w.guard = 0;
     const total = w.attack + w.charge + w.guard;
     let r = Math.random() * total;
     for (const k of ["attack","charge","guard"]){ if ((r -= w[k]) < 0) return k; }
@@ -1001,6 +1013,13 @@
   // pCmd = battle.player のコマンド、eCmd = battle.enemy のコマンド
   function runRound(pCmd, eCmd){
     const cmds = {player: pCmd, enemy: eCmd};
+    // まもるの連続使用は不可。万一送られてきても、両方の端末で同じように こうげき に置きかえる
+    ["player","enemy"].forEach(side => {
+      const c = side === "player" ? battle.player : battle.enemy;
+      if (cmds[side] === "guard" && c.lastCmd === "guard") cmds[side] = "attack";
+      c.lastCmd = cmds[side];
+    });
+    pCmd = cmds.player; eCmd = cmds.enemy;
     const ctxOf = side => side === "player" ? battle.player : battle.enemy;
     const foeOf = side => side === "player" ? "enemy" : "player";
     const order = turnOrder();
