@@ -917,3 +917,13 @@ header{position:sticky;}
 .swatch.reset i{background:repeating-conic-gradient(#e6deff 0 25%, #fff 0 50%) 0 0/12px 12px;}
 .swatch.on{background:var(--lemon-soft); border-color:var(--ink);}
 #colorModal{z-index:65;}
+
+/* ==================== 新しいバージョンのお知らせ ==================== */
+.update-bar{
+  position:fixed; left:50%; top:calc(10px + env(safe-area-inset-top)); transform:translateX(-50%); z-index:150;
+  display:flex; align-items:center; gap:8px; width:max-content; max-width:calc(100% - 24px);
+  padding:6px 6px 6px 14px; background:var(--lemon); border:var(--line); border-radius:999px; box-shadow:var(--pop-sm);
+  font-family:var(--font-display); font-size:12.5px; animation:toastIn .35s cubic-bezier(.3,1.6,.6,1);
+}
+.update-bar button{min-height:34px; padding:4px 14px; font-size:13px; background:var(--pink); color:#fff; border:2px solid var(--ink); box-shadow:none;}
+.update-bar .update-later{width:30px; min-height:30px; padding:0; background:#fff; color:var(--ink); font-family:var(--font-body); font-weight:900;}

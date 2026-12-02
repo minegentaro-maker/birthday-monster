@@ -1981,6 +1981,41 @@
   $("btnSound").addEventListener("click", ()=>{ BMSound.toggle(); renderSoundButton(); });
   renderSoundButton();
 
+  /* ---------- 新しいバージョンのお知らせ ----------
+     ホーム画面のアプリやスマホのブラウザは、古いページを使い回すことがある。
+     開いたとき・アプリに戻ってきたときに version.json を（使い回しなしで）確認し、
+     自分（app.js?v=番号）より新しければ「こうしん」ボタンを出す */
+  const APP_VERSION = (() => {
+    const me = document.querySelector('script[src*="app.js"]');
+    const m = me && me.getAttribute("src").match(/[?&]v=(\d+)/);
+    return m ? m[1] : null;
+  })();
+  let updateShown = false;
+  function checkForUpdate(){
+    if (!APP_VERSION || updateShown || location.protocol === "file:") return;
+    fetch("version.json?t=" + Date.now(), { cache: "no-store" })
+      .then(r => r.ok ? r.json() : null)
+      .then(j => {
+        if (!j || !j.version || j.version === APP_VERSION) return;
+        if (Number(j.version) < Number(APP_VERSION)) return; // 配信側がまだ古い場合は何もしない
+        updateShown = true;
+        $("updateBar").classList.remove("hidden");
+        $("btnUpdate").dataset.v = j.version;
+      })
+      .catch(() => {}); // オフラインなどは気にしない
+  }
+  $("btnUpdate").addEventListener("click", ()=>{
+    saveData();
+    flushCloudSave();
+    // URLを変えて読み込むと、使い回しの古いページではなく最新のページを取りに行く
+    const u = new URL(location.href);
+    u.searchParams.set("v", $("btnUpdate").dataset.v || Date.now());
+    location.replace(u.toString());
+  });
+  $("btnUpdateLater").addEventListener("click", ()=> $("updateBar").classList.add("hidden"));
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkForUpdate(); });
+  setTimeout(checkForUpdate, 1500);
+
   /* ---------- 初期化 ---------- */
   function renderTitleHero(){
     // お気に入り → いちばん新しい仲間 → まだいなければその場限りのデモ
