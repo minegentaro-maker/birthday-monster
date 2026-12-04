@@ -1413,3 +1413,15 @@ html, body, button, a, input, select, label, .mon-card, .pick{touch-action:manip
 .raid-drop-img{width:90px; height:90px; display:flex; align-items:center; justify-content:center;}
 .raid-drop-img svg{width:90px; height:90px; overflow:visible; filter:var(--sticker);}
 .raid-drop p{margin:0; font-weight:900;}
+
+/* レイド: 予告・ダメージ */
+.raid-boss-hp{position:relative; overflow:visible !important;}
+.raid-boss-hp i{border-radius:999px;}
+.raid-boss-dmg{position:absolute; right:6px; top:-24px; font-family:var(--font-display); font-size:18px; color:#e8364f; -webkit-text-stroke:2px #fff; paint-order:stroke fill;}
+.raid-boss-dmg.pop, .raid-dmg{animation:dmgPop .9s ease-out both;}
+@keyframes dmgPop{0%{transform:translateY(6px) scale(.6); opacity:0;} 25%{transform:translateY(-4px) scale(1.15); opacity:1;} 100%{transform:none; opacity:1;}}
+.raid-mem{position:relative;}
+.raid-dmg{position:absolute; top:2px; right:4px; font-family:var(--font-display); font-size:13px; color:#e8364f; -webkit-text-stroke:1.5px #fff; paint-order:stroke fill;}
+.raid-intent{margin:4px 0; padding:6px 10px; font-size:12.5px; font-weight:900; background:var(--lemon-soft); border:2px solid var(--ink); border-radius:14px;}
+.raid-intent b{font-family:var(--font-display); font-weight:400; color:#c2304a; margin-right:4px;}
+.raid-last{margin:2px 0; font-size:11.5px; font-weight:900; color:var(--ink-soft);}

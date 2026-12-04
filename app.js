@@ -1145,21 +1145,21 @@
       defCtx.hp -= extra;
       logMsg(`${atkCtx.mon.nickname} の ほのおの いき! ${extra}の ダメージ!`);
     }
-    if (hasSpecial(atkCtx, "burn") && totalDmg > 0 && !defCtx.burn && defCtx.hp > 0 && battleRand() < atkCtx.special.chance){
+    if (hasSpecial(atkCtx, "burn") && !defCtx.immune && totalDmg > 0 && !defCtx.burn && defCtx.hp > 0 && battleRand() < atkCtx.special.chance){
       defCtx.burn = atkCtx.special.ratio;
       logMsg(`${defCtx.mon.nickname} は やけどを おった!`);
     }
     const poisonTrait = findIndiv(atkCtx.mon, "poisonOnHit");
-    if (poisonTrait && !defCtx.poison && battleRand() < poisonTrait.chance){
+    if (poisonTrait && !defCtx.immune && !defCtx.poison && battleRand() < poisonTrait.chance){
       defCtx.poison = {ratio: poisonTrait.ratio, growing: !!poisonTrait.growing};
       logMsg(`${defCtx.mon.nickname} は 状態異常になった!`);
     }
     const debuffTrait = findIndiv(atkCtx.mon, "debuffOnHit");
-    if (debuffTrait){
+    if (debuffTrait && !defCtx.immune){
       defCtx.nextAtkDebuff = debuffTrait.ratio;
     }
     const spdDown = findIndiv(atkCtx.mon, "spdDownOnHit");
-    if (spdDown && defCtx.hp > 0 && battleRand() < spdDown.chance){
+    if (spdDown && !defCtx.immune && defCtx.hp > 0 && battleRand() < spdDown.chance){
       defCtx.stats.spd = Math.max(1, Math.round(defCtx.stats.spd * (1 - spdDown.ratio)));
       logMsg(`${defCtx.mon.nickname} の すばやさが さがった!`);
     }
@@ -3442,7 +3442,7 @@
   const RAID_TURNS = 20, RAID_TIMEOUT_MS = 60 * 1000, RAID_COIN = 400, RAID_DROP = 0.2;
   const RAID_BOSSES = {
     ryuou: { name: "りゅうおう", item: "ryuoucrown", recommend: "おすすめ: Lv.40 いじょう ×3〜4人",
-      hpPerMember: 4500, atk: 1150, spd: 650, defPct: 36, indiv: 17 }   // ふつうの Lv50 が 4人で 4回に1回くらい 勝てる つよさ
+      hpPerMember: 7000, atk: 1500, spd: 650, defPct: 45, indiv: 17 }   // つよい子 4人で 6わりくらい 勝てる（ためしの 自動対戦で 調整）
   };
   function raidBossMon(id){
     const b = RAID_BOSSES[id];
@@ -3491,17 +3491,22 @@
     const party = mems.map(m => { const c = makeCtx(m.mon, effectiveStats(m.mon)); c.uid = m.uid; c.name = m.name; c.left = !!m.left; return c; });
     const bossStats = { hp: boss.hpPerMember * Math.max(2, party.length), atk: boss.atk, spd: boss.spd, defPct: boss.defPct };
     const B = makeCtx(raidBossMon(room.boss), bossStats);
+    B.immune = true;                                  // 毒・やけど・のろい・すばやさダウンが きかない
+    B.special = { type: "pierce", ratio: 0.5 };       // ボスの こうげきは ぼうぎょを はんぶん むしする
     let turn = 1, outcome = null, waitingFor = [];
     try{
       logMsg(`${boss.name} が あらわれた! (${party.length}にんで ちょうせん)`);
       for (; turn <= RAID_TURNS; turn++){
         const alive = party.filter(c => c.hp > 0);
         if (!alive.length){ outcome = "lose"; break; }
+        // ボスの こうどうは コマンドを えらぶ 前に きめて 予告する
+        if (!B.plan) B.plan = raidPlanBoss(B, alive, rng);
         const mv = (room.moves || {})[turn] || {};
         const need = alive.filter(c => !c.left && !mv[c.uid]);
         if (need.length){ waitingFor = need.map(c => c.uid); break; }
         logMsg(`── ${turn}ターンめ ──`);
-        raidTurn(boss, B, alive, uid => (party.find(c => c.uid === uid).left ? "guard" : mv[uid]) || "guard", rng);
+        raidTurn(boss, B, alive, uid => (party.find(c => c.uid === uid).left ? "guard" : mv[uid]) || "guard", B.plan);
+        B.plan = null;
         if (B.hp <= 0){ outcome = "win"; break; }
         if (!party.some(c => c.hp > 0)){ outcome = "lose"; break; }
         if (turn === RAID_TURNS){ outcome = "lose"; logMsg(`${boss.name} は とびさって しまった…（${RAID_TURNS}ターン）`); }
@@ -3510,21 +3515,37 @@
       battle = savedBattle;
       raidLogSink = null;
     }
-    return { party, boss: B, turn: Math.min(turn, RAID_TURNS), outcome, waitingFor, logs };
+    return { party, boss: B, turn: Math.min(turn, RAID_TURNS), outcome, waitingFor, logs,
+      intent: !outcome && B.plan ? raidIntentText(boss, B.plan, party) : "" };
   }
-  // 1ターン: ターンの はじめの 効果 → ボスの こうどうを きめる → みんなが うごく → ボスが うごく
-  function raidTurn(boss, B, alive, cmdOf, rng){
+  // ボスの つぎの こうどうを きめる（コマンドを えらぶ 前に 予告する）。おこったら 2かい うごく
+  function raidPlanBoss(B, alive, rng){
+    const one = () => {
+      if (B.pendingBig){ B.pendingBig = false; return { act: "big" }; }
+      const r = rng();
+      const act = r < 0.45 ? "single" : r < 0.8 ? "all" : "charge";
+      if (act === "charge"){ B.pendingBig = true; return { act }; }
+      return act === "single" ? { act, target: alive[Math.floor(rng() * alive.length)].uid } : { act };
+    };
+    const plan = [one()];
+    if (B.enraged && plan[0].act !== "charge") plan.push(one());
+    return plan;
+  }
+  function raidIntentText(boss, plan, party){
+    const name = uid => { const c = party.find(x => x.uid === uid); return c ? c.name : ""; };
+    return plan.map(p => p.act === "single" ? `${name(p.target)} を ねらっている!`
+      : p.act === "all" ? "みんなに ほのおを はこうと している!"
+      : p.act === "charge" ? "ちからを ためようと している…"
+      : "すごい わざ ドラゴン ブレスが くる!! みんな まもって!").join(" ／ つぎに ");
+  }
+  // 1ターン: ターンの はじめの 効果 → みんなが うごく → ボスが（予告どおりに）うごく
+  function raidTurn(boss, B, alive, cmdOf, plan){
+    const hpBefore = new Map([...alive, B].map(c => [c, c.hp]));
     [...alive, B].forEach(c => startOfTurn(c));
     alive.forEach(c => tryRevive(c));
     const live = alive.filter(c => c.hp > 0);
+    B.lastActs = [];
     if (!live.length) return;
-    let act;
-    if (B.pendingBig) act = "big";
-    else {
-      const r = rng();
-      act = B.enraged ? (r < 0.45 ? "single" : r < 0.8 ? "all" : "charge") : (r < 0.35 ? "single" : r < 0.65 ? "all" : r < 0.85 ? "charge" : "guard");
-    }
-    const target = act === "single" ? live[Math.floor(rng() * live.length)] : null;
     const cmds = {};
     live.forEach(c => {
       let cmd = cmdOf(c.uid);
@@ -3536,10 +3557,9 @@
       if (B.hp <= 0 || c.hp <= 0) return;
       const cmd = cmds[c.uid];
       if (cmd === "attack"){
-        let mult = c.charge || 1;
+        const mult = c.charge || 1;
         const label = c.charge ? "ためこうげき" : "こうげき";
         c.charge = 0;
-        if (act === "guard") mult *= 0.5;
         resolveAttack(c, B, mult, label, true, true, 0);
       } else if (cmd === "charge"){
         c.charge = CHARGE_MULT + (hasSpecial(c, "chargeUp") ? c.special.add : 0);
@@ -3548,8 +3568,7 @@
         logMsg(`${c.mon.nickname} は みがまえた`);
       }
     });
-    if (act === "guard") logMsg(`${boss.name} は みを かためている（ダメージ はんぶん）`);
-    // ボスが うごく
+    // ボスが うごく（予告どおり）
     const hitBy = new Set();
     const hit = (c, power, label) => {
       if (c.hp <= 0) return;
@@ -3558,21 +3577,37 @@
       hitBy.add(c.uid);
       if (!guarded && cmds[c.uid] === "charge" && c.charge){ c.charge = 0; logMsg(`${c.mon.nickname} の ためが くずれた…`); }
     };
-    if (B.hp > 0){
-      if (act === "single") hit(target, 1.5, "かみつき");
-      else if (act === "all") live.forEach(c => hit(c, 0.55, "ほのおの いき"));
-      else if (act === "big"){ B.pendingBig = false; logMsg(`${boss.name} の ドラゴン ブレス!!`); live.forEach(c => hit(c, 2.2, "ドラゴン ブレス")); }
-      else if (act === "charge"){ B.pendingBig = true; logMsg(`${boss.name} は ちからを ためている…! つぎの ターン すごい わざが くる! みんな まもって!`); }
-    }
+    plan.forEach(p => {
+      if (B.hp <= 0) return;
+      const stillAlive = live.filter(c => c.hp > 0);
+      if (!stillAlive.length) return;
+      if (p.act === "single"){
+        let t = live.find(c => c.uid === p.target && c.hp > 0) || stillAlive[0];
+        B.lastActs.push(`かみつき → ${t.name}`);
+        hit(t, 1.7, "かみつき");
+      } else if (p.act === "all"){
+        B.lastActs.push("ほのおの いき → みんな");
+        stillAlive.forEach(c => hit(c, 0.65, "ほのおの いき"));
+      } else if (p.act === "big"){
+        B.lastActs.push("ドラゴン ブレス!! → みんな");
+        logMsg(`${boss.name} の ドラゴン ブレス!!`);
+        stillAlive.forEach(c => hit(c, 2.4, "ドラゴン ブレス"));
+      } else if (p.act === "charge"){
+        B.lastActs.push("ちからを ためた");
+        logMsg(`${boss.name} は ちからを ためている…! つぎの ターン すごい わざが くる! みんな まもって!`);
+      }
+    });
     live.forEach(c => {
       c.guardLocked = cmds[c.uid] === "guard" && !hitBy.has(c.uid) && !hasSpecial(c, "guardFree");
       if (c.hp <= 0) logMsg(`${c.mon.nickname} は たおれた…`);
     });
     if (B.hp > 0 && !B.enraged && B.hp < B.maxHp / 2){
       B.enraged = true;
-      B.stats = Object.assign({}, B.stats, { atk: Math.round(B.stats.atk * 1.3) });
-      logMsg(`${boss.name} は おこった! こうげきが あがった!`);
+      B.stats = Object.assign({}, B.stats, { atk: Math.round(B.stats.atk * 1.25) });
+      logMsg(`${boss.name} は おこった! こうげきが あがって 2かい うごくように なった!`);
     }
+    // このターンの ダメージ（画面に「-1234」を出す）
+    [...alive, B].forEach(c => { c.lastDmg = Math.max(0, hpBefore.get(c) - Math.max(0, c.hp)); });
     if (B.hp <= 0) logMsg(`${boss.name} を たおした!!`);
   }
 
@@ -3685,11 +3720,19 @@
     $("raidBossHpText").textContent = `${Math.max(0, B.hp)} / ${B.maxHp}`;
     $("raidBossArtB").innerHTML = renderRaidBoss(room.boss, 180);
     $("raidBossArtB").classList.toggle("enraged", !!B.enraged);
-    $("raidWarn").classList.toggle("hidden", !B.pendingBig || !!sim.outcome);
+    const big = !sim.outcome && B.plan && B.plan.some(p => p.act === "big");
+    $("raidWarn").classList.toggle("hidden", !big);
+    $("raidIntent").classList.toggle("hidden", !sim.intent || big);
+    $("raidIntent").innerHTML = sim.intent ? `<b>${boss.name}の よこく</b> ${escapeHtml(sim.intent)}` : "";
+    $("raidLastAct").classList.toggle("hidden", !(B.lastActs && B.lastActs.length));
+    $("raidLastAct").textContent = B.lastActs && B.lastActs.length ? `さっきの ${boss.name}: ${B.lastActs.join(" ／ ")}` : "";
+    $("raidBossDmg").textContent = B.lastDmg ? `-${B.lastDmg}` : "";
+    $("raidBossDmg").classList.remove("pop"); void $("raidBossDmg").offsetWidth; if (B.lastDmg) $("raidBossDmg").classList.add("pop");
     $("raidTurn").textContent = sim.outcome ? "" : `${sim.turn} / ${RAID_TURNS} ターン`;
     const mv = (room.moves || {})[sim.turn] || {};
     $("raidParty").innerHTML = sim.party.map(c => `<div class="raid-mem${c.hp <= 0 ? " down" : ""}${c.uid === me ? " me" : ""}">
         ${renderMonsterSvg(c.mon, 50)}<b>${escapeHtml(c.name)}</b>
+        ${c.lastDmg ? `<span class="raid-dmg">-${c.lastDmg}</span>` : ""}
         <span class="raid-hp"><i style="width:${Math.max(0, c.hp / c.maxHp * 100)}%"></i></span><small>${Math.max(0, c.hp)}/${c.maxHp}${c.charge ? ` ・ ため×${c.charge}` : ""}</small>
         <span class="raid-cmd">${c.hp <= 0 ? "たおれた" : c.left ? "ぬけた" : sim.outcome ? "" : (mv[c.uid] ? "えらんだ!" : "えらびちゅう…")}</span></div>`).join("");
     $("raidLog").innerHTML = sim.logs.map(l => `<div${l.startsWith("──") ? ' class="turn"' : ""}>${escapeHtml(l)}</div>`).join("");
@@ -3700,7 +3743,9 @@
     ["raidAttack", "raidCharge", "raidGuard"].forEach(id => { $(id).disabled = !canAct; });
     if (myCtx && myCtx.guardLocked) $("raidGuard").disabled = true;
     $("raidGuard").innerHTML = myCtx && myCtx.guardLocked ? "まもる<small>からぶりで やすみ</small>" : "まもる";
-    $("raidStatus").textContent = sim.outcome ? "" : !myCtx || myCtx.hp <= 0 ? "たおれて しまった… みんなを おうえん しよう" : mv[me] ? "みんなを まっています…" : "コマンドを えらんでね";
+    const targeted = myCtx && B.plan && B.plan.some(p => p.act === "big" || (p.act === "single" && p.target === me));
+    $("raidStatus").textContent = sim.outcome ? "" : !myCtx || myCtx.hp <= 0 ? "たおれて しまった… みんなを おうえん しよう" : mv[me] ? "みんなを まっています…"
+      : targeted ? "あなたが ねらわれている! まもる?" : "コマンドを えらんでね";
     // 決着
     $("raidResult").classList.toggle("hidden", !sim.outcome);
     if (sim.outcome){
