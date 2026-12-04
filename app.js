@@ -2973,6 +2973,7 @@
       items: [
         { tag: "rule", text: "りゅうおうが つよく なりました。毎ターン かならず こうげきし、おこると 2かい うごきます。毒などは ききません" },
         { tag: "new",  text: "へやで むずかしさを えらべます。「つよい」は 400コイン・20%、「げきつよ」は 600コイン・30%で りゅうおうの かんむり!" },
+        { tag: "rule", text: "レイドの コインは 1日1回（その日の さいしょの 勝利）。かんむりは 勝つたびに チャンスが あります" },
         { tag: "new",  text: "ボスの つぎの こうどうが「よこく」で わかります。ねらわれたら まもろう!" }
       ] },
     { id: "2026-12-04-raid", date: "2026/12/04", title: "レイドバトル オープン!",
@@ -3685,7 +3686,7 @@
     $("raidBossArt").innerHTML = renderRaidBoss("ryuou", 220);
     if (view === "entry" || view === "wait"){
       const boss = RAID_BOSSES.ryuou, it = BMOutfits.BY_ID[boss.item];
-      $("raidBossInfo").innerHTML = `<b>${boss.name}</b><span>むずかしさは へやで えらべるよ</span>
+      $("raidBossInfo").innerHTML = `<b>${boss.name}</b><span>むずかしさは へやで えらべるよ ・ コインは 1日1回</span>
         ${Object.values(RAID_DIFFS).map(d => `<span class="raid-reward"><i>${d.label}</i> かつと ${d.coin}コイン ＋ ${Math.round(d.drop * 100)}%で「${it.name}」</span>`).join("")}`;
       return;
     }
@@ -3780,20 +3781,22 @@
     const it = BMOutfits.BY_ID[boss.item];
     if (!state.raidDone.includes(key)){
       state.raidDone = state.raidDone.concat(key).slice(-30);
-      let got = false;
+      let got = false, coin = 0;
       if (outcome === "win"){
-        state.coins = (state.coins || 0) + raidDiff(room).coin;
+        // コインは 1日1回（その日の さいしょの 勝利だけ）。かんむりの 確率は 毎回
+        const d = new Date(), today = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+        if (state.raidCoinDay !== today){ coin = raidDiff(room).coin; state.raidCoinDay = today; state.coins = (state.coins || 0) + coin; }
         got = Math.random() < raidDiff(room).drop;
         if (got) state.wardrobe[boss.item] = (state.wardrobe[boss.item] || 0) + 1;
         sfx(got ? "pullSSR" : "win");
       } else sfx("lose");
-      raid.lastResult = { outcome, got };
+      raid.lastResult = { outcome, got, coin };
       saveData();
     }
-    const r = raid.lastResult || { outcome, got: false };
+    const r = raid.lastResult || { outcome, got: false, coin: 0 };
     $("raidResultTitle").textContent = outcome === "win" ? "やったー! かった!!" : "まけちゃった…";
     $("raidResultBody").innerHTML = outcome === "win"
-      ? `<p class="raid-coin"><i class="coin" aria-hidden="true"></i> ${raidDiff(room).coin}コイン ゲット!</p>`
+      ? (r.coin ? `<p class="raid-coin"><i class="coin" aria-hidden="true"></i> ${r.coin}コイン ゲット!</p>` : `<p class="mini">きょうの コインは もう もらったよ（あした また もらえる）</p>`)
         + (r.got ? `<div class="raid-drop">${itemVisual(it, 90, "raid-drop-img")}<p><b>${it.name}</b> を てに いれた!</p></div>` : `<p class="mini">「${it.name}」は でなかった… また ちょうせん しよう!</p>`)
       : `<p class="mini">もう いちど みんなで ちょうせん しよう!</p>`;
     fitItemIcons($("raidResultBody"));
