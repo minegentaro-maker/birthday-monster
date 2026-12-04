@@ -15,7 +15,7 @@
   const SLOTS = [
     { id: "head", label: "あたま" },
     { id: "face", label: "かお" },
-    { id: "neck", label: "くび" },
+    { id: "neck", label: "ふく" },   // むかしの「くび」。服も ここに入る（id は neck のまま）
     { id: "back", label: "せなか" },
     { id: "hand", label: "てもち" },
     { id: "feet", label: "あし" }
@@ -319,10 +319,45 @@
         return `<g>${wing(false)}${wing(true)}</g>`;
       } }
   ];
+  /* ---------- 装備の ちから（どこでも効く） ----------
+     stat: ステータスアップ（hp/atk/spd は 割合、def は ぼうぎょ に たす数）
+     special: SSR だけの とくべつな こうか（type で 戦いの中の しょりが きまる） */
+  const FX = {
+    // SSR
+    halo:          { stat: { hp: 0.10 },  special: { type: "regen", ratio: 0.03, text: "毎ターン HPを 3% かいふく" } },
+    wings:         { stat: { spd: 0.10 }, special: { type: "dodge", chance: 0.15, text: "15%で こうげきを かわす" } },
+    flamesword:    { stat: { atk: 0.10 }, special: { type: "burn", chance: 0.2, ratio: 0.03, text: "当てると 20%で やけど（毎ターン HP 3%）" } },
+    darkaura:      { stat: { atk: 0.10 }, special: { type: "pierce", ratio: 0.10, text: "あいての ぼうぎょを 10% むしする" } },
+    samuraispirit: { stat: { atk: 0.10 }, special: { type: "chargeUp", add: 0.5, text: "ためこうげきの ばいりつ +0.5" } },
+    dragonspirit:  { stat: { hp: 0.10 },  special: { type: "rage", threshold: 0.5, mult: 1.15, text: "HPが はんぶん いかで こうげき +15%" } },
+    herobandana:   { stat: { atk: 0.10 }, special: { type: "firstStrike", text: "さいしょの ターンは かならず 先に うごく" } },
+    herocape:      { stat: { def: 5 },    special: { type: "guardUp", mult: 0.5, text: "まもるで うける ダメージが さらに はんぶん" } },
+    skywings:      { stat: { hp: 0.06, atk: 0.06, spd: 0.06 }, special: { type: "regen", ratio: 0.02, text: "毎ターン HPを 2% かいふく" } },
+    // SR（+5%）
+    witch: { stat: { atk: 0.05 } }, cannon: { stat: { atk: 0.05 } }, onimask: { stat: { atk: 0.05 } }, fireaura: { stat: { atk: 0.05 } },
+    cape: { stat: { spd: 0.05 } }, thunderaura: { stat: { spd: 0.05 } },
+    crown: { stat: { hp: 0.05 } }, heartglasses: { stat: { hp: 0.05 } }, ghost: { stat: { hp: 0.05 } },
+    hornhelm: { stat: { def: 5 } },
+    // R（+3%）
+    sunglasses: { stat: { atk: 0.03 } }, medal: { stat: { atk: 0.03 } }, knightsword: { stat: { atk: 0.03 } }, hammer: { stat: { atk: 0.03 } },
+    catears: { stat: { spd: 0.03 } }, blaster: { stat: { spd: 0.03 } }, ghosthood: { stat: { spd: 0.03 } }, rollerskates: { stat: { spd: 0.03 } },
+    party: { stat: { hp: 0.03 } }, flower: { stat: { hp: 0.03 } },
+    scarf: { stat: { def: 3 } }
+  };
+  const STAT_LABEL = { hp: "HP", atk: "こうげき", spd: "すばやさ", def: "ぼうぎょ" };
+  // 「こうげき +3%」「ぼうぎょ +5」のような 説明
+  function fxText(it){
+    const fx = it && it.fx;
+    if (!fx) return "";
+    const st = Object.keys(fx.stat || {}).map(k => k === "def" ? `${STAT_LABEL[k]} +${fx.stat[k]}` : `${STAT_LABEL[k]} +${Math.round(fx.stat[k] * 100)}%`);
+    if (st.length === 3) st.splice(0, 3, `HP・こうげき・すばやさ +${Math.round(fx.stat.hp * 100)}%`);
+    return st.join(" ・ ") + (fx.special ? ` ／ ${fx.special.text}` : "");
+  }
   const BY_ID = {};
   // アイテムのイラスト（Geminiで作ったシール画像を切り出したもの。ガチャの発表・ずかんで使う）
   ITEMS.forEach(it => {
     BY_ID[it.id] = it;
+    if (FX[it.id] && !it.fx) it.fx = FX[it.id];
     if (!it.series) it.series = "cute";
     if (!it.kind) it.kind = "wear";
     // かわいいシリーズは Gemini のイラストあり。かっこいいシリーズはまだ（なければ着た見本で表示）
@@ -331,7 +366,7 @@
 
   // モンスターに着せている衣装を、後ろ（back）と前（その他）に分けてSVG文字列で返す
   function renderLayers(mon){
-    const out = { back: "", front: "" };
+    const out = { back: "", front: "", clothes: "" };
     const o = mon && mon.outfit;
     if (!o) return out;
     const t = headTop(mon);
@@ -340,7 +375,9 @@
       if (!it || it.slot !== slot) return;
       // あしは足元の高さ、それ以外は頭のてっぺんを基準に描く
       const svg = `<g class="outfit outfit-${slot}">${slot === "feet" ? it.draw(foot(mon)[0], foot(mon)[1]) : it.draw(t)}</g>`;
-      if (slot === "back") out.back += svg; else out.front += svg;
+      // 服（clothes）は 体の形で 切りぬいて 描くので べつにする
+      if (it.clothes) out.clothes += `<g class="outfit outfit-${slot}">${it.draw(foot(mon)[0])}</g>`;
+      else if (slot === "back") out.back += svg; else out.front += svg;
     });
     return out;
   }
@@ -366,5 +403,5 @@
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
-  window.BMOutfits = { SLOTS, RARITY, GACHAS, ITEMS, BY_ID, renderLayers, rollItem, SURE_SSR_RATE };
+  window.BMOutfits = { SLOTS, RARITY, GACHAS, ITEMS, BY_ID, renderLayers, rollItem, SURE_SSR_RATE, fxText, STAT_LABEL };
 })();

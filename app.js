@@ -213,17 +213,38 @@
     const t = (lv - 1) / (MAX_LEVEL - 1);
     return 1 + 2 * (1 - (1 - t) * (1 - t));
   }
+  /* ---------- 装備の ちから ----------
+     着けている いしょうの ステータスアップを たす（hp/atk/spd は 合計 +20% まで、ぼうぎょ は +10 まで）。
+     SSR の とくべつな こうかは 1つだけ（あたま→かお→ふく→せなか→てもち→あし の 順で さいしょの 1つ） */
+  const OUTFIT_STAT_CAP = 0.20, OUTFIT_DEF_CAP = 10;
+  const OUTFIT_SLOT_ORDER = ["head", "face", "neck", "back", "hand", "feet"];
+  function outfitBonus(mon){
+    const b = { hp: 0, atk: 0, spd: 0, def: 0, special: null };
+    const o = mon && mon.outfit;
+    if (!o || !window.BMOutfits) return b;
+    OUTFIT_SLOT_ORDER.forEach(slot => {
+      const it = BMOutfits.BY_ID[o[slot]];
+      if (!it || !it.fx || it.slot !== slot) return;
+      Object.keys(it.fx.stat || {}).forEach(k => { b[k] += it.fx.stat[k]; });
+      if (it.fx.special && !b.special) b.special = it.fx.special;
+    });
+    ["hp", "atk", "spd"].forEach(k => { b[k] = Math.min(OUTFIT_STAT_CAP, b[k]); });
+    b.def = Math.min(OUTFIT_DEF_CAP, b.def);
+    return b;
+  }
+  function hasSpecial(ctx, type){ return !!(ctx && ctx.special && ctx.special.type === type); }
   function effectiveStats(mon, levelOverride){
     const level = Math.min(ABS_MAX_LEVEL, levelOverride || mon.level);
     const mult = levelMult(level) * RARITIES[rarityOf(mon)].mult;
     const defBonus = findIndiv(mon, "defBonus");
     let defPct = mon.baseStats.defPct + (level - 1) * 0.5;
     if (defBonus) defPct += defBonus.flat;
+    const ob = outfitBonus(mon);
     return {
-      hp:  Math.round(mon.baseStats.hp  * mult),
-      atk: Math.round(mon.baseStats.atk * mult),
-      spd: Math.round(mon.baseStats.spd * mult),
-      defPct: Math.min(75, Math.round(defPct))
+      hp:  Math.round(mon.baseStats.hp  * mult * (1 + ob.hp)),
+      atk: Math.round(mon.baseStats.atk * mult * (1 + ob.atk)),
+      spd: Math.round(mon.baseStats.spd * mult * (1 + ob.spd)),
+      defPct: Math.min(75, Math.round(defPct + ob.def))
     };
   }
 
@@ -338,7 +359,7 @@
       <defs><radialGradient id="${gid}" cx="35%" cy="30%" r="75%">
         <stop offset="0%" stop-color="${C2}"/><stop offset="55%" stop-color="${C1}"/><stop offset="100%" stop-color="${colorDark}"/>
       </radialGradient>${rareDefs}</defs>
-      ${outfitL.back}${shadow}${ears}${body}${gloss}${pattern}${rareOver}${blush}${eyes}${mouth}${outfitL.front}
+      ${outfitL.back}${shadow}${ears}${body}${gloss}${pattern}${rareOver}${outfitL.clothes ? `<clipPath id="${gid}c">${bodyShape("")}</clipPath><g clip-path="url(#${gid}c)">${outfitL.clothes}</g>` : ""}${blush}${eyes}${mouth}${outfitL.front}
     </svg>`;
   }
 
@@ -785,6 +806,11 @@
     $("detailRarity").className = rar === "normal" ? "hidden" : "rar rar-" + rar;
     $("detailRarity").textContent = RARITIES[rar].label;
     $("detailRarityPerk").textContent = rar === "normal" ? "" : `${RARITIES[rar].label}の ちから: ${RARITIES[rar].perk}`;
+    const ob = outfitBonus(m);
+    const obParts = [["hp", "HP"], ["atk", "こうげき"], ["spd", "すばやさ"]].filter(([k]) => ob[k] > 0).map(([k, l]) => `${l} +${Math.round(ob[k] * 100)}%`)
+      .concat(ob.def > 0 ? [`ぼうぎょ +${ob.def}`] : []);
+    $("dOutfitFx").classList.toggle("hidden", !obParts.length && !ob.special);
+    $("dOutfitFx").innerHTML = `<b>そうびの ちから</b> ${obParts.join(" ・ ")}${ob.special ? `<br><i>とくべつ:</i> ${escapeHtml(ob.special.text)}` : ""}`;
     $("detailIndiv").textContent = "個性: " + indiv.name + (indiv2 ? " / " + indiv2.name : "");
     $("detailIndivDesc").textContent = indiv.desc + (indiv2 ? " ／ " + indiv2.desc : "");
     fillStats("d", stats);
@@ -862,6 +888,7 @@
     return {
       mon: mon, stats: stats, hp: stats.hp, maxHp: stats.hp,
       poison: null, nextAtkDebuff: 0, usedKiai: false,
+      special: outfitBonus(mon).special, burn: 0, usedRevive: false,
       // ためる成功で2(相手がまもるなら3)。次のこうげきの倍率になり、使うと0に戻る
       charge: 0
     };
@@ -995,19 +1022,31 @@
       ctx.hp = Math.min(ctx.maxHp, ctx.hp + heal);
       logMsg(`${ctx.mon.nickname} は じぶんの力で ${heal} HP回復した!`);
     }
+    if (hasSpecial(ctx, "regen") && ctx.hp < ctx.maxHp){
+      const heal = Math.round(ctx.maxHp * ctx.special.ratio);
+      ctx.hp = Math.min(ctx.maxHp, ctx.hp + heal);
+      logMsg(`${ctx.mon.nickname} は そうびの ちからで ${heal} HP回復した!`);
+    }
     if (ctx.poison){
       const dmg = Math.round(ctx.maxHp * ctx.poison.ratio);
       ctx.hp -= dmg;
       logMsg(`${ctx.mon.nickname} は どくのダメージで ${dmg} うしなった!`);
       if (ctx.poison.growing) ctx.poison.ratio = Math.min(0.3, ctx.poison.ratio + 0.03);
     }
+    if (ctx.burn){
+      const dmg = Math.round(ctx.maxHp * ctx.burn);
+      ctx.hp -= dmg;
+      logMsg(`${ctx.mon.nickname} は やけどで ${dmg} うしなった!`);
+    }
+    tryRevive(ctx);
   }
   // guardMult: まもられたときの倍率。会心・ばくれつの追加ダメージも含めた最終ダメージにかける
   function resolveAttack(atkCtx, defCtx, basePowerMult, label, isNormalAttack, noInstaKill, guardMult){
     if (defCtx.hp <= 0) return 0;
 
     const defDodge = findIndiv(defCtx.mon, "dodgeChance");
-    if (defDodge && battleRand() < defDodge.chance){
+    const dodgeChance = (defDodge ? defDodge.chance : 0) + (hasSpecial(defCtx, "dodge") ? defCtx.special.chance : 0);
+    if (dodgeChance > 0 && battleRand() < dodgeChance){
       logMsg(`${defCtx.mon.nickname} は こうげきを みかわした!`);
       defCtx.dodged = true;
       return 0;
@@ -1021,6 +1060,7 @@
       logMsg(`${atkCtx.mon.nickname} の ひっさつわざ! ${defCtx.mon.nickname} を いちげきで たおした!`);
     } else {
       let powerMult = basePowerMult;
+      if (hasSpecial(atkCtx, "rage") && atkCtx.hp / atkCtx.maxHp <= atkCtx.special.threshold) powerMult *= atkCtx.special.mult;
       const lowHpBoost = findIndiv(atkCtx.mon, "lowHpAtkBoost");
       if (lowHpBoost && atkCtx.hp / atkCtx.maxHp <= lowHpBoost.threshold){
         powerMult *= lowHpBoost.mult;
@@ -1035,6 +1075,7 @@
       }
 
       let defPct = defCtx.stats.defPct;
+      if (hasSpecial(atkCtx, "pierce")) defPct *= (1 - atkCtx.special.ratio);
       if (findIndiv(atkCtx.mon, "ignoreDefense")) defPct = 0;
 
       const wildVar = findIndiv(atkCtx.mon, "wildVariance");
@@ -1082,6 +1123,10 @@
         logMsg(`${defCtx.mon.nickname} が こうげきを はねかえした! ${reflectDmg}のダメージ!`);
       }
     }
+    if (hasSpecial(atkCtx, "burn") && totalDmg > 0 && !defCtx.burn && defCtx.hp > 0 && battleRand() < atkCtx.special.chance){
+      defCtx.burn = atkCtx.special.ratio;
+      logMsg(`${defCtx.mon.nickname} は やけどを おった!`);
+    }
     const poisonTrait = findIndiv(atkCtx.mon, "poisonOnHit");
     if (poisonTrait && !defCtx.poison && battleRand() < poisonTrait.chance){
       defCtx.poison = {ratio: poisonTrait.ratio, growing: !!poisonTrait.growing};
@@ -1106,7 +1151,15 @@
       atkCtx.usedKiai = true;
       logMsg(`${atkCtx.mon.nickname} は きあいで もちこたえた!`);
     }
+    tryRevive(defCtx); tryRevive(atkCtx);
     return totalDmg;
+  }
+  // 1かいだけ ふっかつ（ふしちょうのれい）
+  function tryRevive(ctx){
+    if (ctx.hp > 0 || ctx.usedRevive || !hasSpecial(ctx, "revive")) return;
+    ctx.usedRevive = true;
+    ctx.hp = Math.round(ctx.maxHp * ctx.special.ratio);
+    logMsg(`${ctx.mon.nickname} は ほのおの なかから ふっかつした!`);
   }
   // 自分が操作している側（オンラインのゲストは battle.enemy）
   function myCtx(){
@@ -1178,8 +1231,9 @@
   }
 
   function turnOrder(){
-    const pAlwaysFirst = findIndiv(battle.player.mon, "alwaysFirst");
-    const eAlwaysFirst = findIndiv(battle.enemy.mon, "alwaysFirst");
+    const first = (battle.turnNo || 0) <= 1;
+    const pAlwaysFirst = findIndiv(battle.player.mon, "alwaysFirst") || (first && hasSpecial(battle.player, "firstStrike"));
+    const eAlwaysFirst = findIndiv(battle.enemy.mon, "alwaysFirst") || (first && hasSpecial(battle.enemy, "firstStrike"));
     let pFirst;
     if (pAlwaysFirst && !eAlwaysFirst) pFirst = true;
     else if (eAlwaysFirst && !pAlwaysFirst) pFirst = false;
@@ -1224,8 +1278,9 @@
       if (cmds[side] === "guard" && c.guardLocked) cmds[side] = "attack";
     });
     // まもりが成功（あいてが こうげきしてきた）なら、次のターンも まもれる
-    battle.player.guardLocked = cmds.player === "guard" && cmds.enemy !== "attack";
-    battle.enemy.guardLocked = cmds.enemy === "guard" && cmds.player !== "attack";
+    battle.player.guardLocked = cmds.player === "guard" && cmds.enemy !== "attack" && !hasSpecial(battle.player, "guardFree");
+    battle.enemy.guardLocked = cmds.enemy === "guard" && cmds.player !== "attack" && !hasSpecial(battle.enemy, "guardFree");
+    battle.turnNo = (battle.turnNo || 0) + 1;
     battle.player.lastCmd = cmds.player; battle.enemy.lastCmd = cmds.enemy;
     pCmd = cmds.player; eCmd = cmds.enemy;
     const ctxOf = side => side === "player" ? battle.player : battle.enemy;
@@ -1268,7 +1323,7 @@
           if (interrupt) mult *= INTERRUPT_MULT;
           sfx(guarded ? "guard" : (charged ? "bigHit" : "hit"));
           def.dodged = false;
-          resolveAttack(atk, def, mult, label, true, guarded, guarded ? GUARD_DAMAGE_MULT : 0);
+          resolveAttack(atk, def, mult, label, true, guarded, guarded ? GUARD_DAMAGE_MULT * (hasSpecial(def, "guardUp") ? def.special.mult : 1) : 0);
           if (interrupt){
             if (def.dodged) logMsg(`${def.mon.nickname} は みきりで かわして、ためを まもった!`);
             else { broken[foeOf(side)] = true; logMsg(`ためている すきを ついた!`); }
@@ -1296,7 +1351,8 @@
             me.charge = 0;
             logMsg(`${me.mon.nickname} の ためが くずれた…`);
           } else {
-            me.charge = foeCmd === "guard" ? CHARGE_MULT_VS_GUARD : CHARGE_MULT;
+            me.charge = (foeCmd === "guard" ? CHARGE_MULT_VS_GUARD : CHARGE_MULT)
+              + (hasSpecial(me, "chargeUp") && (!me.special.normalOnly || foeCmd !== "guard") ? me.special.add : 0);
             sfx("charge");
             logMsg(foeCmd === "guard"
               ? `${me.mon.nickname} は あいてが まもる すきに ふかく ためた! (つぎのこうげき×${me.charge})`
@@ -2076,6 +2132,7 @@
         ${has ? "" : '<span class="q">?</span>'}
         ${it.kind === "consumable" && has ? `<span class="count-badge">×${n}</span>` : ""}
         <span class="wname">${has ? it.name : "？？？"}</span>${rarityChip(it.rarity)}
+        ${has && it.fx ? `<span class="wfx">${BMOutfits.fxText(it)}</span>` : ""}
       </div>`;
     }).join("");
     fitItemIcons($("wardrobeGrid"));
@@ -2114,7 +2171,8 @@
       $("pullNote").textContent = consumable ? `のこり ${state.wardrobe[item.id]}こ（「くわしく」→「いろをかえる」で つかえるよ）`
         : (isNew ? "NEW!" : `もっていたので ${GACHA_DUP_REFUND}コイン もどったよ`);
       $("pullNote").className = "pull-note" + (isNew || consumable ? " new" : "");
-      $("pullEffect").classList.toggle("hidden", item.rarity !== "SSR");
+      $("pullEffect").classList.toggle("hidden", !item.fx);
+      $("pullEffect").textContent = item.fx ? "ちから: " + BMOutfits.fxText(item) : "";
       const canWear = state.monsters.length > 0;
       $("btnPullWear").classList.toggle("hidden", !canWear);
       $("btnPullWear").textContent = !canWear ? "" : (consumable ? `${previewMon().nickname} の いろをかえる` : `${previewMon().nickname} に きせる`);
@@ -2357,7 +2415,7 @@
     const cells = [`<button type="button" class="ditem none${cur ? "" : " on"}" data-id=""><span class="none-mark">なし</span><span class="wname">はずす</span></button>`]
       .concat(items.map(it => `<button type="button" class="ditem${cur === it.id ? " on" : ""}" data-id="${it.id}">
         ${renderMonsterSvg(Object.assign({}, mon, { outfit: Object.assign({}, mon.outfit, { [it.slot]: it.id }) }), 56)}
-        <span class="wname">${it.name}</span>${rarityChip(it.rarity)}</button>`));
+        <span class="wname">${it.name}</span>${rarityChip(it.rarity)}${it.fx ? `<span class="wfx">${BMOutfits.fxText(it)}</span>` : ""}</button>`));
     $("dressGrid").innerHTML = cells.join("");
     $("dressEmpty").classList.toggle("hidden", items.length > 0);
     $("dressGrid").querySelectorAll(".ditem").forEach(b => b.addEventListener("click", ()=>{
@@ -2829,6 +2887,12 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-04-outfitfx", date: "2026/12/04", title: "いしょうに ちからが つきました",
+      items: [
+        { tag: "new", text: "R・SR の いしょうは ステータスが すこし アップ（R +3%・SR +5%）。SSR は +10% と とくべつな こうかつき! オンライン対戦でも はたらきます" },
+        { tag: "rule", text: "ステータスアップは ぜんぶ あわせて +20% まで（ぼうぎょは +10 まで）。とくべつな こうかは 1つだけ はたらきます" },
+        { tag: "rule", text: "「くび」の わくは「ふく」に なりました" }
+      ] },
     { id: "2026-12-04-lvcap", date: "2026/12/04", title: "キラ・ゴールドの レベル上限アップ",
       items: [
         { tag: "up", text: "キラは Lv.60、ゴールドは Lv.70 まで そだつように なりました（ノーマルは これまでどおり Lv.50）。Lv.50 より上は ゆっくり つよく なります" },

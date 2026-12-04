@@ -1317,3 +1317,11 @@ html, body, button, a, input, select, label, .mon-card, .pick{touch-action:manip
 .tcell.t-team3{box-shadow:inset 0 -4px 0 var(--lav);}
 .lg.cap{border-style:dashed;}
 .lg.team3{box-shadow:inset 0 -3px 0 var(--lav);}
+
+/* ==================== 装備の ちから ==================== */
+.wfx{display:block; font-size:9px; font-weight:900; line-height:1.3; color:#1f9f78; margin-top:2px; text-align:center;}
+.ditem .wfx{font-size:9px;}
+.pull-fx{font-size:12px; font-weight:900; color:#1f9f78; background:var(--mint-soft); border-radius:12px; padding:6px 10px; margin:6px 0 0; line-height:1.5;}
+.outfit-fx{font-size:12px; font-weight:700; line-height:1.6; margin:6px auto 0; max-width:300px; padding:6px 10px; background:var(--mint-soft); border-radius:12px; text-align:center;}
+.outfit-fx b{font-family:var(--font-display); font-weight:400; margin-right:4px;}
+.outfit-fx i{font-style:normal; font-weight:900; color:#e8457d;}
