@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f1ecff">
 <title>バースデーモンスター</title>
 <!-- ホーム画面に追加したときのアイコンと名前 -->
-<link rel="manifest" href="manifest.json?v=202612041523">
+<link rel="manifest" href="manifest.json?v=202612041528">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612041523">
+<link rel="stylesheet" href="style.css?v=202612041528">
 </head>
 <body>
 <div id="app">
@@ -273,6 +273,7 @@
         <div class="gacha-tabs" role="tablist">
           <button type="button" class="gacha-tab on" data-series="cute">かわいい</button>
           <button type="button" class="gacha-tab" data-series="cool">かっこいい</button>
+          <button type="button" class="gacha-tab" data-series="mamori">まもりがみ</button>
         </div>
         <!-- ピックアップ: そのガチャのSSRを順番に見せる看板（確率は変えない） -->
         <button type="button" class="pickup" id="pickup" aria-label="ピックアップ（タップで つぎへ）">
@@ -521,6 +522,18 @@
     </div>
   </div>
 
+  <div id="itemModal" class="modal-overlay hidden">
+    <div class="modal-card dress-card" role="dialog" aria-modal="true" aria-labelledby="itemTitle">
+      <button class="modal-close" id="closeItems" aria-label="とじる">×</button>
+      <h2 class="card-title center" id="itemTitle">どうぐを つかう</h2>
+      <div class="mon-stage" id="itemSvg" style="height:110px; margin-top:8px;"></div>
+      <p class="detail-name" id="itemMonName" style="font-size:16px; margin-top:6px;"></p>
+      <div class="item-list" id="itemList"></div>
+      <p class="mini center">どうぐは まもりがみガチャで てに はいるよ</p>
+      <button class="btn-text" id="btnItemsClose">とじる</button>
+    </div>
+  </div>
+
   <div id="dressModal" class="modal-overlay hidden">
     <div class="modal-card dress-card" role="dialog" aria-modal="true" aria-labelledby="dressTitle">
       <button class="modal-close" id="closeDress" aria-label="とじる">×</button>
@@ -559,6 +572,7 @@
         <button class="fav-btn" id="btnFavorite" type="button" aria-pressed="false"></button>
         <button class="fav-btn dress-btn" id="btnDress" type="button">きせかえ</button>
         <button class="fav-btn color-btn" id="btnColor" type="button">いろをかえる</button>
+        <button class="fav-btn item-btn" id="btnItems" type="button">どうぐ</button>
       </div>
       <div class="center"><span class="lv-chip" id="detailLv"></span> <i class="hidden" id="detailRarity"></i></div>
       <div class="center" style="margin-top:8px;">
@@ -606,9 +620,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <!-- ?v= はキャッシュ対策のバージョン番号。公開前に `node tools/bump-version.js` で、ここと version.json をまとめて上げる -->
-<script src="net.js?v=202612041523"></script>
-<script src="sound.js?v=202612041523"></script>
-<script src="outfits.js?v=202612041523"></script>
-<script src="app.js?v=202612041523"></script>
+<script src="net.js?v=202612041528"></script>
+<script src="sound.js?v=202612041528"></script>
+<script src="outfits.js?v=202612041528"></script>
+<script src="app.js?v=202612041528"></script>
 </body>
 </html>

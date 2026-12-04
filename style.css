@@ -1325,3 +1325,20 @@ html, body, button, a, input, select, label, .mon-card, .pick{touch-action:manip
 .outfit-fx{font-size:12px; font-weight:700; line-height:1.6; margin:6px auto 0; max-width:300px; padding:6px 10px; background:var(--mint-soft); border-radius:12px; text-align:center;}
 .outfit-fx b{font-family:var(--font-display); font-weight:400; margin-right:4px;}
 .outfit-fx i{font-style:normal; font-weight:900; color:#e8457d;}
+
+/* ==================== まもりがみガチャ・どうぐ ==================== */
+.gacha-machine.mamori .m-base{fill:#5fd3ae;}
+.gacha-machine.mamori .m-dome{fill:#e6fff4;}
+.pickup.mamori{background:linear-gradient(160deg, #d3f6e9, #e6deff 60%, #fff3b8);}
+#itemModal{z-index:65;}
+.item-btn{background:var(--mint-soft);}
+.item-list{display:flex; flex-direction:column; gap:8px; margin:12px 0 6px;}
+.item-row{display:grid; grid-template-columns:48px 1fr auto; align-items:center; gap:8px; padding:6px 10px; border:2px solid var(--ink); border-radius:14px; background:#fff;}
+.item-img{width:44px; height:44px; display:flex; align-items:center; justify-content:center;}
+.item-img svg{width:44px; height:44px;}
+.item-info{display:flex; flex-direction:column; min-width:0;}
+.item-info b{font-family:var(--font-display); font-weight:400; font-size:14px;}
+.item-info small{font-size:11px; font-weight:700; color:var(--ink-soft);}
+
+.gacha-tabs{grid-template-columns:repeat(3, 1fr) !important;}
+.gacha-tabs .gacha-tab{padding-left:4px; padding-right:4px; font-size:14px;}

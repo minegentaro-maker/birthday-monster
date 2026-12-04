@@ -23,7 +23,9 @@
   /* ガチャは2台。値段と、レア度ごとの確率がちがう */
   const GACHAS = {
     cute: { label: "かわいい",   cost: 30, rates: { N: 0.60, R: 0.28, SR: 0.09, SSR: 0.03 } },
-    cool: { label: "かっこいい", cost: 50, rates: { N: 0.45, R: 0.40, SR: 0.10, SSR: 0.05 } }
+    cool: { label: "かっこいい", cost: 50, rates: { N: 0.45, R: 0.40, SR: 0.10, SSR: 0.05 } },
+    // まもりがみ: 能力つき。値段は かり（80）。10れんの 確定は なし
+    mamori: { label: "まもりがみ", cost: 80, rates: { N: 0.55, R: 0.32, SR: 0.10, SSR: 0.03 }, sure: false }
   };
   const RARITY = {
     N:   { label: "N",   rate: 0.60, color: "#e6deff" },
@@ -287,7 +289,7 @@
       } },
 
     /* ---------- どうぐ（使うとなくなる） ---------- */
-    { id: "colorspray", slot: null, kind: "consumable", series: "cool", rarity: "N", name: "いろかえスプレー",
+    { id: "colorspray", slot: null, kind: "consumable", series: "cool", alsoIn: ["mamori"], rarity: "N", name: "いろかえスプレー",
       icon: null,
       drawIcon: () => `<svg viewBox="0 0 120 120" class="spray-icon">
         <rect x="40" y="38" width="40" height="66" rx="10" fill="#9b84f5" ${S}/>
@@ -297,6 +299,128 @@
         <rect x="68" y="28" width="10" height="6" rx="2" fill="#7a6a93" ${S}/>
         <circle cx="90" cy="24" r="4" fill="#ff6f9f" opacity=".8"/><circle cx="98" cy="32" r="3" fill="#ffd84a" opacity=".8"/><circle cx="96" cy="16" r="2.6" fill="#5fd3ae" opacity=".8"/>
       </svg>` },
+    /* =========================================================
+       まもりがみガチャ（series: "mamori"）
+       ========================================================= */
+    /* ---------- どうぐ ---------- */
+    { id: "expcandy", slot: null, kind: "consumable", series: "mamori", rarity: "N", name: "けいけんちキャンディ",
+      use: { exp: 300 }, icon: null,
+      drawIcon: () => `<svg viewBox="0 0 120 120">
+        <path d="M30 60 L10 44 L12 76 Z" fill="#ffb3cc" ${S}/><path d="M90 60 L110 44 L108 76 Z" fill="#ffb3cc" ${S}/>
+        <circle cx="60" cy="60" r="30" fill="#ff8fb4" ${S}/>
+        <path d="M38 50 Q60 34 82 50 M36 66 Q60 50 84 66 M42 80 Q60 68 78 80" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".85"/>
+        <text x="60" y="68" font-size="18" font-weight="900" text-anchor="middle" fill="#43305e" font-family="sans-serif">EXP</text></svg>` },
+    { id: "levelorb", slot: null, kind: "consumable", series: "mamori", rarity: "SR", name: "レベルアップだま",
+      use: { level: 1 }, icon: null,
+      drawIcon: () => `<svg viewBox="0 0 120 120">
+        <circle cx="60" cy="62" r="40" fill="#fff6c2" opacity=".7"/>
+        <circle cx="60" cy="62" r="32" fill="#9b84f5" ${S}/>
+        <circle cx="48" cy="48" r="9" fill="#fff" opacity=".6"/>
+        <path d="M60 42 L76 60 L66 60 L66 80 L54 80 L54 60 L44 60 Z" fill="#ffd84a" ${S}/>
+        <path d="M18 30 l3 7 l7 3 l-7 3 l-3 7 l-3 -7 l-7 -3 l7 -3 Z M100 92 l2 5 l5 2 l-5 2 l-2 5 l-2 -5 l-5 -2 l5 -2 Z" fill="#ffd84a" ${S}/></svg>` },
+
+    /* ---------- ふく（体の形で 切りぬいて描く。b = 体の いちばん下の 高さ） ---------- */
+    { id: "tshirt", slot: "neck", clothes: true, series: "mamori", rarity: "N", name: "Tシャツ",
+      draw: b => `<path d="M0 ${b-22} Q60 ${b-30} 120 ${b-22} L120 130 L0 130 Z" fill="#fbfaff" ${S}/>
+        <path d="M50 ${b-26} Q60 ${b-18} 70 ${b-26}" fill="none" ${S}/>
+        <circle cx="60" cy="${b-8}" r="5" fill="#ff8fb4" ${S}/>` },
+    { id: "parka", slot: "neck", clothes: true, series: "mamori", rarity: "N", name: "パーカー",
+      draw: b => `<path d="M0 ${b-24} Q60 ${b-32} 120 ${b-24} L120 130 L0 130 Z" fill="#9b84f5" ${S}/>
+        <path d="M40 ${b-27} Q60 ${b-14} 80 ${b-27}" fill="#b9a8ff" ${S}/>
+        <path d="M54 ${b-20} L53 ${b-8} M66 ${b-20} L67 ${b-8}" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>
+        <circle cx="53" cy="${b-7}" r="1.8" fill="#fff"/><circle cx="67" cy="${b-7}" r="1.8" fill="#fff"/>
+        <rect x="44" y="${b-4}" width="32" height="10" rx="4" fill="#8a72ea" ${S}/>` },
+    { id: "blazer", slot: "neck", clothes: true, series: "mamori", rarity: "R", name: "ブレザー",
+      draw: b => `<path d="M0 ${b-26} Q60 ${b-34} 120 ${b-26} L120 130 L0 130 Z" fill="#33467a" ${S}/>
+        <path d="M48 ${b-30} L60 ${b-6} L72 ${b-30} Z" fill="#fbfaff" ${S}/>
+        <path d="M57 ${b-24} L63 ${b-24} L65 ${b-10} L60 ${b-4} L55 ${b-10} Z" fill="#e8364f" ${S}/>
+        <circle cx="48" cy="${b-4}" r="2" fill="#ffd84a" ${S}/><circle cx="72" cy="${b-4}" r="2" fill="#ffd84a" ${S}/>` },
+    { id: "sailor", slot: "neck", clothes: true, series: "mamori", rarity: "R", name: "セーラーふく",
+      draw: b => `<path d="M0 ${b-24} Q60 ${b-32} 120 ${b-24} L120 130 L0 130 Z" fill="#fbfaff" ${S}/>
+        <path d="M30 ${b-27} L60 ${b-10} L90 ${b-27} L90 ${b-20} L60 ${b-3} L30 ${b-20} Z" fill="#33467a" ${S}/>
+        <path d="M52 ${b-12} L60 ${b-7} L68 ${b-12} L66 ${b} L60 ${b-4} L54 ${b} Z" fill="#e8364f" ${S}/>` },
+    { id: "jersey", slot: "neck", clothes: true, series: "mamori", rarity: "R", name: "ジャージ",
+      draw: b => `<path d="M0 ${b-24} Q60 ${b-32} 120 ${b-24} L120 130 L0 130 Z" fill="#e8457d" ${S}/>
+        <path d="M60 ${b-28} L60 130" stroke="#fbfaff" stroke-width="2.6"/>
+        <path d="M24 ${b-22} L24 130 M96 ${b-22} L96 130" stroke="#fbfaff" stroke-width="4"/>
+        <rect x="57" y="${b-24}" width="6" height="8" rx="2" fill="#ffd84a" ${S}/>` },
+
+    /* ---------- せいふくの こもの ---------- */
+    { id: "schoolcap", slot: "head", series: "mamori", rarity: "N", name: "がくせいぼう",
+      draw: t => `<path d="M40 ${t+4} Q42 ${t-16} 60 ${t-17} Q78 ${t-16} 80 ${t+4} Z" fill="#2f3550" ${S}/>
+        <path d="M58 ${t+3} Q74 ${t+1} 86 ${t+8} Q74 ${t+11} 58 ${t+8} Z" fill="#1d2238" ${S}/>
+        <circle cx="60" cy="${t-6}" r="3.6" fill="#ffd84a" ${S}/>` },
+    { id: "uwabaki", slot: "feet", series: "mamori", rarity: "N", name: "うわばき",
+      draw: (y, gap) => {
+        const g = gap != null ? gap : 16;
+        const shoe = (x, flip) => `<g transform="translate(${x} ${y}) scale(${flip ? -1 : 1} 1)">
+          <path d="M-10 -3 Q-10 -9 -3 -9 L8 -9 Q14 -8 14 -2 Q14 5 9 5 L-7 5 Q-10 5 -10 2 Z" fill="#fbfaff" ${S}/>
+          <path d="M6 -9 Q14 -8 14 -2 Q14 5 9 5 L6 5 Z" fill="#ff6f9f" ${S}/>
+          <path d="M-6 -6 L3 -6" stroke="#ff6f9f" stroke-width="2" stroke-linecap="round"/></g>`;
+        return shoe(60 - g, true) + shoe(60 + g, false);
+      } },
+    { id: "schoolbag", slot: "hand", series: "mamori", rarity: "N", name: "がっこうの かばん",
+      draw: () => `<g transform="translate(102 86) rotate(8)">
+        <path d="M-8 -14 Q-8 -24 0 -24 Q8 -24 8 -14" fill="none" stroke="#43305e" stroke-width="3.4"/>
+        <rect x="-15" y="-15" width="30" height="26" rx="4" fill="#8a5a3c" ${S}/>
+        <rect x="-15" y="-15" width="30" height="9" rx="3" fill="#a8693a" ${S}/>
+        <rect x="-3" y="-9" width="6" height="6" rx="1.5" fill="#ffd84a" ${S}/></g>` },
+
+    /* ---------- せなか: オーラ ---------- */
+    { id: "windaura", slot: "back", series: "mamori", rarity: "R", name: "かぜのオーラ",
+      draw: () => `<g class="fx-aura"><ellipse cx="60" cy="72" rx="52" ry="50" fill="#9fe8cf" opacity=".3"/>
+        ${[[16,60,0],[26,30,30],[94,30,-30],[104,62,180]].map(([x,y,r]) =>
+          `<path transform="translate(${x} ${y}) rotate(${r})" d="M-8 0 Q-8 -8 0 -8 Q8 -8 8 0 Q8 6 2 6 Q-3 6 -3 1" fill="none" stroke="#3bbd8f" stroke-width="3" stroke-linecap="round"/>`).join("")}</g>` },
+    { id: "iceaura", slot: "back", series: "mamori", rarity: "SR", name: "こおりのオーラ",
+      draw: () => `<g class="fx-blink"><ellipse cx="60" cy="72" rx="52" ry="50" fill="#d7efff" opacity=".6"/>
+        ${[[14,58],[30,22],[90,22],[106,58]].map(([x,y]) =>
+          `<g transform="translate(${x} ${y})"><path d="M0 -10 L0 10 M-9 -5 L9 5 M-9 5 L9 -5" stroke="#6cc3ff" stroke-width="3" stroke-linecap="round"/>
+           <path d="M0 -10 L0 10 M-9 -5 L9 5 M-9 5 L9 -5" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/></g>`).join("")}</g>` },
+    { id: "lightaura", slot: "back", series: "mamori", rarity: "SR", name: "ひかりのオーラ",
+      draw: () => `<g class="fx-aura"><ellipse cx="60" cy="70" rx="54" ry="52" fill="#fff6c2" opacity=".75"/>
+        ${[0,40,80,120,160,200,240,280,320].map(a => `<path transform="rotate(${a} 60 70)" d="M60 14 L64 26 L56 26 Z" fill="#ffd84a" opacity=".9"/>`).join("")}</g>` },
+    { id: "rainbowaura", slot: "back", series: "mamori", rarity: "SSR", name: "にじいろオーラ",
+      fx: { stat: { hp: 0.05, atk: 0.05, spd: 0.05 }, special: { type: "chargeUp", add: 0.5, normalOnly: true, text: "ためる の ばいりつ ×2 → ×2.5" } },
+      draw: () => `<g class="fx-aura">${["#ff8fb4","#ffc69e","#ffe27a","#9fe8cf","#a9d8ff","#cdbcff"].map((c, i) =>
+          `<ellipse cx="60" cy="70" rx="${58 - i * 4}" ry="${56 - i * 4}" fill="none" stroke="${c}" stroke-width="4" opacity=".85"/>`).join("")}
+        <path d="M16 30 l2 5 l5 2 l-5 2 l-2 5 l-2 -5 l-5 -2 l5 -2 Z M104 32 l2 5 l5 2 l-5 2 l-2 5 l-2 -5 l-5 -2 l5 -2 Z" fill="#fff" ${S}/></g>` },
+
+    /* ---------- せなか: 守護霊（左うしろに ふわふわ） ---------- */
+    { id: "turtlespirit", slot: "back", series: "mamori", rarity: "R", name: "かめのれい",
+      draw: () => `<g class="fx-float"><g transform="translate(18 28)" opacity=".92">
+        <ellipse cx="0" cy="2" rx="16" ry="11" fill="#7fcf9a" ${S}/>
+        <path d="M-9 -4 L0 -8 L9 -4 L9 6 L0 10 L-9 6 Z" fill="#5aa874" stroke="#43305e" stroke-width="1.4"/>
+        <circle cx="17" cy="-3" r="6" fill="#a8e6b8" ${S}/><circle cx="19" cy="-4" r="1.5" fill="#43305e"/>
+        <path d="M-10 12 l-2 5 M10 12 l2 5" ${S}/></g></g>` },
+    { id: "foxspirit", slot: "back", series: "mamori", rarity: "SR", name: "きつねのれい",
+      draw: () => `<g class="fx-float"><g transform="translate(18 26)" opacity=".9">
+        <path d="M-14 -6 L-12 -20 L-4 -11 L4 -11 L12 -20 L14 -6 Q14 8 0 12 Q-14 8 -14 -6 Z" fill="#ffc69e" ${S}/>
+        <path d="M-6 4 Q0 10 6 4 Q0 6 -6 4 Z" fill="#fff"/>
+        <path d="M-7 -2 L-3 0 M7 -2 L3 0" ${S}/><circle cx="0" cy="5" r="1.6" fill="#43305e"/>
+        <path d="M10 10 Q26 14 24 28 Q16 22 8 16" fill="#ffc69e" ${S}/><path d="M22 24 Q24 27 24 28 Q20 26 19 24 Z" fill="#fff"/></g></g>` },
+    { id: "bearspirit", slot: "back", series: "mamori", rarity: "SR", name: "くまのれい",
+      draw: () => `<g class="fx-float"><g transform="translate(18 26)" opacity=".9">
+        <circle cx="-11" cy="-12" r="6" fill="#b98a62" ${S}/><circle cx="11" cy="-12" r="6" fill="#b98a62" ${S}/>
+        <circle cx="0" cy="0" r="15" fill="#c99a70" ${S}/>
+        <ellipse cx="0" cy="5" rx="7" ry="5" fill="#f1dcc4"/><circle cx="0" cy="3" r="2" fill="#43305e"/>
+        <circle cx="-6" cy="-3" r="1.8" fill="#43305e"/><circle cx="6" cy="-3" r="1.8" fill="#43305e"/></g></g>` },
+    { id: "owlspirit", slot: "back", series: "mamori", rarity: "SSR", name: "ふくろうのれい",
+      fx: { stat: { spd: 0.10 }, special: { type: "guardFree", text: "まもるが からぶりしても つぎも まもれる" } },
+      draw: () => `<g class="fx-float"><g transform="translate(18 26)" opacity=".92">
+        <path d="M-15 -14 L-9 -8 L9 -8 L15 -14 L14 6 Q14 18 0 18 Q-14 18 -14 6 Z" fill="#a58f74" ${S}/>
+        <ellipse cx="0" cy="9" rx="8" ry="8" fill="#e8dcc8"/>
+        <circle cx="-6" cy="-2" r="6" fill="#fff6c2" ${S}/><circle cx="6" cy="-2" r="6" fill="#fff6c2" ${S}/>
+        <circle cx="-6" cy="-2" r="2.6" fill="#43305e"/><circle cx="6" cy="-2" r="2.6" fill="#43305e"/>
+        <path d="M-2 3 L0 7 L2 3 Z" fill="#ffb347" ${S}/>
+        <path d="M-15 0 Q-24 6 -18 16 M15 0 Q24 6 18 16" fill="none" stroke="#7a6550" stroke-width="2.4" stroke-linecap="round"/></g></g>` },
+    { id: "phoenixspirit", slot: "back", series: "mamori", rarity: "SSR", name: "ふしちょうのれい",
+      fx: { stat: { atk: 0.10 }, special: { type: "revive", ratio: 0.3, text: "1かいだけ たおれても HP 30% で ふっかつ" } },
+      draw: () => `<g class="fx-float"><g transform="translate(20 30)" opacity=".92">
+        <path d="M-2 4 Q-28 -10 -26 -30 Q-14 -18 -4 -14 Q-10 -30 0 -38 Q4 -24 6 -14 Q16 -26 26 -22 Q16 -8 8 2 Z" fill="#ff8a3d" ${S}/>
+        <path d="M-1 0 Q-16 -10 -16 -22 Q-8 -14 -2 -12 Q-4 -24 1 -28 Q4 -18 4 -10 Q12 -18 18 -16 Q10 -6 5 0 Z" fill="#ffd84a"/>
+        <ellipse cx="2" cy="6" rx="8" ry="7" fill="#e8457d" ${S}/>
+        <circle cx="5" cy="4" r="1.8" fill="#43305e"/><path d="M9 6 L14 7 L9 9 Z" fill="#ffd84a" ${S}/>
+        <path d="M-2 13 Q-6 26 -14 30 M2 13 Q4 26 0 34 M6 12 Q12 22 12 30" fill="none" stroke="#ff8a3d" stroke-width="3" stroke-linecap="round"/></g></g>` },
     /* =========================================================
        ぼうけんの塔の ごほうび（series: "tower"。ガチャには出ない）
        ========================================================= */
@@ -342,7 +466,11 @@
     sunglasses: { stat: { atk: 0.03 } }, medal: { stat: { atk: 0.03 } }, knightsword: { stat: { atk: 0.03 } }, hammer: { stat: { atk: 0.03 } },
     catears: { stat: { spd: 0.03 } }, blaster: { stat: { spd: 0.03 } }, ghosthood: { stat: { spd: 0.03 } }, rollerskates: { stat: { spd: 0.03 } },
     party: { stat: { hp: 0.03 } }, flower: { stat: { hp: 0.03 } },
-    scarf: { stat: { def: 3 } }
+    scarf: { stat: { def: 3 } },
+    // まもりがみガチャ（SSR は アイテムの中に 書いてある）
+    blazer: { stat: { def: 3 } }, sailor: { stat: { spd: 0.03 } }, jersey: { stat: { spd: 0.03 } },
+    windaura: { stat: { spd: 0.03 } }, turtlespirit: { stat: { def: 3 } },
+    iceaura: { stat: { def: 5 } }, lightaura: { stat: { hp: 0.05 } }, foxspirit: { stat: { spd: 0.05 } }, bearspirit: { stat: { hp: 0.05 } }
   };
   const STAT_LABEL = { hp: "HP", atk: "こうげき", spd: "すばやさ", def: "ぼうぎょ" };
   // 「こうげき +3%」「ぼうぎょ +5」のような 説明
@@ -382,6 +510,8 @@
     return out;
   }
 
+  // そのガチャに 入っているか（いろかえスプレーは かっこいい と まもりがみ の 両方）
+  function inSeries(it, series){ return it.series === series || (it.alsoIn || []).includes(series); }
   // ガチャ: レア度を確率で決めてから、そのガチャのそのレア度の中で均等に選ぶ
   // 10れんの 確定枠（SR以上 確定）の SSR の確率。のこりは SR
   const SURE_SSR_RATE = 0.10;
@@ -398,10 +528,11 @@
         r -= g.rates[k];
       }
     }
-    let pool = ITEMS.filter(it => it.series === (GACHAS[series] ? series : "cute") && it.rarity === rarity);
-    if (!pool.length) pool = ITEMS.filter(it => it.series === series);
+    const s = GACHAS[series] ? series : "cute";
+    let pool = ITEMS.filter(it => inSeries(it, s) && it.rarity === rarity);
+    if (!pool.length) pool = ITEMS.filter(it => inSeries(it, s));
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
-  window.BMOutfits = { SLOTS, RARITY, GACHAS, ITEMS, BY_ID, renderLayers, rollItem, SURE_SSR_RATE, fxText, STAT_LABEL };
+  window.BMOutfits = { SLOTS, RARITY, GACHAS, ITEMS, BY_ID, renderLayers, rollItem, SURE_SSR_RATE, fxText, STAT_LABEL, inSeries };
 })();

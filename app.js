@@ -2041,6 +2041,13 @@
   function itemVisual(it, size, cls){
     if (it.icon) return `<img class="${cls}" src="${it.icon}" alt="" loading="lazy">`;
     if (it.drawIcon) return `<span class="${cls} icon-svg">${it.drawIcon()}</span>`;
+    // 服は シャツの形で 切りぬいた 絵にする
+    if (it.clothes){
+      const cid = "shirt" + (svgRenderSeq++);
+      const shirt = "M30 28 L48 20 Q60 28 72 20 L90 28 L106 48 L90 56 L88 104 L32 104 L30 56 L14 48 Z";
+      return `<span class="${cls} icon-svg"><svg viewBox="0 0 120 120" width="${size}" height="${size}"><defs><clipPath id="${cid}"><path d="${shirt}"/></clipPath></defs>
+        <g clip-path="url(#${cid})">${it.draw(50)}</g><path d="${shirt}" fill="none" stroke="#43305e" stroke-width="3" stroke-linejoin="round"/></svg></span>`;
+    }
     // イラストがない衣装は、衣装の絵だけを描いて、あとで fitItemIcons で大きさを合わせる
     return `<span class="${cls} icon-svg"><svg class="fit-item" viewBox="0 0 120 120" width="${size}" height="${size}"><g class="outfit outfit-${it.slot}">${it.draw(30)}</g></svg></span>`;
   }
@@ -2065,12 +2072,13 @@
   /* ---------- ピックアップ（SSRを順番に見せる看板） ---------- */
   const PICKUP_INTERVAL_MS = 3000;
   let pickupIndex = 0, pickupTimer = null, pickupSeries = null;
-  function pickupItems(){ return BMOutfits.ITEMS.filter(it => it.series === gachaSeries && it.rarity === "SSR"); }
+  function pickupItems(){ return BMOutfits.ITEMS.filter(it => BMOutfits.inSeries(it, gachaSeries) && it.rarity === "SSR"); }
   function showPickup(){
     const items = pickupItems();
     if (!items.length){ $("pickup").classList.add("hidden"); return; }
     $("pickup").classList.remove("hidden");
     $("pickup").classList.toggle("cool", gachaSeries === "cool");
+    $("pickup").classList.toggle("mamori", gachaSeries === "mamori");
     const it = items[pickupIndex % items.length];
     // まだ持っていないSSRはネタバレしないよう、シルエットと「？？？」で隠す
     const owned = !!state.wardrobe[it.id];
@@ -2104,13 +2112,14 @@
     const g = BMOutfits.GACHAS[gachaSeries];
     document.querySelectorAll(".gacha-tab").forEach(b => b.classList.toggle("on", b.dataset.series === gachaSeries));
     $("gachaMachine").classList.toggle("cool", gachaSeries === "cool");
+    $("gachaMachine").classList.toggle("mamori", gachaSeries === "mamori");
     $("gachaTitle").textContent = `${g.label}ガチャ`;
     $("gachaRates").innerHTML = `N ${Math.round(g.rates.N*100)}% ・ R ${Math.round(g.rates.R*100)}% ・ SR ${Math.round(g.rates.SR*100)}% ・ SSR ${Math.round(g.rates.SSR*100)}%<br>もっている いしょうが でたら ${GACHA_DUP_REFUND}コイン もどるよ`;
     // レア度順（N→R→SR→SSR）、同じレア度の中は部位の順（どうぐは最後）
     const RANK = { N: 0, R: 1, SR: 2, SSR: 3 };
     const SLOT_ORDER = ["head", "face", "neck", "back", "hand", "feet"];
     const slotRank = it => it.slot ? SLOT_ORDER.indexOf(it.slot) : SLOT_ORDER.length;
-    const list = BMOutfits.ITEMS.filter(it => it.series === gachaSeries)
+    const list = BMOutfits.ITEMS.filter(it => BMOutfits.inSeries(it, gachaSeries))
       .map((it, i) => ({ it, i }))
       .sort((a, b) => (RANK[a.it.rarity] - RANK[b.it.rarity]) || (slotRank(a.it) - slotRank(b.it)) || (a.i - b.i))
       .map(x => x.it);
@@ -2123,7 +2132,7 @@
     const b10 = $("btnGacha10");
     b10.disabled = false;
     b10.classList.toggle("is-empty", state.coins < gachaCost() * 10);
-    b10.innerHTML = `10れん <small>${gachaCost() * 10}コイン</small><em>SRいじょう 1つ かくてい!</em>`;
+    b10.innerHTML = `10れん <small>${gachaCost() * 10}コイン</small>` + (g.sure === false ? "" : "<em>SRいじょう 1つ かくてい!</em>");
     // 持ち物一覧（持っていないものは「?」。どうぐは持っている数）
     $("wardrobeGrid").innerHTML = list.map(it => {
       const n = state.wardrobe[it.id] || 0, has = n > 0;
@@ -2168,14 +2177,14 @@
       $("pullMon").innerHTML = itemVisual(item, 150, "pull-item")
         + (consumable ? "" : `<div class="pull-wear">${renderMonsterSvg(wearing(mon, item.id), 76)}<span>${escapeHtml(mon.nickname)}が きると</span></div>`);
       $("pullName").textContent = item.name;
-      $("pullNote").textContent = consumable ? `のこり ${state.wardrobe[item.id]}こ（「くわしく」→「いろをかえる」で つかえるよ）`
+      $("pullNote").textContent = consumable ? `のこり ${state.wardrobe[item.id]}こ（「くわしく」→「${item.id === "colorspray" ? "いろをかえる" : "どうぐ"}」で つかえるよ）`
         : (isNew ? "NEW!" : `もっていたので ${GACHA_DUP_REFUND}コイン もどったよ`);
       $("pullNote").className = "pull-note" + (isNew || consumable ? " new" : "");
       $("pullEffect").classList.toggle("hidden", !item.fx);
       $("pullEffect").textContent = item.fx ? "ちから: " + BMOutfits.fxText(item) : "";
       const canWear = state.monsters.length > 0;
       $("btnPullWear").classList.toggle("hidden", !canWear);
-      $("btnPullWear").textContent = !canWear ? "" : (consumable ? `${previewMon().nickname} の いろをかえる` : `${previewMon().nickname} に きせる`);
+      $("btnPullWear").textContent = !canWear ? "" : (consumable ? (item.id === "colorspray" ? `${previewMon().nickname} の いろをかえる` : `${previewMon().nickname} に つかう`) : `${previewMon().nickname} に きせる`);
       $("pullOverlay").classList.remove("hidden");
       fitItemIcons($("pullMon"));
       $("pullOverlay").classList.toggle("ssr", item.rarity === "SSR");
@@ -2195,7 +2204,7 @@
     const results = [];
     let refund = 0;
     for (let i = 0; i < 10; i++){
-      const needSR = i === 9 && !results.some(r => r.item.rarity === "SR" || r.item.rarity === "SSR");
+      const needSR = i === 9 && BMOutfits.GACHAS[gachaSeries].sure !== false && !results.some(r => r.item.rarity === "SR" || r.item.rarity === "SSR");
       const item = BMOutfits.rollItem(gachaSeries, needSR ? { minSR: true } : null);
       const isNew = !state.wardrobe[item.id];
       const consumable = item.kind === "consumable";
@@ -2318,13 +2327,63 @@
   $("btnPullWear").addEventListener("click", ()=>{
     const mon = previewMon();
     if (!lastPull || !state.monsters.includes(mon)) return;
-    if (lastPull.kind === "consumable"){ closePull(); openColor(mon); return; }
+    if (lastPull.kind === "consumable"){
+      closePull();
+      if (lastPull.id === "colorspray") openColor(mon); else useItem(mon, lastPull.id);
+      return;
+    }
     mon.outfit = Object.assign({}, mon.outfit, { [lastPull.slot]: lastPull.id });
     saveData();
     closePull();
     renderTitleHero();
     showToast(`${mon.nickname} が ${lastPull.name} を きたよ!`);
   });
+
+  /* ---------- どうぐ（けいけんちキャンディ・レベルアップだま） ---------- */
+  const USE_ITEMS = ["expcandy", "levelorb"];
+  let itemMon = null;
+  function useItem(mon, id){
+    const it = BMOutfits.BY_ID[id];
+    if (!it || !it.use || !(state.wardrobe[id] > 0)) return false;
+    if (mon.level >= maxLevelOf(mon)){ showToast(`${mon.nickname} は もう Lv.MAX だよ`); return false; }
+    const before = mon.level;
+    // レベルアップだまは「つぎの レベルまで ちょうど」の けいけんちを あげる（2つめの個性・Lv50 ごほうびも いつもどおり）
+    const exp = it.use.level ? Math.max(1, mon.level * 30 - mon.exp) : it.use.exp;
+    grantExp(mon, exp);
+    state.wardrobe[id]--;
+    saveData();
+    sfx("levelUp");
+    showToast(mon.level > before ? `${mon.nickname} は Lv.${mon.level} に なった!` : `${mon.nickname} は けいけんち +${exp}!`);
+    return true;
+  }
+  function openItems(mon){
+    itemMon = mon;
+    renderItems();
+    $("itemModal").classList.remove("hidden");
+  }
+  function renderItems(){
+    const mon = itemMon;
+    $("itemSvg").innerHTML = renderMonsterSvg(mon, 100);
+    $("itemMonName").textContent = `${mon.nickname} Lv.${mon.level}` + (mon.level >= maxLevelOf(mon) ? " (MAX)" : ` ・ けいけんち ${mon.exp} / ${mon.level * 30}`);
+    $("itemList").innerHTML = USE_ITEMS.map(id => {
+      const it = BMOutfits.BY_ID[id], n = state.wardrobe[id] || 0;
+      return `<div class="item-row">${itemVisual(it, 44, "item-img")}
+        <span class="item-info"><b>${it.name}</b><small>${it.use.level ? "レベルが 1 あがる" : `けいけんち +${it.use.exp}`} ・ のこり ${n}こ</small></span>
+        <button type="button" class="chip-btn ok" data-use="${id}" ${n > 0 && mon.level < maxLevelOf(mon) ? "" : "disabled"}>つかう</button></div>`;
+    }).join("");
+  }
+  $("itemList").addEventListener("click", e => {
+    const b = e.target.closest("[data-use]");
+    if (!b || !itemMon) return;
+    if (useItem(itemMon, b.dataset.use)){
+      renderItems();
+      if (detailMon === itemMon) showMonsterDetail(itemMon);
+    }
+  });
+  const closeItems = () => { $("itemModal").classList.add("hidden"); if ($("screen-home").classList.contains("active")) renderCollection(); };
+  $("closeItems").addEventListener("click", closeItems);
+  $("btnItemsClose").addEventListener("click", closeItems);
+  $("btnItems").addEventListener("click", () => { if (detailMon) openItems(detailMon); });
 
   /* ---------- いろかえスプレー ---------- */
   let colorMon = null;
@@ -2887,6 +2946,11 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-04-mamori", date: "2026/12/04", title: "まもりがみガチャ オープン!",
+      items: [
+        { tag: "new", text: "ちからの つく いしょうが でる「まもりがみガチャ」が できました（1かい 80コイン）。オーラや しゅごれい、せいふくや パーカーも!" },
+        { tag: "new", text: "けいけんちキャンディ・レベルアップだまは「くわしく」→「どうぐ」で つかえます" }
+      ] },
     { id: "2026-12-04-outfitfx", date: "2026/12/04", title: "いしょうに ちからが つきました",
       items: [
         { tag: "new", text: "R・SR の いしょうは ステータスが すこし アップ（R +3%・SR +5%）。SSR は +10% と とくべつな こうかつき! オンライン対戦でも はたらきます" },
