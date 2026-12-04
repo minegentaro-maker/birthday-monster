@@ -471,6 +471,21 @@
       saveData();
     }
   }
+  /* たまごの たま: 仲間を 手放すと もらえる（ノーマル1こ・キラ2こ・ゴールド3こ）。1こで つぎの たまごまでが 2分 ちぢむ */
+  const EGG_ORB_MS = 2 * 60 * 1000;
+  const EGG_ORB_BY_RARITY = { normal: 1, kira: 2, gold: 3 };
+  function useEggOrb(){
+    refreshEggs();
+    if (!(state.eggOrbs > 0)) return;
+    if (state.eggs >= EGG_MAX){ showToast("たまごは まんたんだよ。へってから つかってね"); return; }
+    state.eggOrbs--;
+    state.eggAt -= EGG_ORB_MS;
+    refreshEggs();
+    saveData();
+    sfx("coin");
+    showToast("たまごの じかんが 2分 ちぢんだ!");
+    renderEggs();
+  }
   function useEgg(){
     refreshEggs();
     if (state.eggs <= 0) return false;
@@ -495,6 +510,10 @@
     for (let i=0;i<EGG_MAX;i++) icons += eggIcon(i < state.eggs);
     $("eggRow").innerHTML = icons;
     $("eggRow").setAttribute("aria-label", `たまご ${state.eggs}こ`);
+    const orbs = state.eggOrbs || 0;
+    $("eggOrbs").classList.toggle("hidden", !orbs);
+    $("eggOrbCount").textContent = orbs;
+    $("btnUseOrb").disabled = state.eggs >= EGG_MAX;
     $("eggText").textContent = state.eggs >= EGG_MAX
       ? "たまご まんたん!"
       : `つぎのたまごまで ${fmtRemain(state.eggAt + EGG_INTERVAL_MS - Date.now())}`;
@@ -504,6 +523,7 @@
     btn.textContent = full ? `牧場が いっぱい（${FARM_MAX}ひき）` : (state.eggs > 0 ? "たまごを1こ使って生み出す" : "たまごが たまるまで まってね");
   }
   setInterval(()=>{ if ($("screen-create").classList.contains("active")) renderEggs(); }, 1000);
+  $("btnUseOrb").addEventListener("click", useEggOrb);
 
   /* ---------- トースト ---------- */
   function showToast(msg){
@@ -783,8 +803,12 @@
       });
       div.querySelector(".del").addEventListener("click", (e)=>{
         e.stopPropagation();
-        if (confirm(`${m.nickname} を牧場から手放す?` + (isFavorite(m) ? "（おきにいりの子です）" : ""))){
+        const orbs = EGG_ORB_BY_RARITY[rarityOf(m)] || 1;
+        if (confirm(`${m.nickname} を牧場から手放す?` + (isFavorite(m) ? "（おきにいりの子です）" : "") + `
+たまごの たまを ${orbs}こ もらえるよ`)){
           state.favoriteIds = (state.favoriteIds || []).filter(id => id !== m.id);
+          state.eggOrbs = (state.eggOrbs || 0) + orbs;
+          showToast(`${m.nickname} を 手放した… たまごの たまを ${orbs}こ もらった`);
           state.monsters = state.monsters.filter(x=>x.id!==m.id);
           if (selectedId===m.id) selectedId = state.monsters[0] ? state.monsters[0].id : null;
           saveData();
@@ -2969,6 +2993,10 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-04-eggorb", date: "2026/12/04", title: "たまごの たま",
+      items: [
+        { tag: "new", text: "仲間を 手放すと「たまごの たま」が もらえます（ノーマル1こ・キラ2こ・ゴールド3こ）。「生み出す」で つかうと、つぎの たまごまでが 2分 ちぢみます" }
+      ] },
     { id: "2026-12-04-raiddiff", date: "2026/12/04", title: "レイドが つよく なった・むずかしさを えらべる",
       items: [
         { tag: "rule", text: "りゅうおうが つよく なりました。毎ターン かならず こうげきし、おこると 2かい うごきます。毒などは ききません" },

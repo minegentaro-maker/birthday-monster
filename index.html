@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f1ecff">
 <title>バースデーモンスター</title>
 <!-- ホーム画面に追加したときのアイコンと名前 -->
-<link rel="manifest" href="manifest.json?v=202612041833">
+<link rel="manifest" href="manifest.json?v=202612041841">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612041833">
+<link rel="stylesheet" href="style.css?v=202612041841">
 </head>
 <body>
 <div id="app">
@@ -62,6 +62,11 @@
         <div class="egg-bar">
           <div class="egg-row" id="eggRow" role="img"></div>
           <p class="egg-text" id="eggText"></p>
+        </div>
+        <div class="egg-orbs hidden" id="eggOrbs">
+          <span class="egg-orb-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#9fe8cf" stroke="#43305e" stroke-width="2.2"/><circle cx="9" cy="9" r="2.6" fill="#fff" opacity=".8"/><path d="M12 7 Q16 10 15 14 Q14 17 12 17 Q10 17 9 14 Q8 10 12 7 Z" fill="#fff8de" stroke="#43305e" stroke-width="1.4"/></svg></span>
+          <span class="egg-orb-info"><b>たまごの たま ×<span id="eggOrbCount">0</span></b><small>1こ つかうと つぎの たまごまで 2分 ちぢむ</small></span>
+          <button type="button" class="chip-btn ok" id="btnUseOrb">つかう</button>
         </div>
         <label for="inputName">なまえ</label>
         <input type="text" id="inputName" maxlength="12" placeholder="例）ゲンタロウ" autocomplete="off">
@@ -694,9 +699,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <!-- ?v= はキャッシュ対策のバージョン番号。公開前に `node tools/bump-version.js` で、ここと version.json をまとめて上げる -->
-<script src="net.js?v=202612041833"></script>
-<script src="sound.js?v=202612041833"></script>
-<script src="outfits.js?v=202612041833"></script>
-<script src="app.js?v=202612041833"></script>
+<script src="net.js?v=202612041841"></script>
+<script src="sound.js?v=202612041841"></script>
+<script src="outfits.js?v=202612041841"></script>
+<script src="app.js?v=202612041841"></script>
 </body>
 </html>
