@@ -381,10 +381,15 @@
         ${[0,40,80,120,160,200,240,280,320].map(a => `<path transform="rotate(${a} 60 70)" d="M60 14 L64 26 L56 26 Z" fill="#ffd84a" opacity=".9"/>`).join("")}</g>` },
     { id: "rainbowaura", slot: "back", series: "mamori", rarity: "SSR", name: "にじいろオーラ",
       fx: { stat: { hp: 0.05, atk: 0.05, spd: 0.05 }, special: { type: "chargeUp", add: 0.5, normalOnly: true, text: "ためる の ばいりつ ×2 → ×2.5" } },
-      draw: () => `<g class="fx-aura">${["#ff8fb4","#ffc69e","#ffe27a","#9fe8cf","#a9d8ff","#cdbcff"].map((c, i) =>
-          `<ellipse cx="60" cy="70" rx="${58 - i * 4}" ry="${56 - i * 4}" fill="none" stroke="${c}" stroke-width="4" opacity=".85"/>`).join("")}
-        <path d="M16 30 l2 5 l5 2 l-5 2 l-2 5 l-2 -5 l-5 -2 l5 -2 Z M104 32 l2 5 l5 2 l-5 2 l-2 5 l-2 -5 l-5 -2 l5 -2 Z" fill="#fff" ${S}/></g>` },
-
+      draw: () => {
+        const cols = ["#ff6f9f", "#ff9f43", "#ffd84a", "#5fd3ae", "#6cc3ff", "#9b84f5"];
+        return `<defs><radialGradient id="rbw-glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".6" stop-color="#fff6c2" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
+        <circle cx="60" cy="68" r="62" fill="url(#rbw-glow)"/>
+        <g class="fx-spin">${Array.from({ length: 12 }, (_, i) => `<path transform="rotate(${i * 30} 60 68)" d="M60 68 L54 0 L66 0 Z" fill="${cols[i % 6]}" opacity=".55"/>`).join("")}</g>
+        ${cols.map((c, i) => `<circle cx="60" cy="68" r="${54 - i * 3.2}" fill="none" stroke="${c}" stroke-width="3.4" opacity=".95"/>`).join("")}
+        <g class="fx-blink">${[[12, 22, 7], [108, 26, 6], [8, 100, 5], [112, 98, 6], [60, 2, 6]].map(([x, y, r]) =>
+          `<path d="M${x} ${y - r} L${x + r * 0.3} ${y - r * 0.3} L${x + r} ${y} L${x + r * 0.3} ${y + r * 0.3} L${x} ${y + r} L${x - r * 0.3} ${y + r * 0.3} L${x - r} ${y} L${x - r * 0.3} ${y - r * 0.3} Z" fill="#fff" ${S}/>`).join("")}</g>`;
+      } },
     /* ---------- せなか: 守護霊（左うしろに ふわふわ） ---------- */
     { id: "turtlespirit", slot: "back", series: "mamori", rarity: "R", name: "かめのれい",
       draw: () => `<g class="fx-float"><g transform="translate(18 28)" opacity=".92">
@@ -406,21 +411,43 @@
         <circle cx="-6" cy="-3" r="1.8" fill="#43305e"/><circle cx="6" cy="-3" r="1.8" fill="#43305e"/></g></g>` },
     { id: "owlspirit", slot: "back", series: "mamori", rarity: "SSR", name: "ふくろうのれい",
       fx: { stat: { spd: 0.10 }, special: { type: "guardFree", text: "まもるが からぶりしても つぎも まもれる" } },
-      draw: () => `<g class="fx-float"><g transform="translate(18 26)" opacity=".92">
-        <path d="M-15 -14 L-9 -8 L9 -8 L15 -14 L14 6 Q14 18 0 18 Q-14 18 -14 6 Z" fill="#a58f74" ${S}/>
-        <ellipse cx="0" cy="9" rx="8" ry="8" fill="#e8dcc8"/>
-        <circle cx="-6" cy="-2" r="6" fill="#fff6c2" ${S}/><circle cx="6" cy="-2" r="6" fill="#fff6c2" ${S}/>
-        <circle cx="-6" cy="-2" r="2.6" fill="#43305e"/><circle cx="6" cy="-2" r="2.6" fill="#43305e"/>
-        <path d="M-2 3 L0 7 L2 3 Z" fill="#ffb347" ${S}/>
-        <path d="M-15 0 Q-24 6 -18 16 M15 0 Q24 6 18 16" fill="none" stroke="#7a6550" stroke-width="2.4" stroke-linecap="round"/></g></g>` },
+      // 大きな ふくろうが うしろから つばさを ひろげ、頭の上から 金色の目で のぞく
+      draw: () => {
+        const wing = flip => `<g transform="${flip ? "translate(120 0) scale(-1 1)" : ""}">
+          <path d="M44 52 Q16 40 2 66 Q10 66 12 72 Q2 80 6 92 Q14 86 20 88 Q14 98 22 106 Q32 94 42 84 Z" fill="#5b4a8a" ${S}/>
+          <path d="M40 60 Q22 56 12 70 M38 70 Q22 70 14 84 M38 78 Q28 84 24 96" fill="none" stroke="#9b84f5" stroke-width="2.2" stroke-linecap="round"/></g>`;
+        return `<g class="fx-aura"><circle cx="60" cy="58" r="58" fill="#cdbcff" opacity=".35"/>
+          <path d="M100 6 A10 10 0 1 0 110 22 A8 8 0 1 1 100 6 Z" fill="#ffe27a" ${S}/>
+          <path d="M14 14 l2 4 l4 2 l-4 2 l-2 4 l-2 -4 l-4 -2 l4 -2 Z M92 30 l1.5 3 l3 1.5 l-3 1.5 l-1.5 3 l-1.5 -3 l-3 -1.5 l3 -1.5 Z" fill="#fff6c2" ${S}/></g>
+          ${wing(false)}${wing(true)}
+          <g class="fx-float">
+            <path d="M38 14 L42 -2 L50 10 Z M82 14 L78 -2 L70 10 Z" fill="#4a3b73" ${S}/>
+            <ellipse cx="60" cy="18" rx="25" ry="17" fill="#6b58a8" ${S}/>
+            <path d="M44 14 Q60 26 76 14 Q60 34 44 14 Z" fill="#8a76c9" opacity=".7"/>
+            <circle cx="50" cy="14" r="8.5" fill="#fff6c2" ${S}/><circle cx="70" cy="14" r="8.5" fill="#fff6c2" ${S}/>
+            <circle cx="50" cy="14" r="5.4" fill="#ffd84a"/><circle cx="70" cy="14" r="5.4" fill="#ffd84a"/>
+            <circle cx="50" cy="14" r="2.8" fill="#43305e"/><circle cx="70" cy="14" r="2.8" fill="#43305e"/>
+            <circle cx="51.4" cy="12.6" r="1.1" fill="#fff"/><circle cx="71.4" cy="12.6" r="1.1" fill="#fff"/>
+            <path d="M57 22 L60 28 L63 22 Z" fill="#ffb347" ${S}/></g>`;
+      } },
     { id: "phoenixspirit", slot: "back", series: "mamori", rarity: "SSR", name: "ふしちょうのれい",
       fx: { stat: { atk: 0.10 }, special: { type: "revive", ratio: 0.3, text: "1かいだけ たおれても HP 30% で ふっかつ" } },
-      draw: () => `<g class="fx-float"><g transform="translate(20 30)" opacity=".92">
-        <path d="M-2 4 Q-28 -10 -26 -30 Q-14 -18 -4 -14 Q-10 -30 0 -38 Q4 -24 6 -14 Q16 -26 26 -22 Q16 -8 8 2 Z" fill="#ff8a3d" ${S}/>
-        <path d="M-1 0 Q-16 -10 -16 -22 Q-8 -14 -2 -12 Q-4 -24 1 -28 Q4 -18 4 -10 Q12 -18 18 -16 Q10 -6 5 0 Z" fill="#ffd84a"/>
-        <ellipse cx="2" cy="6" rx="8" ry="7" fill="#e8457d" ${S}/>
-        <circle cx="5" cy="4" r="1.8" fill="#43305e"/><path d="M9 6 L14 7 L9 9 Z" fill="#ffd84a" ${S}/>
-        <path d="M-2 13 Q-6 26 -14 30 M2 13 Q4 26 0 34 M6 12 Q12 22 12 30" fill="none" stroke="#ff8a3d" stroke-width="3" stroke-linecap="round"/></g></g>` },
+      // ほのおの つばさを 大きく ひろげて うしろから つつむ。頭の上に 不死鳥の頭と とさか、下に ほのおの尾
+      draw: () => {
+        const wing = flip => `<g transform="${flip ? "translate(120 0) scale(-1 1)" : ""}">
+          <path d="M46 60 Q22 58 6 34 Q14 38 20 36 Q6 24 6 8 Q20 22 28 24 Q24 10 30 0 Q38 18 42 28 Q46 18 54 14 Q50 34 52 46 Z" fill="url(#phx-g)" ${S}/>
+          <path d="M44 56 Q26 52 16 36 M44 48 Q32 38 26 22 M48 42 Q44 30 40 14" fill="none" stroke="#fff6c2" stroke-width="2.4" stroke-linecap="round" opacity=".9"/></g>`;
+        return `<defs><linearGradient id="phx-g" x1="0" y1="1" x2="0.3" y2="0"><stop offset="0" stop-color="#e8364f"/><stop offset=".5" stop-color="#ff8a3d"/><stop offset="1" stop-color="#ffe27a"/></linearGradient></defs>
+          <g class="fx-aura"><ellipse cx="60" cy="62" rx="60" ry="56" fill="#ff9f43" opacity=".3"/></g>
+          <g class="fx-flicker">${wing(false)}${wing(true)}
+            <path d="M48 98 Q40 112 30 118 Q42 116 50 108 Q50 118 46 124 Q56 116 60 104 Q64 116 74 124 Q70 118 70 108 Q78 116 90 118 Q80 112 72 98 Z" fill="url(#phx-g)" ${S}/></g>
+          <g class="fx-float">
+            <path d="M54 8 Q50 -4 56 -10 Q58 -2 60 0 Q62 -8 68 -10 Q66 0 66 8 Z" fill="url(#phx-g)" ${S}/>
+            <ellipse cx="60" cy="16" rx="12" ry="10" fill="#ff6f4a" ${S}/>
+            <circle cx="56" cy="14" r="3" fill="#fff6c2"/><circle cx="64" cy="14" r="3" fill="#fff6c2"/>
+            <circle cx="56" cy="14" r="1.6" fill="#43305e"/><circle cx="64" cy="14" r="1.6" fill="#43305e"/>
+            <path d="M57 20 L60 26 L63 20 Z" fill="#ffd84a" ${S}/></g>`;
+      } },
     /* =========================================================
        ぼうけんの塔の ごほうび（series: "tower"。ガチャには出ない）
        ========================================================= */
