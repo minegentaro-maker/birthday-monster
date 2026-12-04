@@ -2228,6 +2228,7 @@
     // 衣装のかぶりはコインが戻る。どうぐは数が増えるだけ
     if (!isNew && !consumable) state.coins += GACHA_DUP_REFUND;
     saveData();
+    pushProfile();
     lastPull = item;
     // ハンドルが回ってカプセルが出てくる → 中身の発表
     const machine = $("gachaMachine");
@@ -2279,6 +2280,7 @@
       results.push({ item, isNew, consumable, guaranteed: needSR });
     }
     saveData();
+    pushProfile();
     const best = results.reduce((a, r) => Math.max(a, RARITY_ORDER.indexOf(r.item.rarity)), 0);
     const machine = $("gachaMachine");
     $("btnGacha").disabled = true; $("btnGacha10").disabled = true;
@@ -2692,10 +2694,38 @@
   function myUid(){ const u = window.BMNet && BMNet.user; return u ? u.uid : null; }
   function friendName(uid){ const p = profileCache[uid]; return (p && p.name) || "ななしさん"; }
   function profileFav(){ const m = favoriteMon() || state.monsters[0]; return m ? monSnapshot(m) : null; }
+  /* ---------- しょうごう（ランキングと フレンドの 名前の よこに メダルが つく） ----------
+     ガチャの コンプは きせかえ（どうぐ＝つかうと へる物は のぞく）を ぜんぶ もっていること */
+  const TITLES = [
+    { id: "cute",   mark: "か", name: "かわいいマスター",   how: "かわいいガチャの いしょうを ぜんぶ そろえる" },
+    { id: "cool",   mark: "こ", name: "かっこいいマスター", how: "かっこいいガチャの いしょうを ぜんぶ そろえる" },
+    { id: "mamori", mark: "ま", name: "まもりがみマスター", how: "まもりがみガチャの いしょうを ぜんぶ そろえる" },
+    { id: "tower",  mark: "塔", name: "塔の はしゃ",        how: "ぼうけんの塔の 100かいに たどりつく" },
+    { id: "ura",    mark: "う", name: "うら塔の はしゃ",    how: "うら塔の 150かいに たどりつく" }
+  ];
+  const TITLE_BY_ID = {}; TITLES.forEach(t => { TITLE_BY_ID[t.id] = t; });
+  function gachaComplete(series){
+    const list = BMOutfits.ITEMS.filter(it => it.kind === "wear" && BMOutfits.inSeries(it, series));
+    return list.length > 0 && list.every(it => state.wardrobe[it.id] > 0);
+  }
+  function myTitles(){
+    const best = towerBest();
+    return TITLES.filter(t => t.id === "tower" ? best >= TOWER_OMOTE_TOP : t.id === "ura" ? best >= TOWER_TOP : gachaComplete(t.id)).map(t => t.id);
+  }
+  function titleBadges(ids){
+    const list = (Array.isArray(ids) ? ids : []).map(id => TITLE_BY_ID[id]).filter(Boolean);
+    return list.length ? `<span class="title-badges">${list.map(t => `<i class="tbadge t-${t.id}" title="${t.name}" aria-label="${t.name}">${t.mark}</i>`).join("")}</span>` : "";
+  }
+  function renderMyTitles(){
+    const mine = new Set(myTitles());
+    $("myTitles").innerHTML = TITLES.map(t => `<div class="title-row${mine.has(t.id) ? " got" : ""}">
+      <i class="tbadge t-${t.id}">${t.mark}</i><span><b>${mine.has(t.id) ? t.name : "？？？"}</b><small>${t.how}</small></span></div>`).join("");
+    $("myTitleCount").textContent = `${mine.size} / ${TITLES.length}`;
+  }
   function pushProfile(){
     if (!window.BMNet || !myProfile) return;
     const patch = { name: state.playerName || "", fav: profileFav(),
-      tower: { f: towerBest(), at: (state.tower && state.tower.at) || 0 } };
+      tower: { f: towerBest(), at: (state.tower && state.tower.at) || 0 }, titles: myTitles() };
     const json = JSON.stringify(patch);
     if (json === lastProfileJson) return;
     lastProfileJson = json;
@@ -2765,6 +2795,7 @@
 
     const ready = !!(window.BMNet && myProfile);
     $("myPlayerName").textContent = state.playerName || "（まだ ないよ）";
+    renderMyTitles();
     $("myFriendCode").textContent = ready ? fmtFriendCode(myProfile.code) : (window.BMNet && !friendsError ? "よみこみちゅう…" : "----");
     $("btnCopyCode").disabled = !ready;
     $("btnAddFriend").disabled = !ready;
@@ -2776,7 +2807,7 @@
         : (p.fav ? `${escapeHtml(p.fav.nickname)} Lv.${p.fav.level || 1}` : "まだ なかまが いないよ");
       return `<div class="friend-row">
         <span class="friend-mon">${p.fav ? renderMonsterSvg(p.fav, 52) : ""}</span>
-        <span class="friend-info"><b>${escapeHtml(friendName(uid))}</b><small>${info}</small></span>
+        <span class="friend-info"><b>${escapeHtml(friendName(uid))}${titleBadges(p.titles)}</b><small>${info}</small></span>
         <span class="friend-acts">${actions}</span>
       </div>`;
     };
@@ -3013,6 +3044,11 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-05-titles", date: "2026/12/05", title: "しょうごうが できた!",
+      items: [
+        { tag: "new", text: "ガチャを コンプしたり、塔の 100かい・うら塔の 150かいに 着くと「しょうごう」の メダルが もらえます" },
+        { tag: "new", text: "メダルは ランキングと フレンドの 名前の よこに でるよ。フレンド画面で ぜんぶの しょうごうを 見られます" }
+      ] },
     { id: "2026-12-05-ura", date: "2026/12/05", title: "うら塔 オープン!",
       items: [
         { tag: "new",  text: "100かいを クリアすると「うら塔」（101〜150かい）に いけます。7が つく階は 3たいせん、10かいごとに うらボス!" },
@@ -3518,11 +3554,11 @@
   function renderTowerRanking(id){
     const box = $(id);
     if (!box) return;
-    const rows = [{ me: true, name: state.playerName || "あなた", f: towerBest(), at: (state.tower && state.tower.at) || 0, fav: profileFav() }];
+    const rows = [{ me: true, name: state.playerName || "あなた", f: towerBest(), at: (state.tower && state.tower.at) || 0, fav: profileFav(), titles: myTitles() }];
     friendLinks.filter(l => l.status === "accepted").forEach(l => {
       const p = profileCache[l.other] || {};
       const t = p.tower || {};
-      rows.push({ me: false, name: friendName(l.other), f: t.f || 0, at: t.at || 0, fav: p.fav || null });
+      rows.push({ me: false, name: friendName(l.other), f: t.f || 0, at: t.at || 0, fav: p.fav || null, titles: p.titles || [] });
     });
     rows.sort((a, b) => (b.f - a.f) || ((a.at || Infinity) - (b.at || Infinity)));
     if (rows.length === 1){
@@ -3536,7 +3572,7 @@
     return `<div class="rank-row${r.me ? " me" : ""}">
       <span class="rank-no r${rank <= 3 ? rank : ""}">${rank <= 3 ? `<svg viewBox="0 0 24 20" aria-hidden="true"><path d="M2 17 L4 5 L9 10 L12 2 L15 10 L20 5 L22 17 Z"/></svg>` : ""}<b>${rank}</b></span>
       <span class="rank-mon">${r.fav ? renderMonsterSvg(r.fav, 40) : ""}</span>
-      <span class="rank-name">${escapeHtml(r.name)}${r.me ? " <small>(あなた)</small>" : ""}</span>
+      <span class="rank-name"><span class="rank-name-text">${escapeHtml(r.name)}${r.me ? " <small>(あなた)</small>" : ""}</span>${titleBadges(r.titles)}</span>
       <span class="rank-floor">${r.f ? `<b>${r.f}</b>かい` : "まだ"}</span>
     </div>`;
   }

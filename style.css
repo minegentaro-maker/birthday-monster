@@ -1521,3 +1521,25 @@ html, body, button, a, input, select, label, .mon-card, .pick{touch-action:manip
 .battle-ura b{color:#8b4fd6; margin-right:6px;}
 .tower-card.ura .tower-reward b{color:#ffe27a;}
 .tower-card.ura .count-chip{background:#ffe27a; color:#3b2a6b;}
+
+/* しょうごう */
+.title-badges{display:inline-flex; gap:2px; margin-left:4px; vertical-align:middle; flex-shrink:0;}
+.tbadge{display:inline-grid; place-items:center; width:18px; height:18px; border-radius:50%; border:1.5px solid var(--ink); font-style:normal; font-family:var(--font-body); font-weight:900; font-size:10px; line-height:1; color:#fff; box-shadow:0 1px 0 var(--ink);}
+.tbadge.t-cute{background:#ff7fae;}
+.tbadge.t-cool{background:#4f7df0;}
+.tbadge.t-mamori{background:#3fbf8f;}
+.tbadge.t-tower{background:#f2a516;}
+.tbadge.t-ura{background:#6b3fa0; color:#ffe27a;}
+.rank-name{display:flex; align-items:center; min-width:0;}
+.rank-name-text{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0;}
+.friend-info b{display:inline-flex; align-items:center; flex-wrap:wrap;}
+.my-titles-head{display:flex; align-items:center; justify-content:space-between; margin:12px 0 6px;}
+.my-titles{display:grid; gap:6px;}
+.title-row{display:flex; align-items:center; gap:8px; padding:6px 10px; border-radius:14px; background:#f4f1fb; opacity:.55;}
+.title-row.got{background:#fff7d6; opacity:1; box-shadow:var(--pop-sm);}
+.title-row .tbadge{width:26px; height:26px; font-size:13px; flex-shrink:0;}
+.title-row:not(.got) .tbadge{background:#cfc8e0; color:#fff;}
+.title-row span{display:flex; flex-direction:column; line-height:1.3;}
+.title-row b{font-size:13.5px;}
+.title-row small{font-size:11px; color:var(--ink-soft); font-weight:700;}
+.my-titles-head .count-chip{white-space:nowrap; flex-shrink:0; margin-left:8px;}
