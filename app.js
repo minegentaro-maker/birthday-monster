@@ -950,9 +950,12 @@
       eStats = towerEnemyStats(enemyMon, towerFloorNo);
       // チームで ちょうせんする ボスは、人数に あわせて HP が ふえる（2ひき ×1.8、3びき ×2.6）
       if (towerFloorType(towerFloorNo) === "boss" && teamIds && teamIds.length > 1) eStats.hp = Math.round(eStats.hp * (1 + 0.8 * (teamIds.length - 1)));
-      arriveMsg = `ぼうけんの塔 ${towerFloorNo}かい! ${enemyMon.nickname} (Lv.${enemyMon.level}) が あらわれた!`;
-      if (towerFloorType(towerFloorNo) === "team3") arriveMsg = `ぼうけんの塔 ${towerFloorNo}かい 3たいせん! 1せんめ: ${enemyMon.nickname} (Lv.${enemyMon.level})`;
+      const towerName = isUraFloor(towerFloorNo) ? "うら塔" : "ぼうけんの塔";
+      arriveMsg = `${towerName} ${towerFloorNo}かい! ${enemyMon.nickname} (Lv.${enemyMon.level}) が あらわれた!`;
+      if (towerFloorType(towerFloorNo) === "team3") arriveMsg = `${towerName} ${towerFloorNo}かい 3たいせん! 1せんめ: ${enemyMon.nickname} (Lv.${enemyMon.level})`;
       if (towerLevelCap(towerFloorNo) && player.level > pLevel) arriveMsg += ` （Lv.${pLevel} に そろえて たたかう）`;
+      const uf = uraField(towerFloorNo);
+      if (uf) arriveMsg += ` ／ ふしぎな ちから「${uf.name}」: ${uf.text}`;
     } else {
       enemyMon = makeWildMonster(player);
       eStats = effectiveStats(enemyMon);
@@ -962,9 +965,13 @@
     leaveOnlineBattle();
     battle = { player: makeCtx(player, pStats), enemy: makeCtx(enemyMon, eStats), over: false, vsOwn: !!opponentId,
       tower: towerFloorNo ? { floor: towerFloorNo, mode: towerFloorType(towerFloorNo), team: teamIds || [player.id], idx: 0, entered: [player],
-        enemies: towerFloorType(towerFloorNo) === "team3" ? [0, 1, 2].map(k => k ? towerEnemy(towerFloorNo, k) : enemyMon) : null, eIdx: 0 } : null, pHist: [] };
+        enemies: towerFloorType(towerFloorNo) === "team3" ? [0, 1, 2].map(k => k ? towerEnemy(towerFloorNo, k) : enemyMon) : null, eIdx: 0,
+        field: uraField(towerFloorNo) ? uraField(towerFloorNo).id : null } : null, pHist: [] };
+    $("battleUra").classList.toggle("hidden", !(battle.tower && battle.tower.field));
+    if (battle.tower && battle.tower.field){ const uf = uraField(towerFloorNo); $("battleUra").innerHTML = `<b>${uf.name}</b>${uf.text}`; }
     $("btnBattleResult").textContent = towerFloorNo ? "塔に もどる" : "つぎの バトルへ";
     setBattleLayout(false, null);
+    $("battleUra").classList.toggle("hidden", !(battle.tower && battle.tower.field));
     $("playerSvg").innerHTML = renderMonsterSvg(player, 112);
     $("enemySvg").innerHTML = renderMonsterSvg(enemyMon, 112);
     $("playerSvg").classList.remove("fainted","attack-left","attack-right","hit-shake","level-up");
@@ -1057,13 +1064,18 @@
       ctx.stats = Object.assign({}, ctx.stats, { atk: Math.round(ctx.stats.atk * 1.25) });
       logMsg(`${ctx.mon.nickname} は おこった! こうげきが あがった!`);
     }
-    const regen = findIndiv(ctx.mon, "regenOnTurn");
+    if (fieldIs("dokunuma")){
+      const dmg = Math.max(1, Math.round(ctx.maxHp * 0.04));
+      ctx.hp -= dmg;
+      logMsg(`${ctx.mon.nickname} は どくぬまで ${dmg} うしなった!`);
+    }
+    const regen = !fieldIs("fuuin") && findIndiv(ctx.mon, "regenOnTurn");
     if (regen){
       const heal = Math.round(ctx.maxHp * regen.ratio);
       ctx.hp = Math.min(ctx.maxHp, ctx.hp + heal);
       logMsg(`${ctx.mon.nickname} は じぶんの力で ${heal} HP回復した!`);
     }
-    if (hasSpecial(ctx, "regen") && ctx.hp < ctx.maxHp){
+    if (hasSpecial(ctx, "regen") && ctx.hp < ctx.maxHp && !fieldIs("fuuin")){
       const heal = Math.round(ctx.maxHp * ctx.special.ratio);
       ctx.hp = Math.min(ctx.maxHp, ctx.hp + heal);
       logMsg(`${ctx.mon.nickname} は そうびの ちからで ${heal} HP回復した!`);
@@ -1092,6 +1104,11 @@
       defCtx.dodged = true;
       return 0;
     }
+    if (fieldIs("kiri") && battleRand() < 0.2){
+      logMsg(`きりで ${atkCtx.mon.nickname} の ${label}は はずれた!`);
+      defCtx.dodged = true; defCtx.fogMiss = true;
+      return 0;
+    }
 
     let totalDmg;
     const instaKill = findIndiv(atkCtx.mon, "instaKill");
@@ -1102,6 +1119,7 @@
     } else {
       let powerMult = basePowerMult;
       if (hasSpecial(atkCtx, "rage") && atkCtx.hp / atkCtx.maxHp <= atkCtx.special.threshold) powerMult *= atkCtx.special.mult;
+      if (fieldIs("gyakuten") && atkCtx.hp / atkCtx.maxHp <= 0.5) powerMult *= 1.2;
       const lowHpBoost = findIndiv(atkCtx.mon, "lowHpAtkBoost");
       if (lowHpBoost && atkCtx.hp / atkCtx.maxHp <= lowHpBoost.threshold){
         powerMult *= lowHpBoost.mult;
@@ -1142,14 +1160,14 @@
       logMsg(`${atkCtx.mon.nickname} の${label}! ${totalDmg}のダメージ!`);
     }
 
-    const healOnHit = findIndiv(defCtx.mon, "healOnHitTaken");
+    const healOnHit = !fieldIs("fuuin") && findIndiv(defCtx.mon, "healOnHitTaken");
     if (healOnHit && defCtx.hp > 0 && battleRand() < healOnHit.chance){
       const heal = Math.round(defCtx.maxHp * healOnHit.ratio);
       defCtx.hp = Math.min(defCtx.maxHp, defCtx.hp + heal);
       logMsg(`${defCtx.mon.nickname} は ${heal} HP回復した!`);
     }
 
-    const lifesteal = findIndiv(atkCtx.mon, "lifesteal");
+    const lifesteal = !fieldIs("fuuin") && findIndiv(atkCtx.mon, "lifesteal");
     if (lifesteal){
       // 回復しすぎないよう、1回のこうげきで回復できる量に上限がある
       const heal = Math.min(Math.round(totalDmg * lifesteal.ratio), Math.round(atkCtx.maxHp * (lifesteal.capRatio || 1)));
@@ -1283,6 +1301,7 @@
     let pFirst;
     if (pAlwaysFirst && !eAlwaysFirst) pFirst = true;
     else if (eAlwaysFirst && !pAlwaysFirst) pFirst = false;
+    else if (fieldIs("sakasa")) pFirst = battle.player.stats.spd <= battle.enemy.stats.spd; // さかさ: おそい ほうが 先
     else pFirst = battle.player.stats.spd >= battle.enemy.stats.spd;
     return pFirst ? ["player","enemy"] : ["enemy","player"];
   }
@@ -1324,8 +1343,8 @@
       if (cmds[side] === "guard" && c.guardLocked) cmds[side] = "attack";
     });
     // まもりが成功（あいてが こうげきしてきた）なら、次のターンも まもれる
-    battle.player.guardLocked = cmds.player === "guard" && cmds.enemy !== "attack" && !hasSpecial(battle.player, "guardFree");
-    battle.enemy.guardLocked = cmds.enemy === "guard" && cmds.player !== "attack" && !hasSpecial(battle.enemy, "guardFree");
+    battle.player.guardLocked = cmds.player === "guard" && cmds.enemy !== "attack" && !hasSpecial(battle.player, "guardFree") && !fieldIs("kaze");
+    battle.enemy.guardLocked = cmds.enemy === "guard" && cmds.player !== "attack" && !hasSpecial(battle.enemy, "guardFree") && !fieldIs("kaze");
     battle.turnNo = (battle.turnNo || 0) + 1;
     battle.player.lastCmd = cmds.player; battle.enemy.lastCmd = cmds.enemy;
     pCmd = cmds.player; eCmd = cmds.enemy;
@@ -1368,10 +1387,10 @@
           const interrupt = defCmd === "charge" && !broken[foeOf(side)];
           if (interrupt) mult *= INTERRUPT_MULT;
           sfx(guarded ? "guard" : (charged ? "bigHit" : "hit"));
-          def.dodged = false;
+          def.dodged = false; def.fogMiss = false;
           resolveAttack(atk, def, mult, label, true, guarded, guarded ? GUARD_DAMAGE_MULT * (hasSpecial(def, "guardUp") ? def.special.mult : 1) : 0);
           if (interrupt){
-            if (def.dodged) logMsg(`${def.mon.nickname} は みきりで かわして、ためを まもった!`);
+            if (def.dodged) logMsg(def.fogMiss ? `${def.mon.nickname} の ためは くずれなかった!` : `${def.mon.nickname} は みきりで かわして、ためを まもった!`);
             else { broken[foeOf(side)] = true; logMsg(`ためている すきを ついた!`); }
           }
           const stackBoost = findIndiv(atk.mon, "stackingAtkBoost");
@@ -1615,6 +1634,7 @@
     };
   }
   function setBattleLayout(swapped, myRole){
+    $("battleUra").classList.add("hidden"); // うら塔の ふしぎな ちから（塔の バトルだけ startBattle で だす）
     $("battleField").classList.toggle("swapped", !!swapped);
     if (!myRole) document.querySelectorAll(".fighter.me").forEach(el => el.classList.remove("me"));
     $("onlineBar").classList.toggle("hidden", !myRole);
@@ -2993,6 +3013,13 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-05-ura", date: "2026/12/05", title: "うら塔 オープン!",
+      items: [
+        { tag: "new",  text: "100かいを クリアすると「うら塔」（101〜150かい）に いけます。7が つく階は 3たいせん、10かいごとに うらボス!" },
+        { tag: "new",  text: "うら塔の 階には「ふしぎな ちから」が あります（きり・さかさ・ふういん など）。てきにも みかたにも はたらくよ" },
+        { tag: "new",  text: "125かいと 150かいに うら塔だけの SSR そうび!" },
+        { tag: "rule", text: "レイドの コインは むずかしさごとに 1日1回 もらえるように なりました（つよい 400・げきつよ 600）" }
+      ] },
     { id: "2026-12-04-eggorb", date: "2026/12/04", title: "たまごの たま",
       items: [
         { tag: "new", text: "仲間を 手放すと「たまごの たま」が もらえます（ノーマル1こ・キラ2こ・ゴールド3こ）。「生み出す」で つかうと、つぎの たまごまでが 2分 ちぢみます" }
@@ -3140,11 +3167,29 @@
   }
 
   /* =========================================================
-     ぼうけんの塔（1〜100かい）  ルールは SPEC.md「ぼうけんの塔」
+     ぼうけんの塔（1〜100かい ＋ うら塔 101〜150かい）  ルールは SPEC.md「ぼうけんの塔」
      ========================================================= */
-  const TOWER_TOP = 100;
+  const TOWER_TOP = 150, TOWER_OMOTE_TOP = 100; // 100かいを クリアすると うら塔（101〜150かい）が ひらく
+  function isUraFloor(f){ return f > TOWER_OMOTE_TOP; }
+  /* うら塔の ふしぎな ちから: うら塔の すべての階に 1つ。てきにも みかたにも おなじように はたらく */
+  const URA_FIELDS = [
+    { id: "kiri",     name: "きり",     text: "こうげきが 20%で はずれる" },
+    { id: "dokunuma", name: "どくぬま", text: "ターンの はじめに おたがい HPが 4% へる" },
+    { id: "sakasa",   name: "さかさ",   text: "すばやさが ひくい ほうが 先に うごく" },
+    { id: "fuuin",    name: "ふういん", text: "HPの かいふくが できない" },
+    { id: "kaze",     name: "かぜ",     text: "まもるが からぶりしても つぎも まもれる" },
+    { id: "gyakuten", name: "ぎゃくてん", text: "HPが はんぶん いかだと こうげき +20%" }
+  ];
+  function uraField(f){
+    if (!isUraFloor(f)) return null;
+    let i = (f - 101) % URA_FIELDS.length;
+    // ボスは HPが とても多いので、わりあいで へる「どくぬま」は つけない（つぎの ちからに する）
+    if (isBossFloor(f) && URA_FIELDS[i].id === "dokunuma") i = (i + 1) % URA_FIELDS.length;
+    return URA_FIELDS[i];
+  }
+  function fieldIs(id){ return !!(battle && battle.tower && battle.tower.field === id); }
   const TOWER_STD = { hp: 500, atk: 250, spd: 250, defPct: 25 }; // ふつうの子（素のステータスの まんなか）
-  const TOWER_ITEMS = { 20: "herobandana", 50: "herocape", 100: "skywings" };
+  const TOWER_ITEMS = { 20: "herobandana", 50: "herocape", 100: "skywings", 125: "moonmask", 150: "starwand" };
   // つよい個性（80かいから 2つめに出る）
   const STRONG_INDIV_TYPES = ["instaKill", "lifesteal", "crit", "doubleHit", "wildVariance", "stackingAtkBoost"];
   const COUNTER_CMD = { attack: "guard", guard: "charge", charge: "attack" };
@@ -3163,13 +3208,15 @@
   // HP・こうげき・すばやさ の倍率（1かいは やさしく、51かいから ぐんぐん強く）
   function towerPower(f){
     // 51〜70かいは 1かいごとに +4.5%、71かいからは +9%（100かいで 4.6倍）
-    let p = f <= 20 ? 0.76 + 0.24 * (f - 1) / 19 : (f <= 50 ? 1 : (f <= 70 ? 1 + (f - 50) * 0.045 : 1.9 + (f - 70) * 0.09));
+    // うら塔（101かい〜）は 100かいの 4.6倍から 1かいごとに +URA_STEP
+    let p = f <= 20 ? 0.76 + 0.24 * (f - 1) / 19 : (f <= 50 ? 1 : (f <= 70 ? 1 + (f - 50) * 0.045 : (f <= 100 ? 1.9 + (f - 70) * 0.09 : 4.6 + (f - 100) * URA_STEP)));
     if (isBossFloor(f)) p *= f >= 20 ? 1.6 : 1.3; // ボス（10かいは はじめての ボスなので やさしめ）
     if (towerRule(f)) p *= 0.85; // ルールのある階は 少し やさしく
     if (towerFloorType(f) === "cap" && f > 40) p *= 0.85; // Lv.40 までに おさえる かわりに 敵も 少し よわく
     if (towerFloorType(f) === "team3") p *= 0.9; // 3れんしょう しないと いけない かわりに 1ぴきずつは 少し よわく
     return p;
   }
+  const URA_STEP = 0.025;
   // k: 3たいせんの階の 何ひきめか（0〜2）
   function towerEnemy(f, k){
     k = k || 0;
@@ -3191,7 +3238,7 @@
       }
       mon.individuality2 = pool[Math.floor(rng() * pool.length)];
     }
-    if (isBossFloor(f)) mon.nickname = "ボス・" + mon.nickname;
+    if (isBossFloor(f)) mon.nickname = (isUraFloor(f) ? "うらボス・" : "ボス・") + mon.nickname;
     return mon;
   }
   function towerEnemyStats(mon, f){
@@ -3313,7 +3360,8 @@
 
   function towerReward(f){
     // はじめて クリアした ときの コインは なし（もらえすぎ防止）。5の倍数の階の たからばこと 塔の いしょうだけ
-    return { chest: f % 5 === 0 ? f * 5 : 0, item: TOWER_ITEMS[f] || null };
+    // うら塔の たからばこは 1かいあたり ×4（420〜600コイン）
+    return { chest: f % 5 === 0 ? f * (isUraFloor(f) ? 4 : 5) : 0, item: TOWER_ITEMS[f] || null };
   }
 
   // 勝ったとき（はじめての階なら ごほうび。たからばこは 塔の画面に もどったときに 発表）
@@ -3335,7 +3383,8 @@
       pendingChest = { floor: f, coins: r.chest, item: r.item };
       logMsg("たからばこを みつけた! 塔に もどって あけよう");
     }
-    if (f === TOWER_TOP) logMsg("てっぺん とうたつ!! おめでとう!");
+    if (f === TOWER_OMOTE_TOP) logMsg("てっぺん とうたつ!! おめでとう! …おや? うら塔への とびらが ひらいた!");
+    if (f === TOWER_TOP) logMsg("うら塔の てっぺん とうたつ!!! ほんとうに すごい!");
     pushProfile();
   }
 
@@ -3347,6 +3396,14 @@
     towerFloor = Math.max(1, Math.min(towerFloor, maxSel));
     const f = towerFloor;
     $("towerBest").textContent = best ? `さいこう ${best}かい` : "まだ 0かい";
+    const ura = isUraFloor(f);
+    $("towerFloorCard").classList.toggle("ura", ura);
+    $("towerTitle").textContent = ura ? "うら塔" : "ぼうけんの塔";
+    // おもて／うら の きりかえ（うらは 100かいを クリアしたら）
+    const uraOpen = best >= TOWER_OMOTE_TOP;
+    $("towerSide").innerHTML = `<button type="button" class="tside${ura ? "" : " on"}" data-side="omote">おもて 1〜100</button>`
+      + `<button type="button" class="tside ura${ura ? " on" : ""}" data-side="ura" ${uraOpen ? "" : "disabled"}>${uraOpen ? "うら塔 101〜150" : "うら塔 ？？？"}</button>`;
+    $("towerSideNote").classList.toggle("hidden", uraOpen);
     $("towerFloorNum").textContent = f;
     $("towerPrev").disabled = f <= 1;
     $("towerNext").disabled = f >= maxSel;
@@ -3358,7 +3415,9 @@
     $("towerEnemy").classList.toggle("silhouette", !cleared);
     $("towerEnemyName").textContent = ftype === "team3" ? (cleared ? [0, 1, 2].map(k => towerEnemy(f, k).nickname).join("・") : "3びきが まちかまえている…")
       : cleared ? `${mon.nickname}（${indivName(mon)}）` : (boss ? "ボスが まちかまえている…" : "なにかが いる…");
+    const uStars = Math.min(5, Math.ceil((f - 100) / 10));
     $("towerLevel").innerHTML = f <= 50 ? `おすすめ <b>Lv.${f}</b>`
+      : ura ? `うらの むずかしさ <b class="stars ura-stars">${"★".repeat(uStars)}${"☆".repeat(5 - uStars)}</b>`
       : `むずかしさ <b class="stars">${"★".repeat(Math.min(5, Math.ceil((f - 50) / 10)))}${"☆".repeat(5 - Math.min(5, Math.ceil((f - 50) / 10)))}</b>`;
     const rule = towerRule(f);
     const cap = towerLevelCap(f);
@@ -3368,15 +3427,20 @@
       : cap ? `<b>レベル</b> Lv.${cap} までに そろえて たたかう` + (f > 40 ? "（敵も すこし よわめ）" : "") : "";
     $("towerRule").classList.toggle("hidden", !ruleHtml);
     $("towerRule").innerHTML = ruleHtml;
+    const uf = uraField(f);
+    $("towerField").classList.toggle("hidden", !uf);
+    $("towerField").innerHTML = uf ? `<b>ふしぎな ちから「${uf.name}」</b> ${uf.text}` : "";
     const r = towerReward(f);
     $("towerReward").innerHTML = cleared ? "クリアずみ（けいけんちだけ もらえるよ）"
       : (r.chest ? `はじめて クリア: たからばこ <b>${r.chest}コイン</b>` : "つぎの たからばこは 5の ばいすうの かい")
         + (r.item ? ` ＋ <b class="tower-item-note">塔の いしょう!</b>` : "");
-    // マップ（上が100かい）
+    // マップ（おもては 上が100かい、うらは 上が150かい）
     let cells = "";
-    for (let row = 9; row >= 0; row--){
+    const base = ura ? TOWER_OMOTE_TOP : 0, rows = ura ? 5 : 10;
+    $("towerMap").classList.toggle("ura", ura);
+    for (let row = rows - 1; row >= 0; row--){
       for (let col = 0; col < 10; col++){
-        const n = row * 10 + col + 1;
+        const n = base + row * 10 + col + 1;
         const cls = ["tcell", n <= best ? "done" : (n === best + 1 ? "next" : "lock"), n === f ? "sel" : "", isBossFloor(n) ? "boss" : (n % 5 === 0 ? "chest" : ""), TOWER_ITEMS[n] ? "treasure" : "", "t-" + towerFloorType(n)].join(" ");
         cells += `<button type="button" class="${cls}" data-f="${n}" ${n > best + 1 ? "disabled" : ""} aria-label="${n}かい">${n}</button>`;
       }
@@ -3399,6 +3463,13 @@
     }
     renderTowerRanking("towerRanking");
   }
+  $("towerSide").addEventListener("click", e => {
+    const b = e.target.closest(".tside");
+    if (!b || b.disabled) return;
+    const best = towerBest();
+    towerFloor = b.dataset.side === "ura" ? Math.max(TOWER_OMOTE_TOP + 1, Math.min(TOWER_TOP, best + 1)) : Math.min(TOWER_OMOTE_TOP, best + 1);
+    renderTower();
+  });
   $("towerPrev").addEventListener("click", () => { towerFloor--; renderTower(); });
   $("towerNext").addEventListener("click", () => { towerFloor++; renderTower(); });
   $("towerMap").addEventListener("click", e => {
@@ -3730,7 +3801,7 @@
     $("raidBossArt").innerHTML = renderRaidBoss("ryuou", 220);
     if (view === "entry" || view === "wait"){
       const boss = RAID_BOSSES.ryuou, it = BMOutfits.BY_ID[boss.item];
-      $("raidBossInfo").innerHTML = `<b>${boss.name}</b><span>むずかしさは へやで えらべるよ ・ コインは 1日1回</span>
+      $("raidBossInfo").innerHTML = `<b>${boss.name}</b><span>むずかしさは へやで えらべるよ ・ コインは むずかしさごとに 1日1回</span>
         ${Object.values(RAID_DIFFS).map(d => `<span class="raid-reward"><i>${d.label}</i> かつと ${d.coin}コイン ＋ ${Math.round(d.drop * 100)}%で「${it.name}」</span>`).join("")}`;
       return;
     }
@@ -3936,9 +4007,13 @@
       state.raidDone = state.raidDone.concat(key).slice(-30);
       let got = false, coin = 0;
       if (outcome === "win"){
-        // コインは 1日1回（その日の さいしょの 勝利だけ）。かんむりの 確率は 毎回
+        // コインは むずかしさごとに 1日1回（その日の さいしょの 勝利だけ）。かんむりの 確率は 毎回
         const d = new Date(), today = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-        if (state.raidCoinDay !== today){ coin = raidDiff(room).coin; state.raidCoinDay = today; state.coins = (state.coins || 0) + coin; }
+        const dk = RAID_DIFFS[room.diff] ? room.diff : "hard";
+        state.raidCoinDays = state.raidCoinDays || {};
+        // まえの きろく（むずかしさを 分けていなかった ころ）は「つよい」で もらった ことに する
+        if (state.raidCoinDay){ if (!state.raidCoinDays.hard) state.raidCoinDays.hard = state.raidCoinDay; delete state.raidCoinDay; }
+        if (state.raidCoinDays[dk] !== today){ coin = raidDiff(room).coin; state.raidCoinDays[dk] = today; state.coins = (state.coins || 0) + coin; }
         got = Math.random() < raidDiff(room).drop;
         if (got) state.wardrobe[boss.item] = (state.wardrobe[boss.item] || 0) + 1;
         sfx(got ? "pullSSR" : "win");
@@ -3949,7 +4024,7 @@
     const r = raid.lastResult || { outcome, got: false, coin: 0 };
     $("raidResultTitle").textContent = outcome === "win" ? "やったー! かった!!" : "まけちゃった…";
     $("raidResultBody").innerHTML = outcome === "win"
-      ? (r.coin ? `<p class="raid-coin"><i class="coin" aria-hidden="true"></i> ${r.coin}コイン ゲット!</p>` : `<p class="mini">きょうの コインは もう もらったよ（あした また もらえる）</p>`)
+      ? (r.coin ? `<p class="raid-coin"><i class="coin" aria-hidden="true"></i> ${r.coin}コイン ゲット!</p>` : `<p class="mini">きょうの「${raidDiff(room).label}」の コインは もう もらったよ（あした また もらえる）</p>`)
         + (r.got ? `<div class="raid-drop">${itemVisual(it, 90, "raid-drop-img")}<p><b>${it.name}</b> を てに いれた!</p></div>` : `<p class="mini">「${it.name}」は でなかった… また ちょうせん しよう!</p>`)
       : `<p class="mini">もう いちど みんなで ちょうせん しよう!</p>`;
     fitItemIcons($("raidResultBody"));

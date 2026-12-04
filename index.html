@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f1ecff">
 <title>バースデーモンスター</title>
 <!-- ホーム画面に追加したときのアイコンと名前 -->
-<link rel="manifest" href="manifest.json?v=202612050148">
+<link rel="manifest" href="manifest.json?v=202612050253">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612050148">
+<link rel="stylesheet" href="style.css?v=202612050253">
 </head>
 <body>
 <div id="app">
@@ -259,7 +259,7 @@
     <section class="screen" id="screen-tower">
       <div class="card tower-card" id="towerFloorCard">
         <div class="book-head">
-          <h2 class="card-title">ぼうけんの塔</h2>
+          <h2 class="card-title" id="towerTitle">ぼうけんの塔</h2>
           <span class="count-chip" id="towerBest"></span>
         </div>
         <div class="tower-floor">
@@ -272,6 +272,7 @@
         <p class="tower-level" id="towerLevel"></p>
         <p class="tower-reward" id="towerReward"></p>
         <p class="tower-rule hidden" id="towerRule"></p>
+        <p class="tower-field hidden" id="towerField"></p>
         <div id="towerPickWrap">
           <p class="picker-label" id="towerPickLabel">たたかう仲間を えらんでね</p>
           <div class="picker" id="towerPicker"></div>
@@ -281,6 +282,8 @@
       </div>
       <div class="card">
         <h3 class="friend-sub">とうの マップ</h3>
+        <div class="tower-side" id="towerSide"></div>
+        <p class="mini hidden" id="towerSideNote">100かいを クリアすると「うら塔」への とびらが ひらく…</p>
         <p class="mini">クリアした かいは なんどでも ちょうせん できるよ（2かいめからは けいけんちだけ）</p>
         <div class="tower-map" id="towerMap"></div>
         <p class="mini tower-legend"><i class="lg done"></i>クリア <i class="lg next"></i>つぎ <i class="lg boss"></i>ボス <i class="lg chest"></i>たからばこ <i class="lg cap"></i>レベル上限 <i class="lg team3"></i>3たいせん</p>
@@ -439,6 +442,7 @@
           <button id="actGuard" class="cmd-btn act-guard">まもる</button>
           <button id="actRun" class="act-run">にげる</button>
         </div>
+        <p class="battle-ura hidden" id="battleUra"></p>
         <p class="rps-hint" id="rpsHint">
           <span class="rps-cycle"><b class="k-attack">こうげき</b>→<b class="k-charge">ためる</b>→<b class="k-guard">まもる</b>→<b class="k-attack">こうげき</b></span>
           <span class="rps-cap">やじるしの さきの あいてに つよい</span>
@@ -699,9 +703,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <!-- ?v= はキャッシュ対策のバージョン番号。公開前に `node tools/bump-version.js` で、ここと version.json をまとめて上げる -->
-<script src="net.js?v=202612050148"></script>
-<script src="sound.js?v=202612050148"></script>
-<script src="outfits.js?v=202612050148"></script>
-<script src="app.js?v=202612050148"></script>
+<script src="net.js?v=202612050253"></script>
+<script src="sound.js?v=202612050253"></script>
+<script src="outfits.js?v=202612050253"></script>
+<script src="app.js?v=202612050253"></script>
 </body>
 </html>

@@ -477,7 +477,22 @@
           ${cols.map((c, i) => `<path d="M34 ${58 + i * 3} Q${10 - i * 2} ${30 + i * 9} ${-4 + i * 2} ${44 + i * 10} Q${12 - i} ${56 + i * 6} 34 ${70 + i * 2} Z" fill="${c}" ${S}/>`).join("")}
           <circle cx="8" cy="40" r="2.2" fill="#fff"/><circle cx="2" cy="66" r="1.8" fill="#fff"/></g>`;
         return `<g>${wing(false)}${wing(true)}</g>`;
-      } }
+      } },
+    /* うら塔の ごほうび（125かい・150かい） */
+    { id: "moonmask", slot: "face", series: "tower", rarity: "SSR", name: "つきよの かめん",
+      draw: () => `<path fill-rule="evenodd" d="M28 58 Q44 50 60 57 Q76 50 92 58 Q94 68 86 74 Q72 78 60 70 Q48 78 34 74 Q26 68 28 58 Z
+        M39 64 a7 5.5 0 1 0 14 0 a7 5.5 0 1 0 -14 0 Z M67 64 a7 5.5 0 1 0 14 0 a7 5.5 0 1 0 -14 0 Z" fill="#3b2a6b" ${S}/>
+        <path d="M31 60 Q44 54 58 59 M62 59 Q76 54 89 60" fill="none" stroke="#b48cff" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M60 46 a7 7 0 1 0 6 10 a5.5 5.5 0 1 1 -6 -10 Z" fill="#ffe27a" ${S}/>
+        <circle cx="92" cy="52" r="1.8" fill="#ffe27a"/><circle cx="26" cy="54" r="1.5" fill="#ffe27a"/>` },
+    { id: "starwand", slot: "hand", series: "tower", rarity: "SSR", name: "ほしぞらの つえ",
+      draw: () => `<g transform="translate(100 92) rotate(18)">
+        <g class="fx-aura"><circle cy="-50" r="16" fill="#b48cff" opacity=".35"/></g>
+        <rect x="-3" y="-40" width="6" height="52" rx="3" fill="#3b2a6b" ${S}/>
+        <path d="M-3 -30 L3 -26 M-3 -18 L3 -14 M-3 -6 L3 -2" stroke="#ffe27a" stroke-width="1.6"/>
+        <g class="fx-float"><path d="M0 -64 L4.6 -54 L15 -53 L7 -46 L9.5 -35.5 L0 -41 L-9.5 -35.5 L-7 -46 L-15 -53 L-4.6 -54 Z" fill="#ffe27a" ${S}/>
+        <circle cy="-48" r="3" fill="#fff"/></g>
+        <circle cx="12" cy="-64" r="1.8" fill="#fff"/><circle cx="-13" cy="-60" r="1.4" fill="#fff"/></g>` }
   ];
   /* ---------- 装備の ちから（どこでも効く） ----------
      stat: ステータスアップ（hp/atk/spd は 割合、def は ぼうぎょ に たす数）
@@ -493,6 +508,8 @@
     herobandana:   { stat: { atk: 0.10 }, special: { type: "firstStrike", text: "さいしょの ターンは かならず 先に うごく" } },
     herocape:      { stat: { def: 5 },    special: { type: "guardUp", mult: 0.5, text: "まもるで うける ダメージが さらに はんぶん" } },
     skywings:      { stat: { hp: 0.06, atk: 0.06, spd: 0.06 }, special: { type: "regen", ratio: 0.02, text: "毎ターン HPを 2% かいふく" } },
+    moonmask:      { stat: { spd: 0.10 }, special: { type: "dodge", chance: 0.12, text: "12%で こうげきを かわす" } },
+    starwand:      { stat: { hp: 0.07, atk: 0.07, spd: 0.07 }, special: { type: "pierce", ratio: 0.2, text: "あいての ぼうぎょを 20% むしする" } },
     // SR（+5%）
     witch: { stat: { atk: 0.05 } }, cannon: { stat: { atk: 0.05 } }, onimask: { stat: { atk: 0.05 } }, fireaura: { stat: { atk: 0.05 } },
     cape: { stat: { spd: 0.05 } }, thunderaura: { stat: { spd: 0.05 } },

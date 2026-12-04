@@ -1498,3 +1498,26 @@ html, body, button, a, input, select, label, .mon-card, .pick{touch-action:manip
 .raid-party-fx svg{position:absolute; inset:0; width:100%; height:100%; overflow:visible;}
 .raid-party-fx .flame{transform-box:fill-box; transform-origin:50% 100%; animation:flameFlick .35s ease-in-out infinite alternate;}
 @keyframes flameFlick{from{transform:scaleY(.85) skewX(-3deg);} to{transform:scaleY(1.08) skewX(3deg);}}
+
+/* うら塔 */
+.tower-side{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0 2px;}
+.tside{min-height:0; padding:8px 4px; border-radius:14px; background:#fff; box-shadow:var(--pop-sm); font-family:var(--font-body); font-weight:900; font-size:13px; color:var(--ink-soft);}
+.tside.on{background:var(--lemon); color:var(--ink);}
+.tside.ura.on{background:linear-gradient(135deg, #3b2a6b, #6b3fa0); color:#ffe27a;}
+.tside:disabled{opacity:.5;}
+.tower-card.ura{background:linear-gradient(180deg, #2e2350 0%, #4a2f73 100%); color:#fff;}
+.tower-card.ura .card-title, .tower-card.ura .tf-num, .tower-card.ura .tower-enemy-name, .tower-card.ura .tower-level, .tower-card.ura .tower-reward, .tower-card.ura .picker-label{color:#fff;}
+.tower-card.ura .btn-text{color:#e4d9ff;}
+.tower-card.ura .tower-rule{background:rgba(255,255,255,.12); color:#fff;}
+.ura-stars{color:#c9a4ff !important;}
+.tower-field{margin:6px 0 2px; padding:8px 10px; border-radius:14px; border:2px dashed #b48cff; background:#f4edff; color:var(--ink); font-family:var(--font-body); font-weight:900; font-size:13px; line-height:1.5;}
+.tower-card.ura .tower-field{background:rgba(180,140,255,.18); color:#fff;}
+.tower-field b{color:#8b4fd6; margin-right:4px;}
+.tower-card.ura .tower-field b{color:#ffe27a;}
+.tower-map.ura .tcell{background:#e6dcff;}
+.tower-map.ura .tcell.done{background:#c9b3ff; color:var(--ink);}
+.tower-map.ura .tcell.next{background:var(--lemon);}
+.battle-ura{margin:4px auto 0; max-width:340px; padding:5px 10px; border-radius:12px; border:2px dashed #b48cff; background:#f4edff; font-family:var(--font-body); font-weight:900; font-size:12px; text-align:center; color:var(--ink);}
+.battle-ura b{color:#8b4fd6; margin-right:6px;}
+.tower-card.ura .tower-reward b{color:#ffe27a;}
+.tower-card.ura .count-chip{background:#ffe27a; color:#3b2a6b;}
