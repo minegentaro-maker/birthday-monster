@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f1ecff">
 <title>バースデーモンスター</title>
 <!-- ホーム画面に追加したときのアイコンと名前 -->
-<link rel="manifest" href="manifest.json?v=202612041649">
+<link rel="manifest" href="manifest.json?v=202612041745">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612041649">
+<link rel="stylesheet" href="style.css?v=202612041745">
 </head>
 <body>
 <div id="app">
@@ -168,11 +168,82 @@
         <div class="empty hidden" id="battleMenuEmpty"><p>まだ仲間がいないよ。<br>「生み出す」から最初の1匹を迎えよう!</p></div>
       </div>
       <div class="battle-modes">
-        <button class="mode-btn mode-tower" id="btnTower"><b>ぼうけんの塔</b><span>1かい〜100かい。どこまで のぼれるかな?</span></button>
-        <button class="mode-btn mode-wild" id="btnWildBattle"><b>やせいの モンスターと たたかう</b><span>けいけんち・コインが もらえるよ</span></button>
-        <button class="mode-btn mode-online" id="btnOnline"><b>オンラインで たいせん</b><span>あいことばで ともだちと たたかう（Lv.50ルール）</span></button>
-        <button class="mode-btn mode-friend" id="btnFriends"><b>フレンド</b><span>フレンドコードで なかよくなって、たいせんに さそおう</span><i class="mode-badge hidden" id="friendBadge"></i></button>
-        <button class="mode-btn mode-own" id="btnBattleVsOwn"><b>なかま どうしで たたかう</b><span>牧場の 仲間と ちからだめし</span></button>
+        <button class="mode-btn mode-tower" id="btnTower"><b>ぼうけんの塔</b><span>1かい〜100かい。どこまで のぼれるかな?</span><svg class="mode-ic" viewBox="0 0 64 64" aria-hidden="true"><g stroke="#43305e" stroke-width="2.6" stroke-linejoin="round">
+  <path d="M30 4 L30 14" /><path d="M30 4 L42 8 L30 11 Z" fill="#ff6f9f"/>
+  <path d="M20 22 L32 12 L44 22 Z" fill="#9b84f5"/><rect x="22" y="22" width="20" height="14" fill="#fff6c2"/>
+  <rect x="18" y="36" width="28" height="24" fill="#fff6c2"/><path d="M28 60 L28 50 Q32 44 36 50 L36 60" fill="#7c5fe0"/>
+  <rect x="29" y="26" width="6" height="6" rx="2" fill="#6cc3ff"/><rect x="22" y="40" width="5" height="5" fill="#6cc3ff"/><rect x="37" y="40" width="5" height="5" fill="#6cc3ff"/></g></svg></button>
+        <button class="mode-btn mode-raid" id="btnRaid"><b>レイドバトル</b><span>フレンドと 2〜4人で つよい ボスに いどもう</span><svg class="mode-ic" viewBox="0 0 64 64" aria-hidden="true"><g stroke="#43305e" stroke-width="2.6" stroke-linejoin="round">
+  <path d="M14 22 L8 4 L22 16 Z M50 22 L56 4 L42 16 Z" fill="#ffd84a"/>
+  <path d="M10 30 Q10 12 32 12 Q54 12 54 30 Q54 52 32 54 Q10 52 10 30 Z" fill="#ff7a59"/>
+  <path d="M20 40 Q32 56 44 40 Q42 52 32 54 Q22 52 20 40 Z" fill="#ffd28a"/>
+  <path d="M16 26 L27 30 L16 33 Z M48 26 L37 30 L48 33 Z" fill="#fff6c2"/>
+  <path d="M26 46 L28 49 L30 46 M34 46 L36 49 L38 46" fill="#fff"/></g>
+  <circle cx="21" cy="29.5" r="2.2" fill="#43305e"/><circle cx="43" cy="29.5" r="2.2" fill="#43305e"/></svg></button>
+        <button class="mode-btn mode-wild" id="btnWildBattle"><b>やせいの モンスターと たたかう</b><span>けいけんち・コインが もらえるよ</span><svg class="mode-ic" viewBox="0 0 64 64" aria-hidden="true"><g stroke="#43305e" stroke-width="2.6" stroke-linejoin="round">
+  <path d="M6 52 Q20 30 32 50 Q44 28 58 52 Z" fill="#5fd3ae"/>
+  <ellipse cx="32" cy="34" rx="9" ry="8" fill="#fff"/><circle cx="20" cy="22" r="5" fill="#fff"/><circle cx="29" cy="15" r="5" fill="#fff"/><circle cx="39" cy="17" r="5" fill="#fff"/><circle cx="46" cy="26" r="5" fill="#fff"/></g></svg></button>
+        <button class="mode-btn mode-online" id="btnOnline"><b>オンラインで たいせん</b><span>あいことばで ともだちと たたかう（Lv.50ルール）</span><svg class="mode-ic" viewBox="0 0 64 64" aria-hidden="true"><g stroke="#43305e" stroke-width="2.6" stroke-linejoin="round" fill="none">
+  <circle cx="32" cy="32" r="24" fill="#d7efff"/><ellipse cx="32" cy="32" rx="10" ry="24"/><path d="M8 32 L56 32 M12 20 L52 20 M12 44 L52 44"/></g>
+  <path d="M44 6 l3 6 l6 3 l-6 3 l-3 6 l-3 -6 l-6 -3 l6 -3 Z" fill="#ffd84a" stroke="#43305e" stroke-width="2"/></svg></button>
+        <button class="mode-btn mode-friend" id="btnFriends"><b>フレンド</b><span>フレンドコードで なかよくなって、たいせんに さそおう</span><svg class="mode-ic" viewBox="0 0 64 64" aria-hidden="true"><g stroke="#43305e" stroke-width="2.6" stroke-linejoin="round">
+  <circle cx="22" cy="22" r="9" fill="#ffb3cc"/><path d="M6 54 Q6 34 22 34 Q38 34 38 54 Z" fill="#ffb3cc"/>
+  <circle cx="44" cy="24" r="8" fill="#a9d8ff"/><path d="M30 54 Q30 36 44 36 Q58 36 58 54 Z" fill="#a9d8ff"/></g>
+  <path d="M32 10 Q32 5 36 5 Q39 5 39 9 Q39 5 42 5 Q46 5 46 10 Q46 15 39 19 Q32 15 32 10 Z" fill="#ff6f9f" stroke="#43305e" stroke-width="2"/></svg><i class="mode-badge hidden" id="friendBadge"></i></button>
+        <button class="mode-btn mode-own" id="btnBattleVsOwn"><b>なかま どうしで たたかう</b><span>牧場の 仲間と ちからだめし</span><svg class="mode-ic" viewBox="0 0 64 64" aria-hidden="true"><g stroke="#43305e" stroke-width="2.6" stroke-linejoin="round">
+  <circle cx="18" cy="38" r="13" fill="#ffd84a"/><circle cx="46" cy="38" r="13" fill="#cdbcff"/>
+  <path d="M28 14 L32 22 L36 14 L32 8 Z" fill="#ff6f9f"/></g>
+  <circle cx="14" cy="36" r="2" fill="#43305e"/><circle cx="22" cy="36" r="2" fill="#43305e"/><circle cx="42" cy="36" r="2" fill="#43305e"/><circle cx="50" cy="36" r="2" fill="#43305e"/></svg></button>
+      </div>
+    </section>
+
+    <!-- レイドバトル（バトルメニューから） -->
+    <section class="screen" id="screen-raid">
+      <div class="card raid-card" id="raidEntry">
+        <div class="book-head"><h2 class="card-title">レイドバトル</h2></div>
+        <div class="raid-boss-art" id="raidBossArt"></div>
+        <p class="raid-boss-info" id="raidBossInfo"></p>
+        <p class="mini center">フレンドと 2〜4人で いどむ ボスせん。ボスが「ちからを ためた」ら、つぎの ターンは みんなで まもろう!</p>
+        <button class="btn-main" id="btnRaidCreate">へやを つくる</button>
+        <p class="online-or">または 合言葉で はいる</p>
+        <div class="join-row">
+          <input type="text" id="inputRaidCode" inputmode="numeric" maxlength="4" placeholder="4けたの数字" autocomplete="off" aria-label="合言葉">
+          <button class="btn-sub" id="btnRaidJoin">はいる</button>
+        </div>
+        <button type="button" class="btn-text" id="btnRaidBack">バトルメニューに もどる</button>
+      </div>
+      <div class="card raid-card hidden" id="raidLobby">
+        <div class="book-head"><h2 class="card-title">レイドの へや</h2><span class="count-chip">合言葉 <b id="raidCode"></b></span></div>
+        <p class="mini" id="raidLobbyNote"></p>
+        <div class="raid-members" id="raidMembers"></div>
+        <p class="picker-label">たたかう仲間を えらんでね</p>
+        <div class="picker" id="raidPicker"></div>
+        <button class="btn-main" id="btnRaidReady">じゅんびOK!</button>
+        <button class="btn-main raid-start hidden" id="btnRaidStart">スタート!</button>
+        <h3 class="friend-sub" style="margin-top:14px;">フレンドを さそう</h3>
+        <div class="friend-list" id="raidInvite"></div>
+        <button type="button" class="btn-text" id="btnRaidLeave">へやを ぬける</button>
+      </div>
+      <div class="card raid-card hidden" id="raidBattle">
+        <div class="raid-top"><span id="raidTurn"></span><span id="raidTimer" class="raid-timer"></span></div>
+        <div class="raid-boss-b" id="raidBossArtB"></div>
+        <div class="raid-boss-hp"><i id="raidBossHp"></i></div>
+        <p class="raid-boss-hptext" id="raidBossHpText"></p>
+        <p class="raid-warn hidden" id="raidWarn">つぎの ターン すごい わざが くる! みんなで まもろう!</p>
+        <div class="raid-party" id="raidParty"></div>
+        <p class="online-status" id="raidStatus"></p>
+        <div class="actions raid-actions" id="raidActions">
+          <button class="cmd-btn act-attack" id="raidAttack">こうげき</button>
+          <button class="cmd-btn act-charge" id="raidCharge">ためる</button>
+          <button class="cmd-btn act-guard" id="raidGuard">まもる</button>
+        </div>
+        <div class="raid-result hidden" id="raidResult">
+          <h3 class="raid-result-title" id="raidResultTitle"></h3>
+          <div id="raidResultBody"></div>
+          <button class="btn-main" id="btnRaidResultClose">とじる</button>
+        </div>
+        <div class="log raid-log" id="raidLog"></div>
+        <button type="button" class="btn-text" id="btnRaidLeave2">レイドを ぬける</button>
       </div>
     </section>
 
@@ -620,9 +691,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <!-- ?v= はキャッシュ対策のバージョン番号。公開前に `node tools/bump-version.js` で、ここと version.json をまとめて上げる -->
-<script src="net.js?v=202612041649"></script>
-<script src="sound.js?v=202612041649"></script>
-<script src="outfits.js?v=202612041649"></script>
-<script src="app.js?v=202612041649"></script>
+<script src="net.js?v=202612041745"></script>
+<script src="sound.js?v=202612041745"></script>
+<script src="outfits.js?v=202612041745"></script>
+<script src="app.js?v=202612041745"></script>
 </body>
 </html>

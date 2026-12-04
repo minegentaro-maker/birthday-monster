@@ -259,8 +259,9 @@
         }));
       }, err => console.warn("[BMNet] friends watch error", err));
   }
-  function sendInvite(otherUid, roomCode){
-    return friendshipRef(otherUid).update({ invite: { from: myUid(), room: roomCode, at: Date.now() } });
+  // kind: "raid" なら レイドの おさそい（なければ ふつうの 対戦）
+  function sendInvite(otherUid, roomCode, kind){
+    return friendshipRef(otherUid).update({ invite: { from: myUid(), room: roomCode, at: Date.now(), kind: kind || "battle" } });
   }
   function clearInvite(otherUid){
     return friendshipRef(otherUid).update({ invite: null });
@@ -270,6 +271,71 @@
     return friendshipRef(otherUid).update({ "invite.declined": true });
   }
 
+  /* ---------- レイド（2〜4人で ボスに いどむ） ----------
+     raids/{4けたの合言葉}
+       host: 部屋を 作った人の uid, boss: ボスの id, status: "lobby" → "playing" → "finished"
+       memberIds: [uid...]（4人まで）, members: { uid: { name, mon, ready, left, order } }
+       seed: 乱数の種, moves: { "1": { uid: "attack" }, ... }  ※結果は 全員の端末が seed と moves から 同じように 計算する */
+  const RAID_MAX = 4;
+  function raidRef(code){ return db.collection("raids").doc(code); }
+  async function createRaid(boss, member){
+    const uid = myUid();
+    for (let attempt = 0; attempt < 12; attempt++){
+      const code = randomCode();
+      const ref = raidRef(code);
+      const ok = await db.runTransaction(async tx => {
+        const snap = await tx.get(ref);
+        if (snap.exists){
+          const r = snap.data();
+          const updated = r.updatedAt && r.updatedAt.toMillis ? r.updatedAt.toMillis() : 0;
+          if (!(r.status === "finished" || r.status === "ended" || Date.now() - updated > ROOM_STALE_MS)) return false;
+        }
+        tx.set(ref, { code, host: uid, boss, status: "lobby", memberIds: [uid],
+          members: { [uid]: Object.assign({ ready: false, left: false, order: 0 }, member) },
+          seed: 0, moves: {}, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+        return true;
+      });
+      if (ok) return code;
+    }
+    throw new Error("部屋を作れませんでした。もう一度ためしてね");
+  }
+  async function joinRaid(code, member){
+    const uid = myUid();
+    const ref = raidRef(code);
+    return db.runTransaction(async tx => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw new Error("その レイドは 見つからないよ");
+      const r = snap.data();
+      if (r.memberIds.includes(uid)) return true;
+      if (r.status !== "lobby") throw new Error("その レイドは もう はじまっているよ");
+      if (r.memberIds.length >= RAID_MAX) throw new Error("その レイドは もう いっぱいだよ");
+      tx.update(ref, { memberIds: r.memberIds.concat(uid),
+        ["members." + uid]: Object.assign({ ready: false, left: false, order: r.memberIds.length }, member),
+        updatedAt: FieldValue.serverTimestamp() });
+      return true;
+    });
+  }
+  function watchRaid(code, cb){
+    return raidRef(code).onSnapshot(snap => cb(snap.exists ? snap.data() : null),
+      err => console.warn("[BMNet] raid watch error", err));
+  }
+  function updateRaidMember(code, patch){
+    const up = { updatedAt: FieldValue.serverTimestamp() };
+    Object.keys(patch).forEach(k => { up["members." + myUid() + "." + k] = patch[k]; });
+    return raidRef(code).update(up);
+  }
+  function startRaid(code){
+    return raidRef(code).update({ status: "playing", seed: Math.floor(Math.random() * 2147483647), moves: {},
+      startedAt: Date.now(), updatedAt: FieldValue.serverTimestamp() });
+  }
+  // cmds: { uid: "attack" }（自分の分、または 時間切れの人の「まもる」）
+  function submitRaidMoves(code, turn, cmds){
+    const up = { updatedAt: FieldValue.serverTimestamp() };
+    Object.keys(cmds).forEach(uid => { up["moves." + turn + "." + uid] = cmds[uid]; });
+    return raidRef(code).update(up);
+  }
+  function finishRaid(code){ return raidRef(code).update({ status: "finished", updatedAt: FieldValue.serverTimestamp() }); }
+
   window.BMNet = {
     onAuth(fn){ authListeners.push(fn); if (currentUser) fn(currentUser); },
     get user(){ return describeUser(auth.currentUser); },
@@ -277,6 +343,7 @@
     loadCloud, saveCloud,
     createRoom, joinRoom, watchRoom, submitMove, finishRoom, requestRematch, startRematch, endRoom,
     ensureProfile, updateProfile, getProfile, findByCode,
-    sendFriendRequest, acceptFriend, removeFriend, watchFriendships, sendInvite, clearInvite, declineInvite
+    sendFriendRequest, acceptFriend, removeFriend, watchFriendships, sendInvite, clearInvite, declineInvite,
+    createRaid, joinRaid, watchRaid, updateRaidMember, startRaid, submitRaidMoves, finishRaid
   };
 })();

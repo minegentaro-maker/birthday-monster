@@ -58,6 +58,36 @@ service cloud.firestore {
       allow delete: if request.auth != null && request.auth.uid in resource.data.users;
     }
 
+    // レイド（2〜4人。4桁の合言葉）
+    match /raids/{code} {
+      allow read: if request.auth != null;
+      // 作る: 自分が ホストで、メンバーは 自分だけ
+      allow create: if request.auth != null
+        && request.resource.data.host == request.auth.uid
+        && request.resource.data.memberIds == [request.auth.uid]
+        && request.resource.data.status == "lobby";
+      allow update: if request.auth != null && (
+        // メンバーは 書ける（ホストと メンバーの顔ぶれは 変えられない）
+        (request.auth.uid in resource.data.memberIds
+          && request.resource.data.host == resource.data.host
+          && request.resource.data.memberIds == resource.data.memberIds)
+        // あいている ロビーに 自分を 足して 入る（4人まで）
+        || (resource.data.status == "lobby"
+          && !(request.auth.uid in resource.data.memberIds)
+          && request.resource.data.host == resource.data.host
+          && request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1
+          && request.resource.data.memberIds.size() <= 4
+          && request.resource.data.memberIds.hasAll(resource.data.memberIds)
+          && request.auth.uid in request.resource.data.memberIds)
+        // おわった部屋・1時間 放置された部屋は 新しい ホストが 作りなおせる
+        || ((resource.data.status == "finished" || resource.data.status == "ended"
+             || resource.data.updatedAt < request.time - duration.value(1, 'h'))
+          && request.resource.data.host == request.auth.uid
+          && request.resource.data.memberIds == [request.auth.uid]
+          && request.resource.data.status == "lobby")
+      );
+    }
+
     // オンライン対戦の部屋（4桁の合言葉）
     match /rooms/{code} {
       // ログインしていれば読める（合言葉を知っている相手と対戦するため）

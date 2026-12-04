@@ -449,6 +449,15 @@
             <path d="M57 20 L60 26 L63 20 Z" fill="#ffd84a" ${S}/></g>`;
       } },
     /* =========================================================
+       レイドの ごほうび（series: "raid"。ガチャには出ない）
+       ========================================================= */
+    { id: "ryuoucrown", slot: "head", series: "raid", rarity: "SSR", name: "りゅうおうの かんむり",
+      fx: { stat: { atk: 0.10 }, special: { type: "fireBreath", chance: 0.25, ratio: 0.3, text: "こうげきの時 25%で ほのおの いき（こうげきの30%の 追加ダメージ）" } },
+      draw: t => `<path d="M40 ${t+4} L36 ${t-18} L46 ${t-8} L50 ${t-22} L56 ${t-10} L60 ${t-26} L64 ${t-10} L70 ${t-22} L74 ${t-8} L84 ${t-18} L80 ${t+4} Z" fill="#ffd84a" ${S}/>
+        <path d="M36 ${t-18} Q30 ${t-26} 34 ${t-32} M84 ${t-18} Q90 ${t-26} 86 ${t-32}" fill="none" stroke="#c2304a" stroke-width="3.4" stroke-linecap="round"/>
+        <path d="M42 ${t+1} L78 ${t+1}" stroke="#e8a316" stroke-width="2.4"/>
+        <circle cx="60" cy="${t-6}" r="4.2" fill="#e8364f" ${S}/><circle cx="48" cy="${t-3}" r="2.4" fill="#5fd3ae" ${S}/><circle cx="72" cy="${t-3}" r="2.4" fill="#6cc3ff" ${S}/>` },
+    /* =========================================================
        ぼうけんの塔の ごほうび（series: "tower"。ガチャには出ない）
        ========================================================= */
     { id: "herobandana", slot: "head", series: "tower", rarity: "SSR", name: "ゆうしゃの はちまき",

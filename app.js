@@ -518,7 +518,7 @@
   function showScreen(id){
     document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
     $(id).classList.add("active");
-    const tabOf = {"screen-reveal":"screen-create", "screen-battlemenu":"screen-battle", "screen-friends":"screen-battle", "screen-tower":"screen-battle"};
+    const tabOf = {"screen-reveal":"screen-create", "screen-battlemenu":"screen-battle", "screen-friends":"screen-battle", "screen-tower":"screen-battle", "screen-raid":"screen-battle"};
     document.querySelectorAll(".tabbtn").forEach(b=>b.classList.toggle("active", b.dataset.screen===(tabOf[id] || id)));
     if (id === "screen-battlemenu") renderBattleMenu();
     if (id === "screen-friends") openFriendsScreen();
@@ -991,7 +991,9 @@
     const d = 1 + Math.floor(Math.random()*28);
     return `2020-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
   }
+  let raidLogSink = null; // レイドの 計算中は ログを ここに ためる
   function logMsg(msg){
+    if (raidLogSink){ raidLogSink.push(msg); return; }
     const log = $("battleLog");
     const p = document.createElement("div");
     p.textContent = msg;
@@ -1137,6 +1139,11 @@
         atkCtx.hp -= reflectDmg;
         logMsg(`${defCtx.mon.nickname} が こうげきを はねかえした! ${reflectDmg}のダメージ!`);
       }
+    }
+    if (hasSpecial(atkCtx, "fireBreath") && totalDmg > 0 && defCtx.hp > 0 && battleRand() < atkCtx.special.chance){
+      const extra = Math.max(1, Math.round(atkCtx.stats.atk * atkCtx.special.ratio * (1 - Math.min(0.9, defCtx.stats.defPct / 100))));
+      defCtx.hp -= extra;
+      logMsg(`${atkCtx.mon.nickname} の ほのおの いき! ${extra}の ダメージ!`);
     }
     if (hasSpecial(atkCtx, "burn") && totalDmg > 0 && !defCtx.burn && defCtx.hp > 0 && battleRand() < atkCtx.special.chance){
       defCtx.burn = atkCtx.special.ratio;
@@ -2692,14 +2699,14 @@
     if (!myUid()) return [];
     return friendLinks.filter(l => l.status === "accepted" && l.invite && l.invite.from === l.other
       && !l.invite.declined && Date.now() - (l.invite.at || 0) < INVITE_TTL_MS)
-      .map(l => ({ uid: l.other, room: l.invite.room, at: l.invite.at }));
+      .map(l => ({ uid: l.other, room: l.invite.room, at: l.invite.at, kind: l.invite.kind || "battle" }));
   }
   function inOnlineBattle(){ return !!(battle && battle.online && !battle.over); }
   function updateInviteBar(invites){
     const inv = inOnlineBattle() ? null : invites[0];
     shownInvite = inv || null;
     $("inviteBar").classList.toggle("hidden", !inv);
-    if (inv) $("inviteText").textContent = `${friendName(inv.uid)}から たいせんの おさそい!`;
+    if (inv) $("inviteText").textContent = `${friendName(inv.uid)}から ${inv.kind === "raid" ? "レイドバトル" : "たいせん"}の おさそい!`;
   }
 
   function renderFriends(){
@@ -2867,6 +2874,7 @@
     $("inviteBar").classList.add("hidden");
     if (!inv) return;
     if (!state.monsters.length){ showToast("まず「生み出す」で仲間を迎えてね"); return; }
+    if (inv.kind === "raid"){ joinRaidRoom(inv.room, inv.uid); return; }
     openOnlineModal({ friendUid: inv.uid, name: friendName(inv.uid), mode: "join", room: inv.room });
   });
   $("btnInviteLater").addEventListener("click", () => {
@@ -2961,6 +2969,11 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-04-raid", date: "2026/12/04", title: "レイドバトル オープン!",
+      items: [
+        { tag: "new", text: "バトルの「レイドバトル」で、フレンドと 2〜4人で つよい ボス「りゅうおう」に いどめます。かつと 400コイン ＋ 20%で「りゅうおうの かんむり」!" },
+        { tag: "new", text: "ボスが「ちからを ためた」ら、つぎの ターンは みんなで まもろう!" }
+      ] },
     { id: "2026-12-04-mamori", date: "2026/12/04", title: "まもりがみガチャ オープン!",
       items: [
         { tag: "new", text: "ちからの つく いしょうが でる「まもりがみガチャ」が できました（1かい 80コイン）。オーラや しゅごれい、せいふくや パーカーも!" },
@@ -3420,6 +3433,350 @@
       <span class="rank-floor">${r.f ? `<b>${r.f}</b>かい` : "まだ"}</span>
     </div>`;
   }
+
+  /* =========================================================
+     レイドバトル（フレンドと 2〜4人で ボスに いどむ）  ルールは SPEC.md「レイドバトル」
+     ・結果は 部屋の seed と 全員の コマンド（moves）だけから、どの端末でも 同じように 計算する（raidSimulate）
+     ・ふつうの バトルの 計算（resolveAttack・startOfTurn）を そのまま使う
+     ========================================================= */
+  const RAID_TURNS = 20, RAID_TIMEOUT_MS = 60 * 1000, RAID_COIN = 400, RAID_DROP = 0.2;
+  const RAID_BOSSES = {
+    ryuou: { name: "りゅうおう", item: "ryuoucrown", recommend: "おすすめ: Lv.40 いじょう ×3〜4人",
+      hpPerMember: 4200, atk: 1050, spd: 650, defPct: 36, indiv: 17 }   // ふつうの Lv50 が 4人で 半分くらい 勝てる つよさ
+  };
+  function raidBossMon(id){
+    const b = RAID_BOSSES[id];
+    return { id: "raid_" + id, nickname: b.name, individuality: b.indiv, individuality2: null, level: 50, rarity: "normal",
+      body: { bodyType: 0, earType: 0, eyeType: 0, patternType: 0, mouthType: 0 }, hue: 0, color1: "#f66", color2: "#fff",
+      baseStats: { hp: 1, atk: 1, spd: 1, defPct: 0 } };
+  }
+  // ボスの 絵（レイド用の 大きな 竜）
+  function renderRaidBoss(id, size){
+    const K = "#43305e";
+    return `<svg viewBox="0 0 200 170" width="${size}" height="${size * 0.85}" class="raid-boss-svg" aria-hidden="true">
+      <defs><linearGradient id="rb-body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a59"/><stop offset="1" stop-color="#c2304a"/></linearGradient>
+        <linearGradient id="rb-wing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c5fe0"/><stop offset="1" stop-color="#43305e"/></linearGradient></defs>
+      <g class="rb-wings" stroke="${K}" stroke-width="3" stroke-linejoin="round">
+        <path d="M70 70 Q20 20 4 40 Q22 50 18 62 Q6 66 8 82 Q22 76 30 86 Q20 96 28 108 Q46 96 64 96 Z" fill="url(#rb-wing)"/>
+        <path d="M130 70 Q180 20 196 40 Q178 50 182 62 Q194 66 192 82 Q178 76 170 86 Q180 96 172 108 Q154 96 136 96 Z" fill="url(#rb-wing)"/></g>
+      <g stroke="${K}" stroke-width="3" stroke-linejoin="round">
+        <path d="M60 160 Q52 110 70 84 Q100 64 130 84 Q148 110 140 160 Z" fill="url(#rb-body)"/>
+        <path d="M84 160 Q80 120 100 110 Q120 120 116 160 Z" fill="#ffd28a"/>
+        <path d="M100 112 L100 160 M86 128 L114 128 M84 144 L116 144" stroke="#e8a35a" stroke-width="2"/>
+        <path d="M62 34 L50 2 L76 26 Z M138 34 L150 2 L124 26 Z" fill="#ffd84a"/>
+        <path d="M58 60 Q56 26 100 22 Q144 26 142 60 Q142 92 100 96 Q58 92 58 60 Z" fill="url(#rb-body)"/>
+        <path d="M76 74 Q100 102 124 74 Q122 92 100 96 Q78 92 76 74 Z" fill="#ffd28a"/>
+        <path d="M70 46 L90 54 L70 58 Z M130 46 L110 54 L130 58 Z" fill="#fff6c2"/></g>
+      <circle cx="78" cy="53" r="4" fill="${K}"/><circle cx="122" cy="53" r="4" fill="${K}"/>
+      <circle cx="79" cy="52" r="1.4" fill="#ff6f4a"/><circle cx="121" cy="52" r="1.4" fill="#ff6f4a"/>
+      <path d="M88 84 L92 90 L96 84 M104 84 L108 90 L112 84" fill="#fff" stroke="${K}" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="92" cy="72" r="2.4" fill="${K}"/><circle cx="108" cy="72" r="2.4" fill="${K}"/>
+      <path d="M86 20 L92 8 L100 18 L108 8 L114 20 Z" fill="#ffd84a" stroke="${K}" stroke-width="2.4" stroke-linejoin="round"/>
+      <circle cx="100" cy="16" r="2.6" fill="#ff6f9f" stroke="${K}" stroke-width="1.4"/></svg>`;
+  }
+
+  /* ---------- 計算（seed と moves から 全部 やりなおす。どの端末でも 同じ結果） ---------- */
+  function raidMembersOrdered(room){
+    return room.memberIds.map(uid => Object.assign({ uid }, room.members[uid])).sort((a, b) => (a.order || 0) - (b.order || 0));
+  }
+  function raidSimulate(room){
+    const boss = RAID_BOSSES[room.boss] || RAID_BOSSES.ryuou;
+    const mems = raidMembersOrdered(room).filter(m => m.mon);
+    const rng = mulberry32(room.seed || 1);
+    const logs = [];
+    const savedBattle = battle;
+    battle = { rng, raid: true, tower: null };
+    raidLogSink = logs;
+    const party = mems.map(m => { const c = makeCtx(m.mon, effectiveStats(m.mon)); c.uid = m.uid; c.name = m.name; c.left = !!m.left; return c; });
+    const bossStats = { hp: boss.hpPerMember * Math.max(2, party.length), atk: boss.atk, spd: boss.spd, defPct: boss.defPct };
+    const B = makeCtx(raidBossMon(room.boss), bossStats);
+    let turn = 1, outcome = null, waitingFor = [];
+    try{
+      logMsg(`${boss.name} が あらわれた! (${party.length}にんで ちょうせん)`);
+      for (; turn <= RAID_TURNS; turn++){
+        const alive = party.filter(c => c.hp > 0);
+        if (!alive.length){ outcome = "lose"; break; }
+        const mv = (room.moves || {})[turn] || {};
+        const need = alive.filter(c => !c.left && !mv[c.uid]);
+        if (need.length){ waitingFor = need.map(c => c.uid); break; }
+        logMsg(`── ${turn}ターンめ ──`);
+        raidTurn(boss, B, alive, uid => (party.find(c => c.uid === uid).left ? "guard" : mv[uid]) || "guard", rng);
+        if (B.hp <= 0){ outcome = "win"; break; }
+        if (!party.some(c => c.hp > 0)){ outcome = "lose"; break; }
+        if (turn === RAID_TURNS){ outcome = "lose"; logMsg(`${boss.name} は とびさって しまった…（${RAID_TURNS}ターン）`); }
+      }
+    } finally {
+      battle = savedBattle;
+      raidLogSink = null;
+    }
+    return { party, boss: B, turn: Math.min(turn, RAID_TURNS), outcome, waitingFor, logs };
+  }
+  // 1ターン: ターンの はじめの 効果 → ボスの こうどうを きめる → みんなが うごく → ボスが うごく
+  function raidTurn(boss, B, alive, cmdOf, rng){
+    [...alive, B].forEach(c => startOfTurn(c));
+    alive.forEach(c => tryRevive(c));
+    const live = alive.filter(c => c.hp > 0);
+    if (!live.length) return;
+    let act;
+    if (B.pendingBig) act = "big";
+    else {
+      const r = rng();
+      act = B.enraged ? (r < 0.45 ? "single" : r < 0.8 ? "all" : "charge") : (r < 0.35 ? "single" : r < 0.65 ? "all" : r < 0.85 ? "charge" : "guard");
+    }
+    const target = act === "single" ? live[Math.floor(rng() * live.length)] : null;
+    const cmds = {};
+    live.forEach(c => {
+      let cmd = cmdOf(c.uid);
+      if (cmd === "guard" && c.guardLocked) cmd = "attack";
+      cmds[c.uid] = cmd;
+    });
+    // みんなが うごく
+    live.forEach(c => {
+      if (B.hp <= 0 || c.hp <= 0) return;
+      const cmd = cmds[c.uid];
+      if (cmd === "attack"){
+        let mult = c.charge || 1;
+        const label = c.charge ? "ためこうげき" : "こうげき";
+        c.charge = 0;
+        if (act === "guard") mult *= 0.5;
+        resolveAttack(c, B, mult, label, true, true, 0);
+      } else if (cmd === "charge"){
+        c.charge = CHARGE_MULT + (hasSpecial(c, "chargeUp") ? c.special.add : 0);
+        logMsg(`${c.mon.nickname} は ちからを ためた! (×${c.charge})`);
+      } else {
+        logMsg(`${c.mon.nickname} は みがまえた`);
+      }
+    });
+    if (act === "guard") logMsg(`${boss.name} は みを かためている（ダメージ はんぶん）`);
+    // ボスが うごく
+    const hitBy = new Set();
+    const hit = (c, power, label) => {
+      if (c.hp <= 0) return;
+      const guarded = cmds[c.uid] === "guard";
+      resolveAttack(B, c, power, label, true, true, guarded ? GUARD_DAMAGE_MULT * (hasSpecial(c, "guardUp") ? c.special.mult : 1) : 0);
+      hitBy.add(c.uid);
+      if (!guarded && cmds[c.uid] === "charge" && c.charge){ c.charge = 0; logMsg(`${c.mon.nickname} の ためが くずれた…`); }
+    };
+    if (B.hp > 0){
+      if (act === "single") hit(target, 1.5, "かみつき");
+      else if (act === "all") live.forEach(c => hit(c, 0.55, "ほのおの いき"));
+      else if (act === "big"){ B.pendingBig = false; logMsg(`${boss.name} の ドラゴン ブレス!!`); live.forEach(c => hit(c, 2.2, "ドラゴン ブレス")); }
+      else if (act === "charge"){ B.pendingBig = true; logMsg(`${boss.name} は ちからを ためている…! つぎの ターン すごい わざが くる! みんな まもって!`); }
+    }
+    live.forEach(c => {
+      c.guardLocked = cmds[c.uid] === "guard" && !hitBy.has(c.uid) && !hasSpecial(c, "guardFree");
+      if (c.hp <= 0) logMsg(`${c.mon.nickname} は たおれた…`);
+    });
+    if (B.hp > 0 && !B.enraged && B.hp < B.maxHp / 2){
+      B.enraged = true;
+      B.stats = Object.assign({}, B.stats, { atk: Math.round(B.stats.atk * 1.3) });
+      logMsg(`${boss.name} は おこった! こうげきが あがった!`);
+    }
+    if (B.hp <= 0) logMsg(`${boss.name} を たおした!!`);
+  }
+
+  /* ---------- 画面 ---------- */
+  let raid = null; // { code, unsub, room, turnSeenAt, turnSeen, rewarded }
+  function raidMe(){ return myUid(); }
+  function raidMemberMon(){ const m = state.monsters.find(x => x.id === selectedId) || favoriteMon() || state.monsters[0]; return m || null; }
+  function openRaidScreen(){
+    if (!window.BMNet || !myProfile){ showToast("オンラインに つながると あそべるよ"); return; }
+    if (!state.monsters.length){ showToast("まず「生み出す」で仲間を迎えてね"); return; }
+    showScreen("screen-raid");
+    renderRaid();
+  }
+  function leaveRaidLocal(){
+    if (raid && raid.unsub) raid.unsub();
+    clearInterval(raid && raid.timer);
+    raid = null;
+  }
+  async function createRaidRoom(){
+    const mon = raidMemberMon();
+    if (!mon) return;
+    try{
+      leaveRaidLocal();
+      const code = await BMNet.createRaid("ryuou", { name: state.playerName || "ななしさん", mon: monSnapshot(mon) });
+      watchRaidRoom(code);
+    }catch(err){ console.warn(err); showToast(err.message || "部屋を作れなかったよ"); }
+  }
+  async function joinRaidRoom(code, fromUid){
+    const mon = raidMemberMon();
+    if (!mon){ showToast("まず「生み出す」で仲間を迎えてね"); return; }
+    try{
+      leaveRaidLocal();
+      await BMNet.joinRaid(code, { name: state.playerName || "ななしさん", mon: monSnapshot(mon) });
+      if (fromUid) BMNet.clearInvite(fromUid).catch(() => {});
+      showScreen("screen-raid");
+      watchRaidRoom(code);
+    }catch(err){ console.warn(err); showToast(err.message || "入れなかったよ"); }
+  }
+  function watchRaidRoom(code){
+    raid = { code, room: null, unsub: null, turnSeen: 0, turnSeenAt: 0, rewarded: false, timer: null };
+    raid.unsub = BMNet.watchRaid(code, room => { if (!raid || raid.code !== code) return; raid.room = room; renderRaid(); });
+    // 時間切れの 見はり（1秒ごと）
+    raid.timer = setInterval(raidTimeoutCheck, 1000);
+    renderRaid();
+  }
+  function raidTimeoutCheck(){
+    if (!raid || !raid.room || raid.room.status !== "playing") return;
+    const sim = raidSimulate(raid.room);
+    if (sim.outcome || !sim.waitingFor.length) return;
+    if (raid.turnSeen !== sim.turn){ raid.turnSeen = sim.turn; raid.turnSeenAt = Date.now(); }
+    const left = Math.max(0, Math.ceil((RAID_TIMEOUT_MS - (Date.now() - raid.turnSeenAt)) / 1000));
+    const t = $("raidTimer"); if (t) t.textContent = `のこり ${left}びょう`;
+    if (Date.now() - raid.turnSeenAt > RAID_TIMEOUT_MS){
+      const cmds = {}; sim.waitingFor.forEach(uid => { cmds[uid] = "guard"; });
+      raid.turnSeenAt = Date.now();
+      BMNet.submitRaidMoves(raid.code, sim.turn, cmds).catch(console.warn);
+    }
+  }
+  function renderRaid(){
+    const room = raid && raid.room;
+    const view = !raid ? "entry" : !room ? "wait" : room.status === "lobby" ? "lobby" : "battle";
+    ["raidEntry", "raidLobby", "raidBattle"].forEach(id => $(id).classList.toggle("hidden", !(id === "raidEntry" ? view === "entry" || view === "wait" : id === "raidLobby" ? view === "lobby" : view === "battle")));
+    $("raidBossArt").innerHTML = renderRaidBoss("ryuou", 220);
+    if (view === "entry" || view === "wait"){
+      const boss = RAID_BOSSES.ryuou, it = BMOutfits.BY_ID[boss.item];
+      $("raidBossInfo").innerHTML = `<b>${boss.name}</b><span>${boss.recommend}</span>
+        <span class="raid-reward">かつと ${RAID_COIN}コイン ＋ ${Math.round(RAID_DROP * 100)}%で「${it.name}」</span>`;
+      return;
+    }
+    if (view === "lobby") return renderRaidLobby(room);
+    renderRaidBattle(room);
+  }
+  function renderRaidLobby(room){
+    const me = raidMe(), host = room.host === me;
+    const mems = raidMembersOrdered(room);
+    const active = mems.filter(m => !m.left);
+    $("raidCode").textContent = room.code;
+    $("raidMembers").innerHTML = [0, 1, 2, 3].map(i => {
+      const m = active[i];
+      if (!m) return `<div class="raid-slot empty"><span>あき</span></div>`;
+      return `<div class="raid-slot${m.ready ? " ready" : ""}${m.uid === me ? " me" : ""}">${renderMonsterSvg(m.mon, 54)}
+        <b>${escapeHtml(m.name)}${m.uid === room.host ? " <i>ホスト</i>" : ""}</b><small>${escapeHtml(m.mon.nickname)} Lv.${m.mon.level}</small>
+        <span class="raid-ok">${m.ready ? "じゅんびOK" : "えらびちゅう"}</span></div>`;
+    }).join("");
+    const mine = room.members[me] || {};
+    onlinePickId = mine.mon ? mine.mon.id : (raidMemberMon() || {}).id;
+    renderPicker("raidPicker", m => {
+      selectedId = m.id;
+      BMNet.updateRaidMember(room.code, { mon: monSnapshot(m), ready: false }).catch(console.warn);
+    });
+    $("btnRaidReady").textContent = mine.ready ? "じゅんびOK を とりけす" : "じゅんびOK!";
+    $("btnRaidReady").classList.toggle("on", !!mine.ready);
+    const canStart = host && active.length >= 2 && active.every(m => m.ready);
+    $("btnRaidStart").classList.toggle("hidden", !host);
+    $("btnRaidStart").disabled = !canStart;
+    $("btnRaidStart").textContent = canStart ? "スタート!" : (active.length < 2 ? "2人 いじょうで スタート できるよ" : "みんなの じゅんびOK を まってね");
+    $("raidLobbyNote").textContent = host ? "フレンドを さそってね（2〜4人）" : "ホストが スタートするのを まってね";
+    // さそう（ホスト・メンバー だれでも）
+    const friends = friendLinks.filter(l => l.status === "accepted" && !room.memberIds.includes(l.other));
+    $("raidInvite").innerHTML = active.length >= 4 ? `<p class="mini center">いっぱい（4人）だよ</p>` : friends.length
+      ? friends.map(l => `<div class="friend-row small"><span class="friend-info"><b>${escapeHtml(friendName(l.other))}</b></span>
+          <button type="button" class="chip-btn fight" data-raid-invite="${l.other}">さそう</button></div>`).join("")
+      : `<p class="mini center">さそえる フレンドが いないよ（合言葉 ${room.code} を おしえても 入れるよ）</p>`;
+  }
+  function renderRaidBattle(room){
+    const me = raidMe();
+    const sim = raidSimulate(room);
+    const B = sim.boss, boss = RAID_BOSSES[room.boss] || RAID_BOSSES.ryuou;
+    $("raidBossHp").style.width = Math.max(0, B.hp / B.maxHp * 100) + "%";
+    $("raidBossHpText").textContent = `${Math.max(0, B.hp)} / ${B.maxHp}`;
+    $("raidBossArtB").innerHTML = renderRaidBoss(room.boss, 180);
+    $("raidBossArtB").classList.toggle("enraged", !!B.enraged);
+    $("raidWarn").classList.toggle("hidden", !B.pendingBig || !!sim.outcome);
+    $("raidTurn").textContent = sim.outcome ? "" : `${sim.turn} / ${RAID_TURNS} ターン`;
+    const mv = (room.moves || {})[sim.turn] || {};
+    $("raidParty").innerHTML = sim.party.map(c => `<div class="raid-mem${c.hp <= 0 ? " down" : ""}${c.uid === me ? " me" : ""}">
+        ${renderMonsterSvg(c.mon, 50)}<b>${escapeHtml(c.name)}</b>
+        <span class="raid-hp"><i style="width:${Math.max(0, c.hp / c.maxHp * 100)}%"></i></span><small>${Math.max(0, c.hp)}/${c.maxHp}${c.charge ? ` ・ ため×${c.charge}` : ""}</small>
+        <span class="raid-cmd">${c.hp <= 0 ? "たおれた" : c.left ? "ぬけた" : sim.outcome ? "" : (mv[c.uid] ? "えらんだ!" : "えらびちゅう…")}</span></div>`).join("");
+    $("raidLog").innerHTML = sim.logs.map(l => `<div${l.startsWith("──") ? ' class="turn"' : ""}>${escapeHtml(l)}</div>`).join("");
+    $("raidLog").scrollTop = $("raidLog").scrollHeight;
+    const myCtx = sim.party.find(c => c.uid === me);
+    const canAct = !sim.outcome && myCtx && myCtx.hp > 0 && !mv[me];
+    $("raidActions").classList.toggle("hidden", !!sim.outcome);
+    ["raidAttack", "raidCharge", "raidGuard"].forEach(id => { $(id).disabled = !canAct; });
+    if (myCtx && myCtx.guardLocked) $("raidGuard").disabled = true;
+    $("raidGuard").innerHTML = myCtx && myCtx.guardLocked ? "まもる<small>からぶりで やすみ</small>" : "まもる";
+    $("raidStatus").textContent = sim.outcome ? "" : !myCtx || myCtx.hp <= 0 ? "たおれて しまった… みんなを おうえん しよう" : mv[me] ? "みんなを まっています…" : "コマンドを えらんでね";
+    // 決着
+    $("raidResult").classList.toggle("hidden", !sim.outcome);
+    if (sim.outcome){
+      if (room.host === me && room.status === "playing") BMNet.finishRaid(room.code).catch(() => {});
+      raidReward(room, sim.outcome);
+    }
+  }
+  // ごほうび（1つの レイドで 1回だけ）
+  function raidReward(room, outcome){
+    const key = room.code + "_" + room.seed;
+    state.raidDone = state.raidDone || [];
+    const boss = RAID_BOSSES[room.boss] || RAID_BOSSES.ryuou;
+    const it = BMOutfits.BY_ID[boss.item];
+    if (!state.raidDone.includes(key)){
+      state.raidDone = state.raidDone.concat(key).slice(-30);
+      let got = false;
+      if (outcome === "win"){
+        state.coins = (state.coins || 0) + RAID_COIN;
+        got = Math.random() < RAID_DROP;
+        if (got) state.wardrobe[boss.item] = (state.wardrobe[boss.item] || 0) + 1;
+        sfx(got ? "pullSSR" : "win");
+      } else sfx("lose");
+      raid.lastResult = { outcome, got };
+      saveData();
+    }
+    const r = raid.lastResult || { outcome, got: false };
+    $("raidResultTitle").textContent = outcome === "win" ? "やったー! かった!!" : "まけちゃった…";
+    $("raidResultBody").innerHTML = outcome === "win"
+      ? `<p class="raid-coin"><i class="coin" aria-hidden="true"></i> ${RAID_COIN}コイン ゲット!</p>`
+        + (r.got ? `<div class="raid-drop">${itemVisual(it, 90, "raid-drop-img")}<p><b>${it.name}</b> を てに いれた!</p></div>` : `<p class="mini">「${it.name}」は でなかった… また ちょうせん しよう!</p>`)
+      : `<p class="mini">もう いちど みんなで ちょうせん しよう!</p>`;
+    fitItemIcons($("raidResultBody"));
+  }
+  // ボタン
+  $("btnRaid").addEventListener("click", openRaidScreen);
+  $("btnRaidCreate").addEventListener("click", createRaidRoom);
+  $("btnRaidJoin").addEventListener("click", () => {
+    const code = $("inputRaidCode").value.replace(/[^0-9]/g, "");
+    if (code.length !== 4){ showToast("4けたの 合言葉を いれてね"); return; }
+    joinRaidRoom(code);
+  });
+  $("btnRaidReady").addEventListener("click", () => {
+    const room = raid && raid.room; if (!room) return;
+    const mine = room.members[raidMe()] || {};
+    const mon = state.monsters.find(m => m.id === (mine.mon && mine.mon.id)) || raidMemberMon();
+    BMNet.updateRaidMember(room.code, { ready: !mine.ready, mon: monSnapshot(mon) }).catch(console.warn);
+  });
+  $("btnRaidStart").addEventListener("click", () => { const room = raid && raid.room; if (room) BMNet.startRaid(room.code).catch(console.warn); });
+  $("raidInvite").addEventListener("click", e => {
+    const b = e.target.closest("[data-raid-invite]");
+    if (!b || !raid || !raid.room) return;
+    b.disabled = true;
+    BMNet.sendInvite(b.dataset.raidInvite, raid.room.code, "raid").then(() => showToast("さそったよ!")).catch(() => { b.disabled = false; showToast("さそえなかったよ"); });
+  });
+  ["raidAttack", "raidCharge", "raidGuard"].forEach(id => $(id).addEventListener("click", () => {
+    const room = raid && raid.room; if (!room) return;
+    const sim = raidSimulate(room);
+    if (sim.outcome) return;
+    const cmd = { raidAttack: "attack", raidCharge: "charge", raidGuard: "guard" }[id];
+    ["raidAttack", "raidCharge", "raidGuard"].forEach(x => { $(x).disabled = true; });
+    BMNet.submitRaidMoves(room.code, sim.turn, { [raidMe()]: cmd }).catch(err => { console.warn(err); showToast("おくれなかったよ"); renderRaid(); });
+  }));
+  function raidLeave(){
+    const room = raid && raid.room;
+    if (room && room.status !== "finished") BMNet.updateRaidMember(room.code, { left: true, ready: false }).catch(() => {});
+    leaveRaidLocal();
+    showScreen("screen-battlemenu");
+  }
+  $("btnRaidLeave").addEventListener("click", () => {
+    if (raid && raid.room && raid.room.status === "playing" && !confirm("レイドを ぬけますか? ぬけた あとは ずっと「まもる」に なります")) return;
+    raidLeave();
+  });
+  $("btnRaidLeave2").addEventListener("click", raidLeave);
+  $("btnRaidBack").addEventListener("click", () => { leaveRaidLocal(); showScreen("screen-battlemenu"); });
+  $("btnRaidResultClose").addEventListener("click", () => { leaveRaidLocal(); showScreen("screen-battlemenu"); });
+  // テスト用（ファイルで ひらいた ときだけ）
+  if (location.protocol === "file:"){ window.__raidSim = raidSimulate; window.__raidBosses = RAID_BOSSES; }
 
   /* ---------- 初期化 ---------- */
   function renderTitleHero(){
