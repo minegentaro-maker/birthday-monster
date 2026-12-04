@@ -664,7 +664,8 @@
     new:    (a, b) => (b.createdAt || 0) - (a.createdAt || 0),
     level:  (a, b) => (b.level - a.level) || (RARITY_RANK[rarityOf(b)] - RARITY_RANK[rarityOf(a)]),
     rarity: (a, b) => (RARITY_RANK[rarityOf(b)] - RARITY_RANK[rarityOf(a)]) || (b.level - a.level),
-    name:   (a, b) => a.nickname.localeCompare(b.nickname, "ja")
+    name:   (a, b) => a.nickname.localeCompare(b.nickname, "ja"),
+    hp:     (a, b) => effectiveStats(b).hp - effectiveStats(a).hp   // いまの レベルでの HP が 多い じゅん
   };
   function sortedMonsters(list){
     const f = SORTERS[state.sortMode];
