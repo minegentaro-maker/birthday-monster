@@ -3453,18 +3453,19 @@
   // ボスの 絵（レイド用の 大きな 竜）
   function renderRaidBoss(id, size){
     const K = "#43305e";
+    const u = "rb" + (svgRenderSeq++); // 絵が 2か所に あっても 色の定義が ぶつからないように
     return `<svg viewBox="0 0 200 170" width="${size}" height="${size * 0.85}" class="raid-boss-svg" aria-hidden="true">
-      <defs><linearGradient id="rb-body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a59"/><stop offset="1" stop-color="#c2304a"/></linearGradient>
-        <linearGradient id="rb-wing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c5fe0"/><stop offset="1" stop-color="#43305e"/></linearGradient></defs>
+      <defs><linearGradient id="${u}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a59"/><stop offset="1" stop-color="#c2304a"/></linearGradient>
+        <linearGradient id="${u}w" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c5fe0"/><stop offset="1" stop-color="#43305e"/></linearGradient></defs>
       <g class="rb-wings" stroke="${K}" stroke-width="3" stroke-linejoin="round">
-        <path d="M70 70 Q20 20 4 40 Q22 50 18 62 Q6 66 8 82 Q22 76 30 86 Q20 96 28 108 Q46 96 64 96 Z" fill="url(#rb-wing)"/>
-        <path d="M130 70 Q180 20 196 40 Q178 50 182 62 Q194 66 192 82 Q178 76 170 86 Q180 96 172 108 Q154 96 136 96 Z" fill="url(#rb-wing)"/></g>
+        <path d="M70 70 Q20 20 4 40 Q22 50 18 62 Q6 66 8 82 Q22 76 30 86 Q20 96 28 108 Q46 96 64 96 Z" fill="url(#${u}w)"/>
+        <path d="M130 70 Q180 20 196 40 Q178 50 182 62 Q194 66 192 82 Q178 76 170 86 Q180 96 172 108 Q154 96 136 96 Z" fill="url(#${u}w)"/></g>
       <g stroke="${K}" stroke-width="3" stroke-linejoin="round">
-        <path d="M60 160 Q52 110 70 84 Q100 64 130 84 Q148 110 140 160 Z" fill="url(#rb-body)"/>
+        <path d="M60 160 Q52 110 70 84 Q100 64 130 84 Q148 110 140 160 Z" fill="url(#${u}b)"/>
         <path d="M84 160 Q80 120 100 110 Q120 120 116 160 Z" fill="#ffd28a"/>
         <path d="M100 112 L100 160 M86 128 L114 128 M84 144 L116 144" stroke="#e8a35a" stroke-width="2"/>
         <path d="M62 34 L50 2 L76 26 Z M138 34 L150 2 L124 26 Z" fill="#ffd84a"/>
-        <path d="M58 60 Q56 26 100 22 Q144 26 142 60 Q142 92 100 96 Q58 92 58 60 Z" fill="url(#rb-body)"/>
+        <path d="M58 60 Q56 26 100 22 Q144 26 142 60 Q142 92 100 96 Q58 92 58 60 Z" fill="url(#${u}b)"/>
         <path d="M76 74 Q100 102 124 74 Q122 92 100 96 Q78 92 76 74 Z" fill="#ffd28a"/>
         <path d="M70 46 L90 54 L70 58 Z M130 46 L110 54 L130 58 Z" fill="#fff6c2"/></g>
       <circle cx="78" cy="53" r="4" fill="${K}"/><circle cx="122" cy="53" r="4" fill="${K}"/>
@@ -3620,7 +3621,7 @@
   function raidTimeoutCheck(){
     if (!raid || !raid.room || raid.room.status !== "playing") return;
     const sim = raidSimulate(raid.room);
-    if (sim.outcome || !sim.waitingFor.length) return;
+    if (sim.outcome || !sim.waitingFor.length){ $("raidTimer").textContent = ""; return; }
     if (raid.turnSeen !== sim.turn){ raid.turnSeen = sim.turn; raid.turnSeenAt = Date.now(); }
     const left = Math.max(0, Math.ceil((RAID_TIMEOUT_MS - (Date.now() - raid.turnSeenAt)) / 1000));
     const t = $("raidTimer"); if (t) t.textContent = `のこり ${left}びょう`;
@@ -3703,6 +3704,7 @@
     // 決着
     $("raidResult").classList.toggle("hidden", !sim.outcome);
     if (sim.outcome){
+      $("raidTimer").textContent = "";
       if (room.host === me && room.status === "playing") BMNet.finishRaid(room.code).catch(() => {});
       raidReward(room, sim.outcome);
     }
