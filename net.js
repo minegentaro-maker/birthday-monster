@@ -290,7 +290,7 @@
           const updated = r.updatedAt && r.updatedAt.toMillis ? r.updatedAt.toMillis() : 0;
           if (!(r.status === "finished" || r.status === "ended" || Date.now() - updated > ROOM_STALE_MS)) return false;
         }
-        tx.set(ref, { code, host: uid, boss, status: "lobby", memberIds: [uid],
+        tx.set(ref, { code, host: uid, boss, diff: "hard", status: "lobby", memberIds: [uid],
           members: { [uid]: Object.assign({ ready: false, left: false, order: 0 }, member) },
           seed: 0, moves: {}, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
         return true;
@@ -334,6 +334,7 @@
     Object.keys(cmds).forEach(uid => { up["moves." + turn + "." + uid] = cmds[uid]; });
     return raidRef(code).update(up);
   }
+  function setRaidDiff(code, diff){ return raidRef(code).update({ diff, updatedAt: FieldValue.serverTimestamp() }); }
   function finishRaid(code){ return raidRef(code).update({ status: "finished", updatedAt: FieldValue.serverTimestamp() }); }
 
   window.BMNet = {
@@ -344,6 +345,6 @@
     createRoom, joinRoom, watchRoom, submitMove, finishRoom, requestRematch, startRematch, endRoom,
     ensureProfile, updateProfile, getProfile, findByCode,
     sendFriendRequest, acceptFriend, removeFriend, watchFriendships, sendInvite, clearInvite, declineInvite,
-    createRaid, joinRaid, watchRaid, updateRaidMember, startRaid, submitRaidMoves, finishRaid
+    createRaid, joinRaid, watchRaid, updateRaidMember, startRaid, submitRaidMoves, finishRaid, setRaidDiff
   };
 })();

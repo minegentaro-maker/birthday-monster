@@ -2969,6 +2969,12 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-04-raiddiff", date: "2026/12/04", title: "レイドが つよく なった・むずかしさを えらべる",
+      items: [
+        { tag: "rule", text: "りゅうおうが つよく なりました。毎ターン かならず こうげきし、おこると 2かい うごきます。毒などは ききません" },
+        { tag: "new",  text: "へやで むずかしさを えらべます。「つよい」は 400コイン・20%、「げきつよ」は 600コイン・30%で りゅうおうの かんむり!" },
+        { tag: "new",  text: "ボスの つぎの こうどうが「よこく」で わかります。ねらわれたら まもろう!" }
+      ] },
     { id: "2026-12-04-raid", date: "2026/12/04", title: "レイドバトル オープン!",
       items: [
         { tag: "new", text: "バトルの「レイドバトル」で、フレンドと 2〜4人で つよい ボス「りゅうおう」に いどめます。かつと 400コイン ＋ 20%で「りゅうおうの かんむり」!" },
@@ -3439,10 +3445,15 @@
      ・結果は 部屋の seed と 全員の コマンド（moves）だけから、どの端末でも 同じように 計算する（raidSimulate）
      ・ふつうの バトルの 計算（resolveAttack・startOfTurn）を そのまま使う
      ========================================================= */
-  const RAID_TURNS = 20, RAID_TIMEOUT_MS = 60 * 1000, RAID_COIN = 400, RAID_DROP = 0.2;
+  const RAID_TURNS = 20, RAID_TIMEOUT_MS = 60 * 1000;
+  // むずかしさ（ホストが へやで えらぶ）。ボスの つよさ と ごほうびが かわる
+  const RAID_DIFFS = {
+    hard:    { label: "つよい",   hpPerMember: 9000,  atk: 1800, defPct: 45, coin: 400, drop: 0.2 },
+    extreme: { label: "げきつよ", hpPerMember: 11000, atk: 2000, defPct: 50, coin: 600, drop: 0.3 }
+  };
+  function raidDiff(room){ return RAID_DIFFS[room && room.diff] || RAID_DIFFS.hard; }
   const RAID_BOSSES = {
-    ryuou: { name: "りゅうおう", item: "ryuoucrown", recommend: "おすすめ: Lv.40 いじょう ×3〜4人",
-      hpPerMember: 7000, atk: 1500, spd: 650, defPct: 45, indiv: 17 }   // つよい子 4人で 6わりくらい 勝てる（ためしの 自動対戦で 調整）
+    ryuou: { name: "りゅうおう", item: "ryuoucrown",       spd: 650, indiv: 17 }   // HP・こうげき・ぼうぎょ は むずかしさ（RAID_DIFFS）で きまる
   };
   function raidBossMon(id){
     const b = RAID_BOSSES[id];
@@ -3489,7 +3500,8 @@
     battle = { rng, raid: true, tower: null };
     raidLogSink = logs;
     const party = mems.map(m => { const c = makeCtx(m.mon, effectiveStats(m.mon)); c.uid = m.uid; c.name = m.name; c.left = !!m.left; return c; });
-    const bossStats = { hp: boss.hpPerMember * Math.max(2, party.length), atk: boss.atk, spd: boss.spd, defPct: boss.defPct };
+    const df = raidDiff(room);
+    const bossStats = { hp: df.hpPerMember * Math.max(2, party.length), atk: df.atk, spd: boss.spd, defPct: df.defPct };
     const B = makeCtx(raidBossMon(room.boss), bossStats);
     B.immune = true;                                  // 毒・やけど・のろい・すばやさダウンが きかない
     B.special = { type: "pierce", ratio: 0.5 };       // ボスの こうげきは ぼうぎょを はんぶん むしする
@@ -3673,8 +3685,8 @@
     $("raidBossArt").innerHTML = renderRaidBoss("ryuou", 220);
     if (view === "entry" || view === "wait"){
       const boss = RAID_BOSSES.ryuou, it = BMOutfits.BY_ID[boss.item];
-      $("raidBossInfo").innerHTML = `<b>${boss.name}</b><span>${boss.recommend}</span>
-        <span class="raid-reward">かつと ${RAID_COIN}コイン ＋ ${Math.round(RAID_DROP * 100)}%で「${it.name}」</span>`;
+      $("raidBossInfo").innerHTML = `<b>${boss.name}</b><span>むずかしさは へやで えらべるよ</span>
+        ${Object.values(RAID_DIFFS).map(d => `<span class="raid-reward"><i>${d.label}</i> かつと ${d.coin}コイン ＋ ${Math.round(d.drop * 100)}%で「${it.name}」</span>`).join("")}`;
       return;
     }
     if (view === "lobby") return renderRaidLobby(room);
@@ -3705,6 +3717,12 @@
     $("btnRaidStart").disabled = !canStart;
     $("btnRaidStart").textContent = canStart ? "スタート!" : (active.length < 2 ? "2人 いじょうで スタート できるよ" : "みんなの じゅんびOK を まってね");
     $("raidLobbyNote").textContent = host ? "フレンドを さそってね（2〜4人）" : "ホストが スタートするのを まってね";
+    const df = raidDiff(room);
+    $("raidDiff").innerHTML = Object.keys(RAID_DIFFS).map(k => {
+      const d = RAID_DIFFS[k], on = d === df;
+      return `<button type="button" class="raid-diff-btn diff-${k}${on ? " on" : ""}" data-diff="${k}" ${host ? "" : "disabled"}>
+        <b>${d.label}</b><small>${d.coin}コイン ・ ${Math.round(d.drop * 100)}%</small></button>`;
+    }).join("");
     // さそう（ホスト・メンバー だれでも）
     const friends = friendLinks.filter(l => l.status === "accepted" && !room.memberIds.includes(l.other));
     $("raidInvite").innerHTML = active.length >= 4 ? `<p class="mini center">いっぱい（4人）だよ</p>` : friends.length
@@ -3728,7 +3746,7 @@
     $("raidLastAct").textContent = B.lastActs && B.lastActs.length ? `さっきの ${boss.name}: ${B.lastActs.join(" ／ ")}` : "";
     $("raidBossDmg").textContent = B.lastDmg ? `-${B.lastDmg}` : "";
     $("raidBossDmg").classList.remove("pop"); void $("raidBossDmg").offsetWidth; if (B.lastDmg) $("raidBossDmg").classList.add("pop");
-    $("raidTurn").textContent = sim.outcome ? "" : `${sim.turn} / ${RAID_TURNS} ターン`;
+    $("raidTurn").textContent = sim.outcome ? raidDiff(room).label : `${raidDiff(room).label} ・ ${sim.turn} / ${RAID_TURNS} ターン`;
     const mv = (room.moves || {})[sim.turn] || {};
     $("raidParty").innerHTML = sim.party.map(c => `<div class="raid-mem${c.hp <= 0 ? " down" : ""}${c.uid === me ? " me" : ""}">
         ${renderMonsterSvg(c.mon, 50)}<b>${escapeHtml(c.name)}</b>
@@ -3764,8 +3782,8 @@
       state.raidDone = state.raidDone.concat(key).slice(-30);
       let got = false;
       if (outcome === "win"){
-        state.coins = (state.coins || 0) + RAID_COIN;
-        got = Math.random() < RAID_DROP;
+        state.coins = (state.coins || 0) + raidDiff(room).coin;
+        got = Math.random() < raidDiff(room).drop;
         if (got) state.wardrobe[boss.item] = (state.wardrobe[boss.item] || 0) + 1;
         sfx(got ? "pullSSR" : "win");
       } else sfx("lose");
@@ -3775,7 +3793,7 @@
     const r = raid.lastResult || { outcome, got: false };
     $("raidResultTitle").textContent = outcome === "win" ? "やったー! かった!!" : "まけちゃった…";
     $("raidResultBody").innerHTML = outcome === "win"
-      ? `<p class="raid-coin"><i class="coin" aria-hidden="true"></i> ${RAID_COIN}コイン ゲット!</p>`
+      ? `<p class="raid-coin"><i class="coin" aria-hidden="true"></i> ${raidDiff(room).coin}コイン ゲット!</p>`
         + (r.got ? `<div class="raid-drop">${itemVisual(it, 90, "raid-drop-img")}<p><b>${it.name}</b> を てに いれた!</p></div>` : `<p class="mini">「${it.name}」は でなかった… また ちょうせん しよう!</p>`)
       : `<p class="mini">もう いちど みんなで ちょうせん しよう!</p>`;
     fitItemIcons($("raidResultBody"));
@@ -3793,6 +3811,12 @@
     const mine = room.members[raidMe()] || {};
     const mon = state.monsters.find(m => m.id === (mine.mon && mine.mon.id)) || raidMemberMon();
     BMNet.updateRaidMember(room.code, { ready: !mine.ready, mon: monSnapshot(mon) }).catch(console.warn);
+  });
+  $("raidDiff").addEventListener("click", e => {
+    const b = e.target.closest("[data-diff]");
+    const room = raid && raid.room;
+    if (!b || !room || room.host !== raidMe() || b.disabled) return;
+    BMNet.setRaidDiff(room.code, b.dataset.diff).catch(console.warn);
   });
   $("btnRaidStart").addEventListener("click", () => { const room = raid && raid.room; if (room) BMNet.startRaid(room.code).catch(console.warn); });
   $("raidInvite").addEventListener("click", e => {

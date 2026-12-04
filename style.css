@@ -1425,3 +1425,15 @@ html, body, button, a, input, select, label, .mon-card, .pick{touch-action:manip
 .raid-intent{margin:4px 0; padding:6px 10px; font-size:12.5px; font-weight:900; background:var(--lemon-soft); border:2px solid var(--ink); border-radius:14px;}
 .raid-intent b{font-family:var(--font-display); font-weight:400; color:#c2304a; margin-right:4px;}
 .raid-last{margin:2px 0; font-size:11.5px; font-weight:900; color:var(--ink-soft);}
+
+/* レイド: むずかしさ */
+.raid-diff{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0 4px;}
+.raid-diff-btn{min-height:0; padding:8px 6px; border-radius:16px; background:#fff; box-shadow:var(--pop-sm); display:flex; flex-direction:column; align-items:center; gap:1px;}
+.raid-diff-btn b{font-family:var(--font-display); font-weight:400; font-size:16px;}
+.raid-diff-btn small{font-family:var(--font-body); font-weight:900; font-size:11px; color:var(--ink-soft);}
+.raid-diff-btn.on.diff-hard{background:linear-gradient(135deg, #ff9f43, #ff6f4a); color:#fff;}
+.raid-diff-btn.on.diff-extreme{background:linear-gradient(135deg, #c2304a, #5b3fa0); color:#fff;}
+.raid-diff-btn.on small{color:#fff;}
+.raid-diff-btn:disabled{opacity:1;}
+.raid-diff-btn:disabled:not(.on){opacity:.45;}
+.raid-reward i{font-style:normal; font-family:var(--font-display); color:#c2304a; margin-right:4px;}
