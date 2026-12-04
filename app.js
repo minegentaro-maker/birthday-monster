@@ -3546,8 +3546,10 @@
         const need = alive.filter(c => !c.left && !mv[c.uid]);
         if (need.length){ waitingFor = need.map(c => c.uid); break; }
         logMsg(`── ${turn}ターンめ ──`);
+        party.forEach(c => { c.turnStartHp = Math.max(0, c.hp); });
         raidTurn(boss, B, alive, uid => (party.find(c => c.uid === uid).left ? "guard" : mv[uid]) || "guard", B.plan);
         B.plan = null;
+        B.eventsTurn = turn;
         if (B.hp <= 0){ outcome = "win"; break; }
         if (!party.some(c => c.hp > 0)){ outcome = "lose"; break; }
         if (turn === RAID_TURNS){ outcome = "lose"; logMsg(`${boss.name} は とびさって しまった…（${RAID_TURNS}ターン）`); }
@@ -3584,8 +3586,10 @@
     const hpBefore = new Map([...alive, B].map(c => [c, c.hp]));
     [...alive, B].forEach(c => startOfTurn(c));
     alive.forEach(c => tryRevive(c));
+    [...alive, B].forEach(c => { c.turnStartHp = Math.max(0, c.hp); });
     const live = alive.filter(c => c.hp > 0);
     B.lastActs = [];
+    const events = B.events = [];   // えんしゅつ用（すばやい じゅんの みんな → さいごに ボス）
     if (!live.length) return;
     const cmds = {};
     live.forEach(c => {
@@ -3593,28 +3597,34 @@
       if (cmd === "guard" && c.guardLocked) cmd = "attack";
       cmds[c.uid] = cmd;
     });
-    // みんなが うごく
-    live.forEach(c => {
+    // みんなが うごく（すばやい じゅん。同じなら へやに 入った じゅん）
+    live.slice().sort((a, b) => b.stats.spd - a.stats.spd).forEach(c => {
       if (B.hp <= 0 || c.hp <= 0) return;
       const cmd = cmds[c.uid];
       if (cmd === "attack"){
         const mult = c.charge || 1;
         const label = c.charge ? "ためこうげき" : "こうげき";
         c.charge = 0;
+        const before = B.hp;
         resolveAttack(c, B, mult, label, true, true, 0);
+        events.push({ t: "atk", uid: c.uid, dmg: Math.max(0, before - B.hp), big: mult > 1 });
       } else if (cmd === "charge"){
         c.charge = CHARGE_MULT + (hasSpecial(c, "chargeUp") ? c.special.add : 0);
         logMsg(`${c.mon.nickname} は ちからを ためた! (×${c.charge})`);
+        events.push({ t: "charge", uid: c.uid });
       } else {
         logMsg(`${c.mon.nickname} は みがまえた`);
+        events.push({ t: "guard", uid: c.uid });
       }
     });
     // ボスが うごく（予告どおり）
     const hitBy = new Set();
-    const hit = (c, power, label) => {
+    const hit = (c, power, label, hits) => {
       if (c.hp <= 0) return;
       const guarded = cmds[c.uid] === "guard";
+      const before = c.hp;
       resolveAttack(B, c, power, label, true, true, guarded ? GUARD_DAMAGE_MULT * (hasSpecial(c, "guardUp") ? c.special.mult : 1) : 0);
+      hits.push({ uid: c.uid, dmg: Math.max(0, before - c.hp), guarded });
       hitBy.add(c.uid);
       if (!guarded && cmds[c.uid] === "charge" && c.charge){ c.charge = 0; logMsg(`${c.mon.nickname} の ためが くずれた…`); }
     };
@@ -3622,18 +3632,23 @@
       if (B.hp <= 0) return;
       const stillAlive = live.filter(c => c.hp > 0);
       if (!stillAlive.length) return;
+      const hits = [];
       if (p.act === "single"){
         let t = live.find(c => c.uid === p.target && c.hp > 0) || stillAlive[0];
         B.lastActs.push(`かみつき → ${t.name}`);
-        hit(t, 1.7, "かみつき");
+        hit(t, 1.7, "かみつき", hits);
+        events.push({ t: "bite", hits });
       } else if (p.act === "all"){
         B.lastActs.push("ほのおの いき → みんな");
-        stillAlive.forEach(c => hit(c, 0.65, "ほのおの いき"));
+        stillAlive.forEach(c => hit(c, 0.65, "ほのおの いき", hits));
+        events.push({ t: "fire", hits });
       } else if (p.act === "big"){
         B.lastActs.push("ドラゴン ブレス!! → みんな");
         logMsg(`${boss.name} の ドラゴン ブレス!!`);
-        stillAlive.forEach(c => hit(c, 2.4, "ドラゴン ブレス"));
+        stillAlive.forEach(c => hit(c, 2.4, "ドラゴン ブレス", hits));
+        events.push({ t: "breath", hits });
       } else if (p.act === "charge"){
+        events.push({ t: "bcharge" });
         B.lastActs.push("ちからを ためた");
         logMsg(`${boss.name} は ちからを ためている…! つぎの ターン すごい わざが くる! みんな まもって!`);
       }
@@ -3760,37 +3775,50 @@
       : `<p class="mini center">さそえる フレンドが いないよ（合言葉 ${room.code} を おしえても 入れるよ）</p>`;
   }
   function renderRaidBattle(room){
-    const me = raidMe();
     const sim = raidSimulate(room);
+    if (raid.animBusy) return; // えんしゅつ中は おわってから かきなおす
+    const evTurn = sim.boss.eventsTurn || 0;
+    if (raid.animTurn == null) raid.animTurn = evTurn; // とちゅうから 見た ときは えんしゅつ しない
+    if (evTurn > raid.animTurn){
+      raid.animTurn = evTurn;
+      drawRaidBattle(room, sim, true);
+      playRaidEvents(sim);
+      return;
+    }
+    drawRaidBattle(room, sim, false);
+  }
+  // atStart: ターンの はじめの HP で かく（えんしゅつの まえ）
+  function drawRaidBattle(room, sim, atStart){
+    const me = raidMe();
     const B = sim.boss, boss = RAID_BOSSES[room.boss] || RAID_BOSSES.ryuou;
-    $("raidBossHp").style.width = Math.max(0, B.hp / B.maxHp * 100) + "%";
-    $("raidBossHpText").textContent = `${Math.max(0, B.hp)} / ${B.maxHp}`;
+    const hpOf = c => atStart && c.turnStartHp != null ? c.turnStartHp : Math.max(0, c.hp);
+    $("raidBossHp").style.width = Math.max(0, hpOf(B) / B.maxHp * 100) + "%";
+    $("raidBossHpText").textContent = `${hpOf(B)} / ${B.maxHp}`;
     $("raidBossArtB").innerHTML = renderRaidBoss(room.boss, 180);
     $("raidBossArtB").classList.toggle("enraged", !!B.enraged);
     const big = !sim.outcome && B.plan && B.plan.some(p => p.act === "big");
     $("raidWarn").classList.toggle("hidden", !big);
     // ボスの つぎの こうどうは 見せない（大わざの まえぶれ＝ちからを ためた ときだけ 赤い 警告）
     $("raidIntent").classList.add("hidden");
-    $("raidLastAct").classList.toggle("hidden", !(B.lastActs && B.lastActs.length));
+    $("raidLastAct").classList.toggle("hidden", atStart || !(B.lastActs && B.lastActs.length));
     $("raidLastAct").textContent = B.lastActs && B.lastActs.length ? `さっきの ${boss.name}: ${B.lastActs.join(" ／ ")}` : "";
-    $("raidBossDmg").textContent = B.lastDmg ? `-${B.lastDmg}` : "";
-    $("raidBossDmg").classList.remove("pop"); void $("raidBossDmg").offsetWidth; if (B.lastDmg) $("raidBossDmg").classList.add("pop");
+    if (atStart) $("raidWarn").classList.add("hidden");
     $("raidTurn").textContent = sim.outcome ? raidDiff(room).label : `${raidDiff(room).label} ・ ${sim.turn} / ${RAID_TURNS} ターン`;
     const mv = (room.moves || {})[sim.turn] || {};
-    $("raidParty").innerHTML = sim.party.map(c => `<div class="raid-mem${c.hp <= 0 ? " down" : ""}${c.uid === me ? " me" : ""}">
+    $("raidParty").innerHTML = sim.party.map(c => `<div class="raid-mem${hpOf(c) <= 0 ? " down" : ""}${c.uid === me ? " me" : ""}" data-uid="${c.uid}">
         ${renderMonsterSvg(c.mon, 50)}<b>${escapeHtml(c.name)}</b>
-        ${c.lastDmg ? `<span class="raid-dmg">-${c.lastDmg}</span>` : ""}
-        <span class="raid-hp"><i style="width:${Math.max(0, c.hp / c.maxHp * 100)}%"></i></span><small>${Math.max(0, c.hp)}/${c.maxHp}${c.charge ? ` ・ ため×${c.charge}` : ""}</small>
+        <span class="raid-hp"><i style="width:${Math.max(0, hpOf(c) / c.maxHp * 100)}%"></i></span><small class="raid-hptext">${hpOf(c)}/${c.maxHp}${!atStart && c.charge ? ` ・ ため×${c.charge}` : ""}</small>
         <span class="raid-cmd">${c.hp <= 0 ? "たおれた" : c.left ? "ぬけた" : sim.outcome ? "" : (mv[c.uid] ? "えらんだ!" : "えらびちゅう…")}</span></div>`).join("");
     $("raidLog").innerHTML = sim.logs.map(l => `<div${l.startsWith("──") ? ' class="turn"' : ""}>${escapeHtml(l)}</div>`).join("");
     $("raidLog").scrollTop = $("raidLog").scrollHeight;
     const myCtx = sim.party.find(c => c.uid === me);
-    const canAct = !sim.outcome && myCtx && myCtx.hp > 0 && !mv[me];
-    $("raidActions").classList.toggle("hidden", !!sim.outcome);
+    const canAct = !atStart && !sim.outcome && myCtx && myCtx.hp > 0 && !mv[me];
+    $("raidActions").classList.toggle("hidden", !!sim.outcome && !atStart);
     ["raidAttack", "raidCharge", "raidGuard"].forEach(id => { $(id).disabled = !canAct; });
     if (myCtx && myCtx.guardLocked) $("raidGuard").disabled = true;
     $("raidGuard").innerHTML = myCtx && myCtx.guardLocked ? "まもる<small>からぶりで やすみ</small>" : "まもる";
     $("raidStatus").textContent = sim.outcome ? "" : !myCtx || myCtx.hp <= 0 ? "たおれて しまった… みんなを おうえん しよう" : mv[me] ? "みんなを まっています…" : "コマンドを えらんでね";
+    if (atStart){ $("raidStatus").textContent = "…"; $("raidResult").classList.add("hidden"); return; }
     // 決着
     $("raidResult").classList.toggle("hidden", !sim.outcome);
     if (sim.outcome){
@@ -3799,6 +3827,104 @@
       raidReward(room, sim.outcome);
     }
   }
+  /* えんしゅつ: すばやい じゅんに みんなの こうげき → さいごに ボス（かみつき・ほのおの いき・ドラゴン ブレス） */
+  function raidFloat(el, text, cls){
+    if (!el) return;
+    const f = document.createElement("span");
+    f.className = "raid-float " + (cls || "");
+    f.textContent = text;
+    el.appendChild(f);
+    setTimeout(() => f.remove(), 1100);
+  }
+  // ほのおの え（ほのおの いき は 小さめ、ドラゴン ブレス は 大きく たくさん）
+  function raidFlames(big){
+    const n = big ? 9 : 6, u = "fl" + (svgRenderSeq++);
+    let flames = "";
+    for (let i = 0; i < n; i++){
+      const x = 8 + i * (384 / (n - 1)) * 0.95, h = (big ? 120 : 86) * (0.8 + ((i * 37) % 10) / 25), w = big ? 52 : 40;
+      flames += `<path class="flame" style="animation-delay:${(i % 3) * 0.08}s" d="M${x} 200 Q${x - w / 2} ${200 - h * 0.45} ${x - w * 0.12} ${200 - h * 0.7} Q${x - w * 0.05} ${200 - h * 0.85} ${x + w * 0.08} ${200 - h} Q${x + w * 0.18} ${200 - h * 0.7} ${x + w / 2} ${200 - h * 0.5} Q${x + w * 0.42} ${200 - h * 0.15} ${x} 200 Z" fill="url(#${u})"/>
+        <path class="flame" style="animation-delay:${(i % 3) * 0.08}s" d="M${x} 200 Q${x - w * 0.25} ${200 - h * 0.3} ${x} ${200 - h * 0.55} Q${x + w * 0.25} ${200 - h * 0.3} ${x} 200 Z" fill="#fff6c2" opacity=".9"/>`;
+    }
+    return `<svg viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${u}" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="${big ? "#e8364f" : "#ff6f4a"}"/><stop offset=".55" stop-color="#ff9f43"/><stop offset="1" stop-color="#ffd84a"/></linearGradient></defs>${flames}</svg>`;
+  }
+  function raidReplay(el, cls){ if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+  async function playRaidEvents(sim){
+    raid.animBusy = true;
+    const B = sim.boss;
+    const card = uid => $("raidParty").querySelector(`[data-uid="${uid}"]`);
+    const disp = new Map(sim.party.map(c => [c.uid, c.turnStartHp != null ? c.turnStartHp : Math.max(0, c.hp)]));
+    let bossHp = B.turnStartHp != null ? B.turnStartHp : Math.max(0, B.hp);
+    const setMemHp = (uid, hp) => {
+      const c = sim.party.find(x => x.uid === uid), el = card(uid);
+      if (!c || !el) return;
+      el.querySelector(".raid-hp i").style.width = Math.max(0, hp / c.maxHp * 100) + "%";
+      el.querySelector(".raid-hptext").textContent = `${Math.max(0, hp)}/${c.maxHp}`;
+      el.classList.toggle("down", hp <= 0);
+    };
+    const setBossHp = hp => {
+      $("raidBossHp").style.width = Math.max(0, hp / B.maxHp * 100) + "%";
+      $("raidBossHpText").textContent = `${Math.max(0, hp)} / ${B.maxHp}`;
+    };
+    const art = $("raidBossArtB");
+    const hurt = (hits) => hits.forEach(h => {
+      const el = card(h.uid);
+      raidReplay(el, "hurt");
+      raidFloat(el, h.guarded ? `-${h.dmg} まもった!` : `-${h.dmg}`, h.guarded ? "guarded" : "");
+      const hp = Math.max(0, disp.get(h.uid) - h.dmg); disp.set(h.uid, hp); setMemHp(h.uid, hp);
+    });
+    try{
+      for (const ev of (B.events || [])){
+        if (!raid) return;
+        if (ev.t === "atk"){
+          raidReplay(card(ev.uid), "act-atk");
+          sfx(ev.big ? "bigHit" : "attack");
+          await wait(260);
+          raidReplay(art, "hit");
+          raidFloat($("raidBossFx"), `-${ev.dmg}`, ev.big ? "big" : "");
+          bossHp = Math.max(0, bossHp - ev.dmg); setBossHp(bossHp);
+          await wait(520);
+        } else if (ev.t === "charge"){
+          raidReplay(card(ev.uid), "act-charge"); sfx("charge");
+          raidFloat(card(ev.uid), "ためた!", "info");
+          await wait(500);
+        } else if (ev.t === "guard"){
+          card(ev.uid) && card(ev.uid).classList.add("act-guard"); sfx("guard");
+          await wait(260);
+        } else if (ev.t === "bite"){
+          await wait(200);
+          raidReplay(art, "lunge"); sfx("bigHit");
+          await wait(280);
+          ev.hits.forEach(h => { const el = card(h.uid); if (el){ const bite = document.createElement("span"); bite.className = "raid-bite"; el.appendChild(bite); setTimeout(() => bite.remove(), 800); } });
+          hurt(ev.hits);
+          await wait(800);
+        } else if (ev.t === "fire" || ev.t === "breath"){
+          await wait(200);
+          raidReplay(art, "roar");
+          const fx = $("raidPartyFx");
+          fx.innerHTML = raidFlames(ev.t === "breath");
+          raidReplay(fx, ev.t === "breath" ? "breath" : "fire");
+          if (ev.t === "breath") raidReplay($("raidBattle"), "flash");
+          sfx(ev.t === "breath" ? "bigHit" : "hit");
+          await wait(380);
+          hurt(ev.hits);
+          await wait(ev.t === "breath" ? 1000 : 800);
+        } else if (ev.t === "bcharge"){
+          raidReplay(art, "charging"); sfx("charge");
+          raidFloat($("raidBossFx"), "ちからを ためている…", "info");
+          await wait(900);
+        }
+      }
+      await wait(300);
+    } finally {
+      if (raid){
+        raid.animBusy = false;
+        $("raidParty").querySelectorAll(".act-guard").forEach(el => el.classList.remove("act-guard"));
+        renderRaid();
+      }
+    }
+  }
+
   // ごほうび（1つの レイドで 1回だけ）
   function raidReward(room, outcome){
     const key = room.code + "_" + room.seed;
