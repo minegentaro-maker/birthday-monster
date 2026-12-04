@@ -34,7 +34,10 @@
   const BONUS_INDIVIDUALITY_LEVEL = 15;
   // 牧場に いられる 数の上限（セーブデータ1人ぶんの上限 1MB に余裕を持たせる。1匹 約1KB）
   const FARM_MAX = 100;
-  const MAX_LEVEL = 50;        // レベル上限
+  const MAX_LEVEL = 50;        // ノーマルの レベル上限（Lv50 ごほうび・対人戦の Lv50 ルールの きじゅん）
+  // レア度ごとの レベル上限（キラ 60・ゴールド 70）。Lv50 より上は ゆるやかに のびる
+  const LEVEL_CAP = { normal: 50, kira: 60, gold: 70 };
+  const ABS_MAX_LEVEL = 70;
   /* たまご: 仲間を1匹呼ぶたびに1個つかう。10分ごとに1個たまり、最大5個まで */
   const EGG_MAX = 5;
   const EGG_INTERVAL_MS = 10 * 60 * 1000;
@@ -43,8 +46,8 @@
      ゴールド … 生まれつき個性が2つ（倍率がキラより高い） */
   const RARITIES = {
     normal: {label:"",        mult:1.0},
-    kira:   {label:"キラ",     mult:1.15, chance:0.08, perk:"生まれつき 個性が2つ"},
-    gold:   {label:"ゴールド", mult:1.3,  chance:0.03, perk:"生まれつき 個性が2つ"}
+    kira:   {label:"キラ",     mult:1.15, chance:0.08, perk:"生まれつき 個性が2つ ・ Lv.60 まで そだつ"},
+    gold:   {label:"ゴールド", mult:1.3,  chance:0.03, perk:"生まれつき 個性が2つ ・ Lv.70 まで そだつ"}
   };
   function rollRarity(){
     const r = Math.random();
@@ -53,6 +56,7 @@
     return "normal";
   }
   function rarityOf(mon){ return RARITIES[mon.rarity] ? mon.rarity : "normal"; }
+  function maxLevelOf(mon){ return LEVEL_CAP[rarityOf(mon)] || MAX_LEVEL; }
   // レア（キラ・ゴールド）の子に2つ目の個性を持たせる（すでに持っていれば何もしない）
   function grantRareIndividuality(mon){
     if (rarityOf(mon) === "normal" || mon.individuality2 != null) return;
@@ -204,11 +208,13 @@
 
   /* 成長カーブ: Lv1で1倍 → Lv50で3倍。序盤はぐんぐん伸び、上限に近づくほどゆるやかになる */
   function levelMult(level){
-    const t = (Math.min(level, MAX_LEVEL) - 1) / (MAX_LEVEL - 1);
+    const lv = Math.min(level, ABS_MAX_LEVEL);
+    if (lv > MAX_LEVEL) return 3 + (lv - MAX_LEVEL) * 0.03; // Lv50 より上（キラ・ゴールド）は 1レベル +0.03倍（Lv60 3.3倍・Lv70 3.6倍）
+    const t = (lv - 1) / (MAX_LEVEL - 1);
     return 1 + 2 * (1 - (1 - t) * (1 - t));
   }
   function effectiveStats(mon, levelOverride){
-    const level = Math.min(MAX_LEVEL, levelOverride || mon.level);
+    const level = Math.min(ABS_MAX_LEVEL, levelOverride || mon.level);
     const mult = levelMult(level) * RARITIES[rarityOf(mon)].mult;
     const defBonus = findIndiv(mon, "defBonus");
     let defPct = mon.baseStats.defPct + (level - 1) * 0.5;
@@ -354,7 +360,7 @@
     delete d.favoriteId;
     // レベル上限導入前のデータで上限を超えている子はLv50にそろえる
     d.monsters.forEach(m => {
-      if (m.level > MAX_LEVEL){ m.level = MAX_LEVEL; m.exp = 0; }
+      if (m.level > maxLevelOf(m)){ m.level = maxLevelOf(m); m.exp = 0; }
       grantRareIndividuality(m); // レアの能力を追加する前に生まれた子にも付ける
     });
     return d;
@@ -665,7 +671,10 @@
     level:  (a, b) => (b.level - a.level) || (RARITY_RANK[rarityOf(b)] - RARITY_RANK[rarityOf(a)]),
     rarity: (a, b) => (RARITY_RANK[rarityOf(b)] - RARITY_RANK[rarityOf(a)]) || (b.level - a.level),
     name:   (a, b) => a.nickname.localeCompare(b.nickname, "ja"),
-    hp:     (a, b) => effectiveStats(b).hp - effectiveStats(a).hp   // いまの レベルでの HP が 多い じゅん
+    hp:     (a, b) => effectiveStats(b).hp - effectiveStats(a).hp,       // いまの レベルでの 値が 多い じゅん
+    atk:    (a, b) => effectiveStats(b).atk - effectiveStats(a).atk,
+    spd:    (a, b) => effectiveStats(b).spd - effectiveStats(a).spd,
+    def:    (a, b) => effectiveStats(b).defPct - effectiveStats(a).defPct
   };
   function sortedMonsters(list){
     const f = SORTERS[state.sortMode];
@@ -780,7 +789,7 @@
     $("detailIndivDesc").textContent = indiv.desc + (indiv2 ? " ／ " + indiv2.desc : "");
     fillStats("d", stats);
     $("dBirthday").innerHTML = birthdayText(m.birthday);
-    $("dExp").textContent = m.level >= MAX_LEVEL ? "MAX" : `${m.exp} / ${m.level*30}`;
+    $("dExp").textContent = m.level >= maxLevelOf(m) ? "MAX" : `${m.exp} / ${m.level*30}`;
     $("dRecord").textContent = `${m.wins}勝 ${m.losses}敗`;
     detailMon = m;
     renderFavButton();
@@ -920,7 +929,7 @@
     const mon = generateMonster(seed, randomBirthday());
     mon.nickname = "やせいの" + mon.nickname;
     const off = WILD_LEVEL_OFFSET.min + Math.floor(Math.random() * (WILD_LEVEL_OFFSET.max - WILD_LEVEL_OFFSET.min + 1));
-    mon.level = Math.max(1, Math.min(MAX_LEVEL, player.level + off));
+    mon.level = Math.max(1, Math.min(ABS_MAX_LEVEL, player.level + off));
     const pb = player.baseStats;
     const r = () => WILD_STAT_RANGE.min + Math.random() * (WILD_STAT_RANGE.max - WILD_STAT_RANGE.min);
     mon.baseStats = {
@@ -1394,21 +1403,22 @@
   }
   // レベルアップした場合は演出用の情報（前後のレベル・ステータス・新しい個性）を返す
   function grantExp(mon, exp){
-    if (mon.level >= MAX_LEVEL){ mon.exp = 0; return null; }
+    const cap = maxLevelOf(mon);
+    if (mon.level >= cap){ mon.exp = 0; return null; }
     const beforeLevel = mon.level;
     const beforeStats = effectiveStats(mon);
     let newIndiv = null;
     mon.exp += exp;
     let levelUps = 0;
     let needed = mon.level * 30;
-    while (mon.level < MAX_LEVEL && mon.exp >= needed){
+    while (mon.level < cap && mon.exp >= needed){
       mon.exp -= needed;
       mon.level++;
       levelUps++;
       needed = mon.level * 30;
     }
-    if (mon.level >= MAX_LEVEL) mon.exp = 0;
-    if (levelUps > 0) logMsg(`${mon.nickname} は レベルが${levelUps}上がった! (Lv.${mon.level}${mon.level >= MAX_LEVEL ? " MAX" : ""})`);
+    if (mon.level >= cap) mon.exp = 0;
+    if (levelUps > 0) logMsg(`${mon.nickname} は レベルが${levelUps}上がった! (Lv.${mon.level}${mon.level >= cap ? " MAX" : ""})`);
     if (mon.level >= BONUS_INDIVIDUALITY_LEVEL && mon.individuality2 == null){
       const choices = INDIVIDUALITIES.map((_,i)=>i).filter(i => i !== mon.individuality);
       mon.individuality2 = choices[Math.floor(Math.random()*choices.length)];
@@ -1419,7 +1429,7 @@
     if (mon.level >= MAX_LEVEL && !mon.maxRewarded){
       mon.maxRewarded = true;
       maxReward = MAX_LEVEL_REWARD;
-      logMsg(`Lv.MAX たっせい! ごほうびに ${MAX_LEVEL_REWARD}コイン!`);
+      logMsg(`Lv.50 たっせい! ごほうびに ${MAX_LEVEL_REWARD}コイン!`);
       addCoins(MAX_LEVEL_REWARD);
     }
     if (levelUps === 0) return null;
@@ -1442,7 +1452,7 @@
     // 2) 少し遅れてレベルアップカード
     setTimeout(()=>{
       $("lvFrom").textContent = `Lv.${info.beforeLevel}`;
-      $("lvTo").textContent = `Lv.${info.afterLevel}${info.afterLevel >= MAX_LEVEL ? " MAX" : ""}`;
+      $("lvTo").textContent = `Lv.${info.afterLevel}${info.afterLevel >= maxLevelOf(info.mon) ? " MAX" : ""}`;
       $("lvMon").innerHTML = renderMonsterSvg(info.mon, 96);
       const rows = [["HP","hp",""],["こうげき","atk",""],["ぼうぎょ","defPct","%"],["すばやさ","spd",""]];
       $("lvStats").innerHTML = rows.map(([label, k, unit])=>{
@@ -2819,6 +2829,12 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-04-lvcap", date: "2026/12/04", title: "キラ・ゴールドの レベル上限アップ",
+      items: [
+        { tag: "up", text: "キラは Lv.60、ゴールドは Lv.70 まで そだつように なりました（ノーマルは これまでどおり Lv.50）。Lv.50 より上は ゆっくり つよく なります" },
+        { tag: "rule", text: "オンライン対戦・なかま どうしの たたかいは これまでどおり みんな Lv.50 で たたかいます" },
+        { tag: "new", text: "牧場の ならべかえに「たいりょく・こうげき・すばやさ・ぼうぎょ じゅん」を ふやしました" }
+      ] },
     { id: "2026-12-03-bossup", date: "2026/12/03", title: "ぼうけんの塔の ボスが つよく なった",
       items: [
         { tag: "rule", text: "20かい いじょうの ボスが つよく なりました。HP が はんぶんを きると おこって こうげきが あがります。3びきの チームで ちからを あわせよう!" }
@@ -2929,7 +2945,7 @@
     state.coins = (state.coins || 0) + total;
     saveData();
     sfx("coin");
-    showToast(`Lv.MAX の子 ${list.length}ひき ぶんの ごほうび ${total}コイン!`);
+    showToast(`Lv.50 の子 ${list.length}ひき ぶんの ごほうび ${total}コイン!`);
   }
 
   /* =========================================================
