@@ -3442,7 +3442,7 @@
   const RAID_TURNS = 20, RAID_TIMEOUT_MS = 60 * 1000, RAID_COIN = 400, RAID_DROP = 0.2;
   const RAID_BOSSES = {
     ryuou: { name: "りゅうおう", item: "ryuoucrown", recommend: "おすすめ: Lv.40 いじょう ×3〜4人",
-      hpPerMember: 4200, atk: 1050, spd: 650, defPct: 36, indiv: 17 }   // ふつうの Lv50 が 4人で 半分くらい 勝てる つよさ
+      hpPerMember: 4500, atk: 1150, spd: 650, defPct: 36, indiv: 17 }   // ふつうの Lv50 が 4人で 4回に1回くらい 勝てる つよさ
   };
   function raidBossMon(id){
     const b = RAID_BOSSES[id];
