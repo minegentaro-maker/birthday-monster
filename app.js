@@ -3443,7 +3443,7 @@
   }
   $("btnChestClose").addEventListener("click", () => { $("chestOverlay").classList.add("hidden"); renderTower(); });
 
-  /* ---------- フレンドランキング（いちばん上の階が高い順、同じなら先に着いた順） ---------- */
+  /* ---------- フレンドランキング（いちばん上の階が高い順。同じ階は 同じ順位で、ならびは 先に着いた順） ---------- */
   function renderTowerRanking(id){
     const box = $(id);
     if (!box) return;
@@ -3458,7 +3458,8 @@
       box.innerHTML = `<p class="mini center">フレンドが いると ここに ランキングが でるよ</p>` + rankRow(rows[0], 1);
       return;
     }
-    box.innerHTML = rows.map((r, i) => rankRow(r, i + 1)).join("");
+    // おなじ階なら おなじ順位（100・100・74・74 → 1位・1位・3位・3位）
+    box.innerHTML = rows.map(r => rankRow(r, 1 + rows.filter(o => o.f > r.f).length)).join("");
   }
   function rankRow(r, rank){
     return `<div class="rank-row${r.me ? " me" : ""}">
