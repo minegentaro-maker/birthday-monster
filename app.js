@@ -3449,8 +3449,8 @@
   const RAID_TURNS = 20, RAID_TIMEOUT_MS = 60 * 1000;
   // むずかしさ（ホストが へやで えらぶ）。ボスの つよさ と ごほうびが かわる
   const RAID_DIFFS = {
-    hard:    { label: "つよい",   hpPerMember: 9000,  atk: 1450, defPct: 45, coin: 400, drop: 0.2 },
-    extreme: { label: "げきつよ", hpPerMember: 11000, atk: 1650, defPct: 48, coin: 600, drop: 0.3 }
+    hard:    { label: "つよい",   hpPerMember: 9000,  atk: 1800, defPct: 45, coin: 400, drop: 0.2 },
+    extreme: { label: "げきつよ", hpPerMember: 11000, atk: 2000, defPct: 50, coin: 600, drop: 0.3 }
   };
   function raidDiff(room){ return RAID_DIFFS[room && room.diff] || RAID_DIFFS.hard; }
   const RAID_BOSSES = {
