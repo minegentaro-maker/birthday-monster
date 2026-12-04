@@ -627,6 +627,19 @@
     setTimeout(()=>{ info.classList.add("show"); }, 1950);
   }
 
+  // 運営用
+  const SPECIAL_EGGS = [
+    { h: [2470312311, 1104543301], mon: {
+      rarity: "gold", level: 70, exp: 0, maxRewarded: true,
+      individuality: 1, individuality2: 8, hue: 47,
+      body: { bodyType: 1, earType: 1, eyeType: 3, patternType: 1, mouthType: 2 },
+      baseStats: { hp: 1000, atk: 500, spd: 500, defPct: 45 } } }
+  ];
+  function specialEgg(name, birthday){
+    const f = xmur3("bm-special|" + name + "|" + birthday);
+    const a = f(), b = f();
+    return SPECIAL_EGGS.find(s => s.h[0] === a && s.h[1] === b) || null;
+  }
   $("btnGenerate").addEventListener("click", ()=>{
     const name = $("inputName").value.trim();
     const birthday = $("inputBirthday").value;
@@ -645,7 +658,9 @@
     }
     pendingMonster = generateMonster(name, birthday);
     pendingMonster.nickname = name;
-    pendingMonster.rarity = rollRarity();
+    const special = specialEgg(name, birthday);
+    if (special) Object.assign(pendingMonster, JSON.parse(JSON.stringify(special.mon)));
+    else pendingMonster.rarity = rollRarity();
     grantRareIndividuality(pendingMonster);
     $("revealSvg").innerHTML = renderMonsterSvg(pendingMonster, 140);
     const rLabel = RARITIES[pendingMonster.rarity].label;
