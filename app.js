@@ -2974,7 +2974,7 @@
         { tag: "rule", text: "りゅうおうが つよく なりました。毎ターン かならず こうげきし、おこると 2かい うごきます。毒などは ききません" },
         { tag: "new",  text: "へやで むずかしさを えらべます。「つよい」は 400コイン・20%、「げきつよ」は 600コイン・30%で りゅうおうの かんむり!" },
         { tag: "rule", text: "レイドの コインは 1日1回（その日の さいしょの 勝利）。かんむりは 勝つたびに チャンスが あります" },
-        { tag: "new",  text: "ボスの つぎの こうどうが「よこく」で わかります。ねらわれたら まもろう!" }
+        { tag: "new",  text: "ボスが「ちからを ためた」ら、つぎの ターンは すごい わざ。みんなで まもろう!" }
       ] },
     { id: "2026-12-04-raid", date: "2026/12/04", title: "レイドバトル オープン!",
       items: [
@@ -3449,8 +3449,8 @@
   const RAID_TURNS = 20, RAID_TIMEOUT_MS = 60 * 1000;
   // むずかしさ（ホストが へやで えらぶ）。ボスの つよさ と ごほうびが かわる
   const RAID_DIFFS = {
-    hard:    { label: "つよい",   hpPerMember: 9000,  atk: 1800, defPct: 45, coin: 400, drop: 0.2 },
-    extreme: { label: "げきつよ", hpPerMember: 11000, atk: 2000, defPct: 50, coin: 600, drop: 0.3 }
+    hard:    { label: "つよい",   hpPerMember: 8000,  atk: 1450, defPct: 45, coin: 400, drop: 0.2 },
+    extreme: { label: "げきつよ", hpPerMember: 10000, atk: 1650, defPct: 48, coin: 600, drop: 0.3 }
   };
   function raidDiff(room){ return RAID_DIFFS[room && room.diff] || RAID_DIFFS.hard; }
   const RAID_BOSSES = {
@@ -3741,8 +3741,8 @@
     $("raidBossArtB").classList.toggle("enraged", !!B.enraged);
     const big = !sim.outcome && B.plan && B.plan.some(p => p.act === "big");
     $("raidWarn").classList.toggle("hidden", !big);
-    $("raidIntent").classList.toggle("hidden", !sim.intent || big);
-    $("raidIntent").innerHTML = sim.intent ? `<b>${boss.name}の よこく</b> ${escapeHtml(sim.intent)}` : "";
+    // ボスの つぎの こうどうは 見せない（大わざの まえぶれ＝ちからを ためた ときだけ 赤い 警告）
+    $("raidIntent").classList.add("hidden");
     $("raidLastAct").classList.toggle("hidden", !(B.lastActs && B.lastActs.length));
     $("raidLastAct").textContent = B.lastActs && B.lastActs.length ? `さっきの ${boss.name}: ${B.lastActs.join(" ／ ")}` : "";
     $("raidBossDmg").textContent = B.lastDmg ? `-${B.lastDmg}` : "";
@@ -3762,9 +3762,7 @@
     ["raidAttack", "raidCharge", "raidGuard"].forEach(id => { $(id).disabled = !canAct; });
     if (myCtx && myCtx.guardLocked) $("raidGuard").disabled = true;
     $("raidGuard").innerHTML = myCtx && myCtx.guardLocked ? "まもる<small>からぶりで やすみ</small>" : "まもる";
-    const targeted = myCtx && B.plan && B.plan.some(p => p.act === "big" || (p.act === "single" && p.target === me));
-    $("raidStatus").textContent = sim.outcome ? "" : !myCtx || myCtx.hp <= 0 ? "たおれて しまった… みんなを おうえん しよう" : mv[me] ? "みんなを まっています…"
-      : targeted ? "あなたが ねらわれている! まもる?" : "コマンドを えらんでね";
+    $("raidStatus").textContent = sim.outcome ? "" : !myCtx || myCtx.hp <= 0 ? "たおれて しまった… みんなを おうえん しよう" : mv[me] ? "みんなを まっています…" : "コマンドを えらんでね";
     // 決着
     $("raidResult").classList.toggle("hidden", !sim.outcome);
     if (sim.outcome){
@@ -3850,7 +3848,7 @@
   $("btnRaidBack").addEventListener("click", () => { leaveRaidLocal(); showScreen("screen-battlemenu"); });
   $("btnRaidResultClose").addEventListener("click", () => { leaveRaidLocal(); showScreen("screen-battlemenu"); });
   // テスト用（ファイルで ひらいた ときだけ）
-  if (location.protocol === "file:"){ window.__raidSim = raidSimulate; window.__raidBosses = RAID_BOSSES; }
+  if (location.protocol === "file:"){ window.__raidSim = raidSimulate; window.__raidBosses = RAID_BOSSES; window.__raidDiffs = RAID_DIFFS; }
 
   /* ---------- 初期化 ---------- */
   function renderTitleHero(){
