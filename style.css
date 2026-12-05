@@ -1543,3 +1543,14 @@ html, body, button, a, input, select, label, .mon-card, .pick{touch-action:manip
 .title-row b{font-size:13.5px;}
 .title-row small{font-size:11px; color:var(--ink-soft); font-weight:700;}
 .my-titles-head .count-chip{white-space:nowrap; flex-shrink:0; margin-left:8px;}
+
+/* そうびの とくべつな ちからを えらぶ */
+.fx-picks{display:grid; gap:5px; margin-top:5px;}
+.fx-pick{min-height:0; padding:6px 10px; border-radius:12px; background:#fff; box-shadow:none; border:2px solid #d9d0ef; text-align:left; display:flex; flex-direction:column; font-family:var(--font-body); font-weight:700; font-size:11.5px; color:var(--ink-soft); line-height:1.35;}
+.fx-pick b{font-size:12.5px; color:var(--ink);}
+.fx-pick.on{border-color:var(--ink); background:var(--lemon); color:var(--ink); box-shadow:var(--pop-sm);}
+.fx-pick.on b::before{content:"✔ ";}
+
+/* 個性名が ながくても さいごまで よめるように（2ぎょうまで おりかえす） */
+.fighter-indiv{white-space:normal; overflow:visible; text-overflow:clip; line-height:1.3; min-height:2.6em;}
+.news-tag.news-fix{background:#3fbf8f; color:#fff;}

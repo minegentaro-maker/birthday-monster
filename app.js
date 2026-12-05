@@ -218,16 +218,25 @@
      SSR の とくべつな こうかは 1つだけ（あたま→かお→ふく→せなか→てもち→あし の 順で さいしょの 1つ） */
   const OUTFIT_STAT_CAP = 0.20, OUTFIT_DEF_CAP = 10;
   const OUTFIT_SLOT_ORDER = ["head", "face", "neck", "back", "hand", "feet"];
+  // きている そうびの うち、とくべつな ちからを もつ物（スロットの じゅん）
+  function outfitSpecials(mon){
+    const o = mon && mon.outfit;
+    if (!o || !window.BMOutfits) return [];
+    return OUTFIT_SLOT_ORDER.map(slot => BMOutfits.BY_ID[o[slot]]).filter(it => it && it.fx && it.fx.special && o[it.slot] === it.id);
+  }
+  /* とくべつな ちからは 1ぴきに 1つだけ。えらんだ そうび（mon.fxPick）が きていれば それ、なければ スロットの じゅんで さいしょ */
   function outfitBonus(mon){
-    const b = { hp: 0, atk: 0, spd: 0, def: 0, special: null };
+    const b = { hp: 0, atk: 0, spd: 0, def: 0, special: null, specialFrom: null };
     const o = mon && mon.outfit;
     if (!o || !window.BMOutfits) return b;
     OUTFIT_SLOT_ORDER.forEach(slot => {
       const it = BMOutfits.BY_ID[o[slot]];
       if (!it || !it.fx || it.slot !== slot) return;
       Object.keys(it.fx.stat || {}).forEach(k => { b[k] += it.fx.stat[k]; });
-      if (it.fx.special && !b.special) b.special = it.fx.special;
     });
+    const sp = outfitSpecials(mon);
+    const pick = sp.find(it => it.id === mon.fxPick) || sp[0];
+    if (pick){ b.special = pick.fx.special; b.specialFrom = pick.id; }
     ["hp", "atk", "spd"].forEach(k => { b[k] = Math.min(OUTFIT_STAT_CAP, b[k]); });
     b.def = Math.min(OUTFIT_DEF_CAP, b.def);
     return b;
@@ -849,7 +858,11 @@
     const obParts = [["hp", "HP"], ["atk", "こうげき"], ["spd", "すばやさ"]].filter(([k]) => ob[k] > 0).map(([k, l]) => `${l} +${Math.round(ob[k] * 100)}%`)
       .concat(ob.def > 0 ? [`ぼうぎょ +${ob.def}`] : []);
     $("dOutfitFx").classList.toggle("hidden", !obParts.length && !ob.special);
-    $("dOutfitFx").innerHTML = `<b>そうびの ちから</b> ${obParts.join(" ・ ")}${ob.special ? `<br><i>とくべつ:</i> ${escapeHtml(ob.special.text)}` : ""}`;
+    const sps = outfitSpecials(m);
+    $("dOutfitFx").innerHTML = `<b>そうびの ちから</b> ${obParts.join(" ・ ")}`
+      + (sps.length > 1
+        ? `<br><i>とくべつ（1つだけ えらべる）:</i><span class="fx-picks">${sps.map(it => `<button type="button" class="fx-pick${it.id === ob.specialFrom ? " on" : ""}" data-fx="${it.id}"><b>${escapeHtml(it.name)}</b>${escapeHtml(it.fx.special.text)}</button>`).join("")}</span>`
+        : ob.special ? `<br><i>とくべつ:</i> ${escapeHtml(ob.special.text)}` : "");
     $("detailIndiv").textContent = "個性: " + indiv.name + (indiv2 ? " / " + indiv2.name : "");
     $("detailIndivDesc").textContent = indiv.desc + (indiv2 ? " ／ " + indiv2.desc : "");
     fillStats("d", stats);
@@ -861,6 +874,15 @@
     $("monsterDetailModal").classList.remove("hidden");
   }
   let detailMon = null;
+  $("dOutfitFx").addEventListener("click", e => {
+    const b = e.target.closest(".fx-pick");
+    if (!b || !detailMon) return;
+    detailMon.fxPick = b.dataset.fx;
+    saveData();
+    pushProfile();
+    showMonsterDetail(detailMon);
+    showToast(`「${BMOutfits.BY_ID[b.dataset.fx].name}」の ちからを つかうよ`);
+  });
   // 誕生日の表示: 「1998年3月30日（あと118日）」。当日は「きょうが たんじょうび!」
   function birthdayText(bd){
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(bd || "");
@@ -1629,7 +1651,7 @@
       body: m.body, hue: m.hue != null ? m.hue : null, color1: m.color1, color2: m.color2,
       individuality: m.individuality, individuality2: m.individuality2 != null ? m.individuality2 : null,
       rarity: rarityOf(m), baseStats: m.baseStats,
-      outfit: m.outfit || null,
+      outfit: m.outfit || null, fxPick: m.fxPick || null,
       colorOverride: m.colorOverride != null ? m.colorOverride : null
     };
   }
@@ -3044,6 +3066,12 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-05-fxpick", date: "2026/12/05", title: "そうびの とくべつな ちからを えらべる",
+      items: [
+        { tag: "fix", text: "とくべつな ちからを もつ そうびを 2つ いじょう きると、せなかの そうび（ふくろうのれい・ふしちょうのれい など）の ちからが でないことが ありました" },
+        { tag: "new", text: "モンスターの「くわしく」→「そうびの ちから」で、どの とくべつな ちからを つかうか えらべます（1ぴきに 1つ）" },
+        { tag: "fix", text: "バトル画面で ながい 個性の なまえが さいごまで よめるように しました" }
+      ] },
     { id: "2026-12-05-titles", date: "2026/12/05", title: "しょうごうが できた!",
       items: [
         { tag: "new", text: "ガチャを コンプしたり、塔の 100かい・うら塔の 150かいに 着くと「しょうごう」の メダルが もらえます" },
@@ -3163,7 +3191,7 @@
         { tag: "new",  text: "フレンド: バトルの「フレンド」から フレンドコードで なかよくなって、たいせんに さそえます" }
       ] }
   ];
-  const NEWS_TAG = { down: "ナーフ", up: "つよく", rule: "ルール", new: "あたらしい" };
+  const NEWS_TAG = { down: "ナーフ", up: "つよく", rule: "ルール", new: "あたらしい", fix: "なおした" };
   function unseenNews(){
     const seen = state.newsSeen || [];
     return NEWS.filter(n => !seen.includes(n.id));
