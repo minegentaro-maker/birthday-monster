@@ -17,7 +17,8 @@
     appId: "1:452917934557:web:a585cd1254514942259e34"
   };
 
-  if (!window.firebase){ window.BMNet = null; return; }
+  // ファイルを ちょくせつ ひらいた とき（テストなど）は 本番の Firebase に つながない
+  if (!window.firebase || location.protocol === "file:"){ window.BMNet = null; return; }
 
   firebase.initializeApp(firebaseConfig);
   const auth = firebase.auth();
@@ -335,6 +336,14 @@
     return raidRef(code).update(up);
   }
   function setRaidDiff(code, diff){ return raidRef(code).update({ diff, updatedAt: FieldValue.serverTimestamp() }); }
+  // みんなの 塔ランキング（いちばん上の 階が 高い じゅんに limit 人。profiles は ログインして いれば だれでも 読める）
+  async function topTower(limit){
+    const snap = await db.collection("profiles").orderBy("tower.f", "desc").limit(limit || 50).get();
+    return snap.docs.map(doc => {
+      const d = doc.data();
+      return { uid: doc.id, name: d.name || "", fav: d.fav || null, tower: d.tower || null, titles: Array.isArray(d.titles) ? d.titles : [] };
+    });
+  }
   function finishRaid(code){ return raidRef(code).update({ status: "finished", updatedAt: FieldValue.serverTimestamp() }); }
 
   window.BMNet = {
@@ -343,7 +352,7 @@
     signInWithGoogle, signOut,
     loadCloud, saveCloud,
     createRoom, joinRoom, watchRoom, submitMove, finishRoom, requestRematch, startRematch, endRoom,
-    ensureProfile, updateProfile, getProfile, findByCode,
+    ensureProfile, updateProfile, getProfile, findByCode, topTower, get uid(){ return myUid(); },
     sendFriendRequest, acceptFriend, removeFriend, watchFriendships, sendInvite, clearInvite, declineInvite,
     createRaid, joinRaid, watchRaid, updateRaidMember, startRaid, submitRaidMoves, finishRaid, setRaidDiff
   };

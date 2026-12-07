@@ -569,6 +569,8 @@
     const el = document.createElement("div");
     el.className = "toast";
     el.textContent = msg;
+    // つづけて でても つみかさならない ように、いつも さいしんの 1つだけ
+    $("toastArea").querySelectorAll(".toast").forEach(t => t.remove());
     $("toastArea").appendChild(el);
     setTimeout(()=>el.remove(), 3200);
   }
@@ -925,7 +927,6 @@
     saveData();
     pushProfile();
     showMonsterDetail(detailMon);
-    showToast(`「${BMOutfits.BY_ID[b.dataset.fx].name}」の ちからを つかうよ`);
   });
   // 誕生日の表示: 「1998年3月30日（あと118日）」。当日は「きょうが たんじょうび!」
   function birthdayText(bd){
@@ -1112,6 +1113,12 @@
       const chip = $(side + "Charge");
       chip.classList.toggle("hidden", !ctx.charge);
       chip.textContent = `ため ×${ctx.charge}`;
+      // じょうたいいじょう（右上に しるし）
+      const st = [];
+      if (ctx.hp > 0 && ctx.poison) st.push(ctx.poison.growing ? `<i class="st st-poison">もうどく ${Math.round(ctx.poison.ratio * 100)}%</i>` : `<i class="st st-poison">どく</i>`);
+      if (ctx.hp > 0 && ctx.burn) st.push(`<i class="st st-burn">やけど</i>`);
+      if (ctx.hp > 0 && ctx.nextAtkDebuff) st.push(`<i class="st st-curse">のろい</i>`);
+      $(side + "Status").innerHTML = st.join("");
     });
   }
   // オンライン対戦では部屋ごとの種から作った乱数を使い、両方の端末で同じ結果を計算する
@@ -3185,6 +3192,11 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-07-globalrank", date: "2026/12/07", title: "みんなの ランキング",
+      items: [
+        { tag: "new", text: "塔の ランキングに「みんな」が できました。フレンド いがいの 人とも きそえます（上位50人。プレイヤーめいは みんなに みえるよ）" },
+        { tag: "new", text: "バトルで どく・やけどに なると、絵の 右上に しるしが でます" }
+      ] },
     { id: "2026-12-07-skillfx", date: "2026/12/07", title: "個性が でたのが わかりやすく なった",
       items: [
         { tag: "new", text: "バトルで ダメージの 数字が とびだすように なりました。れんだは 1発ずつ 数字が でて ゆれます" },
@@ -3717,6 +3729,7 @@
   function openTowerScreen(){
     renderTower();
     if (window.BMNet && myProfile) loadProfiles(friendLinks.filter(l => l.status === "accepted").map(l => l.other)).then(() => renderTowerRanking("towerRanking"));
+    loadGlobalRank();
     if (pendingChest) setTimeout(openChest, 300);
   }
 
@@ -3742,9 +3755,31 @@
   $("btnChestClose").addEventListener("click", () => { $("chestOverlay").classList.add("hidden"); renderTower(); });
 
   /* ---------- フレンドランキング（いちばん上の階が高い順。同じ階は 同じ順位で、ならびは 先に着いた順） ---------- */
+  /* みんなの ランキング（上位 50人。読みこみは 1分に 1かいまで） */
+  const GLOBAL_RANK_N = 50;
+  let rankMode = "all", globalRank = null, globalRankAt = 0, globalRankLoading = false, globalRankError = false;
+  function loadGlobalRank(force){
+    if (!window.BMNet || !myProfile || globalRankLoading) return;
+    if (!force && globalRank && Date.now() - globalRankAt < 60 * 1000) return;
+    globalRankLoading = true;
+    BMNet.topTower(GLOBAL_RANK_N).then(list => { globalRank = list; globalRankAt = Date.now(); globalRankError = false; })
+      .catch(err => { console.warn("[rank]", err); globalRankError = true; })
+      .finally(() => { globalRankLoading = false; renderTowerRanking("towerRanking"); renderTowerRanking("friendRanking"); });
+  }
+  function rankTabs(){
+    return `<div class="rank-tabs"><button type="button" class="rank-tab${rankMode === "all" ? " on" : ""}" data-rank="all">みんな</button><button type="button" class="rank-tab${rankMode === "friends" ? " on" : ""}" data-rank="friends">フレンド</button></div>`;
+  }
+  document.addEventListener("click", e => {
+    const b = e.target.closest(".rank-tab");
+    if (!b) return;
+    rankMode = b.dataset.rank;
+    renderTowerRanking("towerRanking"); renderTowerRanking("friendRanking");
+    if (rankMode === "all") loadGlobalRank();
+  });
   function renderTowerRanking(id){
     const box = $(id);
     if (!box) return;
+    if (rankMode === "all") return renderGlobalRanking(box);
     const rows = [{ me: true, name: state.playerName || "あなた", f: towerBest(), at: (state.tower && state.tower.at) || 0, fav: profileFav(), titles: myTitles() }];
     friendLinks.filter(l => l.status === "accepted").forEach(l => {
       const p = profileCache[l.other] || {};
@@ -3753,15 +3788,37 @@
     });
     rows.sort((a, b) => (b.f - a.f) || ((a.at || Infinity) - (b.at || Infinity)));
     if (rows.length === 1){
-      box.innerHTML = `<p class="mini center">フレンドが いると ここに ランキングが でるよ</p>` + rankRow(rows[0], 1);
+      box.innerHTML = rankTabs() + `<p class="mini center">フレンドが いると ここに ランキングが でるよ</p>` + rankRow(rows[0], 1);
       return;
     }
     // おなじ階なら おなじ順位（100・100・74・74 → 1位・1位・3位・3位）
-    box.innerHTML = rows.map(r => rankRow(r, 1 + rows.filter(o => o.f > r.f).length)).join("");
+    box.innerHTML = rankTabs() + rows.map(r => rankRow(r, 1 + rows.filter(o => o.f > r.f).length)).join("");
+  }
+  function renderGlobalRanking(box){
+    const note = `<p class="mini center rank-note">プレイヤーめいは みんなに みえるよ</p>`;
+    if (!window.BMNet){ box.innerHTML = rankTabs() + `<p class="mini center">オンラインに つながると みんなの ランキングが みられるよ</p>`; return; }
+    if (!globalRank){
+      box.innerHTML = rankTabs() + `<p class="mini center">${globalRankError ? "よみこめなかった… また あとで みてね" : "よみこみちゅう…"}</p>`;
+      loadGlobalRank();
+      return;
+    }
+    const me = BMNet.uid;
+    const myRow = { me: true, name: state.playerName || "あなた", f: towerBest(), at: (state.tower && state.tower.at) || 0, fav: profileFav(), titles: myTitles() };
+    // じぶんの ぶんは いまの 記録で（サーバーより 新しい ことが ある）
+    let rows = globalRank.filter(p => p.uid !== me && p.tower && p.tower.f > 0)
+      .map(p => ({ me: false, name: p.name || "ななしさん", f: p.tower.f, at: p.tower.at || 0, fav: p.fav, titles: p.titles }));
+    rows.push(myRow);
+    rows.sort((a, b) => (b.f - a.f) || ((a.at || Infinity) - (b.at || Infinity)));
+    const rankOf = r => 1 + rows.filter(o => o.f > r.f).length;
+    const top = rows.slice(0, GLOBAL_RANK_N);
+    let html = top.map(r => rankRow(r, rankOf(r))).join("");
+    // 50位に はいって いなければ さいごに じぶんを だす（順位は 「50位より下」）
+    if (!top.includes(myRow)) html += `<p class="mini center rank-more">⋮</p>` + rankRow(myRow, null);
+    box.innerHTML = rankTabs() + note + html;
   }
   function rankRow(r, rank){
     return `<div class="rank-row${r.me ? " me" : ""}">
-      <span class="rank-no r${rank <= 3 ? rank : ""}">${rank <= 3 ? `<svg viewBox="0 0 24 20" aria-hidden="true"><path d="M2 17 L4 5 L9 10 L12 2 L15 10 L20 5 L22 17 Z"/></svg>` : ""}<b>${rank}</b></span>
+      <span class="rank-no r${rank && rank <= 3 ? rank : ""}">${rank && rank <= 3 ? `<svg viewBox="0 0 24 20" aria-hidden="true"><path d="M2 17 L4 5 L9 10 L12 2 L15 10 L20 5 L22 17 Z"/></svg>` : ""}<b>${rank || "51〜"}</b></span>
       <span class="rank-mon">${r.fav ? renderMonsterSvg(r.fav, 40) : ""}</span>
       <span class="rank-name"><span class="rank-name-text">${escapeHtml(r.name)}${r.me ? " <small>(あなた)</small>" : ""}</span>${titleBadges(r.titles)}</span>
       <span class="rank-floor">${r.f ? `<b>${r.f}</b>かい` : "まだ"}</span>

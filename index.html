@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f1ecff">
 <title>バースデーモンスター</title>
 <!-- ホーム画面に追加したときのアイコンと名前 -->
-<link rel="manifest" href="manifest.json?v=202612071602">
+<link rel="manifest" href="manifest.json?v=202612071728">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612071602">
+<link rel="stylesheet" href="style.css?v=202612071728">
 </head>
 <body>
 <div id="app">
@@ -298,7 +298,7 @@
         <div class="wardrobe tower-treasures" id="towerTreasures"></div>
       </div>
       <div class="card">
-        <h3 class="friend-sub">フレンド ランキング</h3>
+        <h3 class="friend-sub">塔の ランキング</h3>
         <div class="rank-list" id="towerRanking"></div>
       </div>
     </section>
@@ -420,6 +420,7 @@
               <div id="enemySvg" class="mon-stage battle-stage"></div>
               <div class="cmd-pop" id="enemyCmd" aria-hidden="true"></div>
               <div class="charge-chip hidden" id="enemyCharge"></div>
+              <div class="status-chips" id="enemyStatus"></div>
             </div>
             <div class="hpbar-bg"><div class="hpbar" id="enemyHpBar"></div></div>
             <div class="hp-text" id="enemyHpText"></div>
@@ -436,6 +437,7 @@
               <div class="cmd-pop" id="playerCmd" aria-hidden="true"></div>
               <div class="gift-sparkles" id="playerSparkles" aria-hidden="true"></div>
               <div class="charge-chip hidden" id="playerCharge"></div>
+              <div class="status-chips" id="playerStatus"></div>
             </div>
             <div class="hpbar-bg"><div class="hpbar" id="playerHpBar"></div></div>
             <div class="hp-text" id="playerHpText"></div>
@@ -710,9 +712,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <!-- ?v= はキャッシュ対策のバージョン番号。公開前に `node tools/bump-version.js` で、ここと version.json をまとめて上げる -->
-<script src="net.js?v=202612071602"></script>
-<script src="sound.js?v=202612071602"></script>
-<script src="outfits.js?v=202612071602"></script>
-<script src="app.js?v=202612071602"></script>
+<script src="net.js?v=202612071728"></script>
+<script src="sound.js?v=202612071728"></script>
+<script src="outfits.js?v=202612071728"></script>
+<script src="app.js?v=202612071728"></script>
 </body>
 </html>

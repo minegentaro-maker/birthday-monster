@@ -1590,3 +1590,18 @@ html, body, button, a, input, select, label, .mon-card, .pick{touch-action:manip
 .raid-float.fx.poison{background:#efe0ff;}
 .raid-float.fx.heal{background:#d9fbea; color:#1d7a52;}
 .raid-float.fx.miss{background:#e3f2ff; color:#1f7fd1;}
+
+/* じょうたいいじょうの しるし（バトルの 絵の 右上） */
+.status-chips{position:absolute; top:6px; right:6px; display:flex; flex-direction:column; align-items:flex-end; gap:3px; z-index:4; pointer-events:none;}
+.status-chips .st{font-style:normal; font-family:var(--font-body); font-weight:900; font-size:11px; line-height:1; padding:4px 8px; border-radius:999px; border:2px solid var(--ink); box-shadow:0 2px 0 var(--ink); color:#fff; animation:stPulse 1.6s ease-in-out infinite;}
+.st-poison{background:#9b5de5;}
+.st-burn{background:#ff7a2f;}
+.st-curse{background:#5b4a7a;}
+@keyframes stPulse{0%,100%{transform:scale(1);} 50%{transform:scale(1.08);}}
+
+/* ランキング: みんな／フレンド */
+.rank-tabs{display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:4px;}
+.rank-tab{min-height:0; padding:7px 4px; border-radius:12px; background:#fff; box-shadow:var(--pop-sm); font-family:var(--font-body); font-weight:900; font-size:13px; color:var(--ink-soft);}
+.rank-tab.on{background:var(--lemon); color:var(--ink);}
+.rank-note{margin:2px 0 0;}
+.rank-more{margin:-2px 0; line-height:1;}
