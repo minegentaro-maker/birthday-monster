@@ -1020,7 +1020,7 @@
         enemies: towerFloorType(towerFloorNo) === "team3" ? [0, 1, 2].map(k => k ? towerEnemy(towerFloorNo, k) : enemyMon) : null, eIdx: 0,
         field: uraField(towerFloorNo) ? uraField(towerFloorNo).id : null } : null, pHist: [] };
     $("battleUra").classList.toggle("hidden", !(battle.tower && battle.tower.field));
-    if (battle.tower && battle.tower.field){ const uf = uraField(towerFloorNo); $("battleUra").innerHTML = `<b>${uf.name}</b>${uf.text}`; }
+    if (battle.tower && battle.tower.field){ const uf = uraField(towerFloorNo); $("battleUra").innerHTML = `<b>${uf.name}</b>${uf.text}` + (towerFloorNo > URA_MID ? `<br><b>151かい〜</b>${STATUS_CURE_TEXT}` : ""); }
     $("btnBattleResult").textContent = towerFloorNo ? "塔に もどる" : "つぎの バトルへ";
     setBattleLayout(false, null);
     $("battleUra").classList.toggle("hidden", !(battle.tower && battle.tower.field));
@@ -1137,11 +1137,20 @@
       ctx.hp -= dmg;
       logMsg(`${ctx.mon.nickname} は どくのダメージで ${dmg} うしなった!`);
       if (ctx.poison.growing) ctx.poison.ratio = Math.min(0.3, ctx.poison.ratio + 0.03);
+      // うら塔 151かい〜: じょうたいいじょうは 2ターンで なおる
+      if (statusCureOn() && (ctx.poison.turns = (ctx.poison.turns || 0) + 1) >= STATUS_CURE_TURNS){
+        ctx.poison = null;
+        if (ctx.hp > 0) logMsg(`${ctx.mon.nickname} の どくが なおった!`);
+      }
     }
     if (ctx.burn){
       const dmg = Math.round(ctx.maxHp * ctx.burn);
       ctx.hp -= dmg;
       logMsg(`${ctx.mon.nickname} は やけどで ${dmg} うしなった!`);
+      if (statusCureOn() && (ctx.burnTurns = (ctx.burnTurns || 0) + 1) >= STATUS_CURE_TURNS){
+        ctx.burn = 0; ctx.burnTurns = 0;
+        if (ctx.hp > 0) logMsg(`${ctx.mon.nickname} の やけどが なおった!`);
+      }
     }
     tryRevive(ctx);
   }
@@ -3097,6 +3106,10 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-07-urastatus", date: "2026/12/07", title: "うら塔 151かいからの ルール",
+      items: [
+        { tag: "rule", text: "うら塔の 151〜200かいでは、どく・もうどく・やけどが 2ターンで なおります（てきも みかたも）" }
+      ] },
     { id: "2026-12-07-ura200", date: "2026/12/07", title: "うら塔が 200かいまで のびた!",
       items: [
         { tag: "new", text: "うら塔が 151〜200かいまで のびました。上の 階は ぐんと つよく なります" },
@@ -3296,6 +3309,10 @@
     if (isBossFloor(f) && URA_FIELDS[i].id === "dokunuma") i = (i + 1) % n;
     return URA_FIELDS[i];
   }
+  // うら塔 151かい〜: どく・もうどく・やけどは 2ターン（ダメージ 2かい）で なおる（てきも みかたも）
+  const STATUS_CURE_TURNS = 2;
+  const STATUS_CURE_TEXT = "どく・やけどは 2ターンで なおる";
+  function statusCureOn(){ return !!(battle && battle.tower && battle.tower.floor > URA_MID); }
   function fieldIs(id){ return !!(battle && battle.tower && battle.tower.field === id); }
   const TOWER_STD = { hp: 500, atk: 250, spd: 250, defPct: 25 }; // ふつうの子（素のステータスの まんなか）
   const TOWER_ITEMS = { 20: "herobandana", 50: "herocape", 100: "skywings", 125: "moonmask", 150: "starwand", 175: "galaxyaura", 200: "uracrown" };
@@ -3539,7 +3556,7 @@
     $("towerRule").innerHTML = ruleHtml;
     const uf = uraField(f);
     $("towerField").classList.toggle("hidden", !uf);
-    $("towerField").innerHTML = uf ? `<b>ふしぎな ちから「${uf.name}」</b> ${uf.text}` : "";
+    $("towerField").innerHTML = uf ? `<b>ふしぎな ちから「${uf.name}」</b> ${uf.text}` + (f > URA_MID ? `<br><b>151かい〜</b> ${STATUS_CURE_TEXT}` : "") : "";
     const r = towerReward(f);
     $("towerReward").innerHTML = cleared ? "クリアずみ（けいけんちだけ もらえるよ）"
       : (r.chest ? `はじめて クリア: たからばこ <b>${r.chest}コイン</b>` : "つぎの たからばこは 5の ばいすうの かい")
