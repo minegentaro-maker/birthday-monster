@@ -95,13 +95,17 @@
        moves: { "1": { host: "attack", guest: "guard" }, ... }   ※試合ごとにリセット
        result: { winner: "host"|"guest", reason: "run"|"timeout" }  (KO以外の決着)
        round: 何試合目か（連戦のたびに+1）
+       rule: { mode: "single"|"kachinuki"|"bo3", noItems: bool }  ホストが きめる ルール
+       host.team / guest.team: 3たい3 の ときの チーム（でる じゅん）。host.mon / guest.mon は 1ぴきめ
        rematch: { host: mon, guest: mon }  もういっかい希望（両方そろったらホストが次の試合を始める）
        status: "finished" は1試合終わって連戦待ち、"ended" はどちらかが部屋を出た */
   const ROOM_STALE_MS = 60 * 60 * 1000;
   function roomRef(code){ return db.collection("rooms").doc(code); }
   function randomCode(){ return String(Math.floor(1000 + Math.random() * 9000)); }
 
-  async function createRoom(monSnapshot){
+  async function createRoom(team, rule){
+    team = Array.isArray(team) ? team : [team];
+    const monSnapshot = team[0];
     const uid = auth.currentUser.uid;
     for (let attempt = 0; attempt < 12; attempt++){
       const code = randomCode();
@@ -116,7 +120,8 @@
         }
         tx.set(ref, {
           code, status: "waiting",
-          host: { uid, mon: monSnapshot }, guest: null,
+          host: { uid, mon: monSnapshot, team }, guest: null,
+          rule: rule || { mode: "single", noItems: false },
           seed: Math.floor(Math.random() * 2147483647),
           moves: {}, result: null, round: 1, rematch: null,
           createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
@@ -128,7 +133,13 @@
     throw new Error("部屋を作れませんでした。もう一度ためしてね");
   }
 
-  async function joinRoom(code, monSnapshot){
+  async function getRoom(code){
+    const snap = await roomRef(code).get();
+    return snap.exists ? snap.data() : null;
+  }
+  async function joinRoom(code, team){
+    team = Array.isArray(team) ? team : [team];
+    const monSnapshot = team[0];
     const uid = auth.currentUser.uid;
     const ref = roomRef(code);
     return db.runTransaction(async tx => {
@@ -137,7 +148,9 @@
       const r = snap.data();
       if (r.host && r.host.uid === uid) throw new Error("自分の部屋には入れないよ");
       if (r.status !== "waiting" || r.guest) throw new Error("その部屋はもう対戦中だよ");
-      tx.update(ref, { guest: { uid, mon: monSnapshot }, status: "playing", updatedAt: FieldValue.serverTimestamp() });
+      const need = r.rule && r.rule.mode && r.rule.mode !== "single" ? 3 : 1;
+      if (team.length !== need) throw new Error(need === 3 ? "この へやは 3たい3 だよ。3びき えらんでね" : "この へやは 1たい1 だよ。1ぴき えらんでね");
+      tx.update(ref, { guest: { uid, mon: monSnapshot, team }, status: "playing", updatedAt: FieldValue.serverTimestamp() });
       return true;
     });
   }
@@ -165,7 +178,9 @@
       round: (room.round || 1) + 1,
       seed: Math.floor(Math.random() * 2147483647),
       moves: {}, result: null, rematch: null,
-      "host.mon": room.rematch.host, "guest.mon": room.rematch.guest,
+      // rematch は チームの はいれつ（むかしの 版は 1ぴきの スナップショット）
+      "host.mon": [].concat(room.rematch.host)[0], "guest.mon": [].concat(room.rematch.guest)[0],
+      "host.team": [].concat(room.rematch.host), "guest.team": [].concat(room.rematch.guest),
       updatedAt: FieldValue.serverTimestamp()
     });
   }
@@ -341,7 +356,7 @@
     const snap = await db.collection("profiles").orderBy("tower.f", "desc").limit(limit || 50).get();
     return snap.docs.map(doc => {
       const d = doc.data();
-      return { uid: doc.id, name: d.name || "", fav: d.fav || null, tower: d.tower || null, titles: Array.isArray(d.titles) ? d.titles : [] };
+      return { uid: doc.id, name: d.name || "", fav: d.fav || null, tower: d.tower || null, titles: Array.isArray(d.titles) ? d.titles : [], showRank: d.showRank === true };
     });
   }
   function finishRaid(code){ return raidRef(code).update({ status: "finished", updatedAt: FieldValue.serverTimestamp() }); }
@@ -351,7 +366,7 @@
     get user(){ return describeUser(auth.currentUser); },
     signInWithGoogle, signOut,
     loadCloud, saveCloud,
-    createRoom, joinRoom, watchRoom, submitMove, finishRoom, requestRematch, startRematch, endRoom,
+    createRoom, joinRoom, getRoom, watchRoom, submitMove, finishRoom, requestRematch, startRematch, endRoom,
     ensureProfile, updateProfile, getProfile, findByCode, topTower, get uid(){ return myUid(); },
     sendFriendRequest, acceptFriend, removeFriend, watchFriendships, sendInvite, clearInvite, declineInvite,
     createRaid, joinRaid, watchRaid, updateRaidMember, startRaid, submitRaidMoves, finishRaid, setRaidDiff

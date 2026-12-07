@@ -79,7 +79,7 @@
   const STORAGE_KEY = "monsterFarmData_v3";
   /* コイン: バトルでもらい、衣装ガチャに使う */
   const COIN_START = 100;
-  const COIN_REWARD = { wildWin: 10, wildLose: 3, onlineWin: 20, onlineLose: 8 };
+  const COIN_REWARD = { wildWin: 10, wildLose: 3 }; // オンライン対戦は コインなし（2026/12/07）
   // Lv.MAX（Lv50）に なったときの ごほうび（1匹につき1回。mon.maxRewarded で記録）
   const MAX_LEVEL_REWARD = 400;
   const GACHA_DUP_REFUND = 10; // もう持っている衣装が出たときに戻るコイン
@@ -1584,6 +1584,7 @@
         clearStances();
         if (!battle.over && battle.pendingSwitch) switchTowerMember();
         if (!battle.over && battle.pendingNext) nextTeam3Match();
+        if (!battle.over && battle.online && battle.online.pendingNext) nextOnlineMatch();
         if (!battle.over) setActionsEnabled(true);
         if (battle.onRoundEnd) battle.onRoundEnd();
         return;
@@ -1802,15 +1803,29 @@
     if (battle) battle.online = null;
   }
 
+  // オンラインの ctx（アイテムなしなら そうびの ちからを はずして けいさん。見た目は もとの まま 描く）
+  function onlineCtx(m, rule){
+    const sm = rule && rule.noItems ? Object.assign({}, m, { outfit: null, fxPick: null }) : m;
+    return makeCtx(sm, effectiveStats(sm, VS_FLAT_LEVEL));
+  }
+  function onlineTeamLabel(side){
+    const ob = battle.online, t = ob.teams[side];
+    return t.length > 1 ? ` (${ob.idx[side] + 1}/${t.length})` : "";
+  }
   function startOnlineBattle(room, role){
-    const hostMon = room.host.mon, guestMon = room.guest.mon;
-    const hostCtx = makeCtx(hostMon, effectiveStats(hostMon, VS_FLAT_LEVEL));
-    const guestCtx = makeCtx(guestMon, effectiveStats(guestMon, VS_FLAT_LEVEL));
+    const rule = Object.assign({ mode: "single", noItems: false }, room.rule || {});
+    const teams = { host: room.host.team && room.host.team.length ? room.host.team : [room.host.mon],
+                    guest: room.guest.team && room.guest.team.length ? room.guest.team : [room.guest.mon] };
+    const hostMon = teams.host[0], guestMon = teams.guest[0];
+    const hostCtx = onlineCtx(hostMon, rule);
+    const guestCtx = onlineCtx(guestMon, rule);
     battle = {
       player: hostCtx, enemy: guestCtx, over: false, vsOwn: false,
-      online: { role, turn: 1, resolving: false, sent: false, lastRoom: room, round: room.round || 1, rematchSent: false },
+      online: { role, turn: 1, resolving: false, sent: false, lastRoom: room, round: room.round || 1, rematchSent: false,
+        rule, teams, idx: { host: 0, guest: 0 }, wins: { host: 0, guest: 0 } },
       rng: mulberry32(room.seed), swapped: role === "guest"
     };
+    online.myTeamIds = teams[role].map(t => t.id);
     battle.onRoundEnd = onOnlineRoundEnd;
     sentInvite = null; // 対戦が始まったら、送ったおさそいは役目を終える
     const me = role === "host" ? "player" : "enemy";
@@ -1819,8 +1834,8 @@
     $("playerSvg").innerHTML = renderMonsterSvg(hostMon, 112);
     $("enemySvg").innerHTML = renderMonsterSvg(guestMon, 112);
     ["playerSvg","enemySvg"].forEach(id => $(id).classList.remove("fainted","attack-left","attack-right","hit-shake","level-up"));
-    $("playerName").textContent = `${hostMon.nickname} Lv.${VS_FLAT_LEVEL}`;
-    $("enemyName").textContent = `${guestMon.nickname} Lv.${VS_FLAT_LEVEL}`;
+    $("playerName").textContent = `${hostMon.nickname} Lv.${VS_FLAT_LEVEL}` + onlineTeamLabel("host");
+    $("enemyName").textContent = `${guestMon.nickname} Lv.${VS_FLAT_LEVEL}` + onlineTeamLabel("guest");
     document.querySelector(".fighter.player").classList.toggle("me", me === "player");
     document.querySelector(".fighter.enemy").classList.toggle("me", me === "enemy");
     $("playerIndiv").textContent = "個性: " + indivName(hostMon);
@@ -1833,7 +1848,11 @@
     $("rpsHint").classList.remove("hidden");
     setBattleLayout(role === "guest", role);
     $("onlineCode").textContent = online.code;
-    logMsg((battle.online.round > 1 ? `${battle.online.round}せんめ ` : "") + `オンライン対戦 スタート! (Lv.${VS_FLAT_LEVEL}ルール)`);
+    logMsg((battle.online.round > 1 ? `${battle.online.round}せんめ ` : "") + `オンライン対戦 スタート! (Lv.${VS_FLAT_LEVEL}ルール・${ruleText(rule)})`);
+    if (isTeamRule(rule)){
+      const opp = role === "host" ? "guest" : "host";
+      logMsg(`あいての チーム: ${teams[opp].map(t => t.nickname).join(" → ")}`);
+    }
     setOnlineStatus("コマンドを えらんでね");
     setActionsEnabled(true);
     updateBars();
@@ -1935,12 +1954,53 @@
 
   function checkEndOnline(){
     if (battle.over) return;
+    const ob = battle.online;
+    if (ob.pendingNext) return;
     const hostDown = battle.player.hp <= 0, guestDown = battle.enemy.hp <= 0;
     if (!hostDown && !guestDown) return;
     // 同時に倒れた場合はホストの負け扱いにせず、先に倒れた側＝HPが低い側の負けとする
     const winner = hostDown && guestDown ? (battle.player.hp >= battle.enemy.hp ? "host" : "guest")
                  : (guestDown ? "host" : "guest");
+    const mode = ob.rule && ob.rule.mode;
+    if (mode === "bo3"){
+      ob.wins[winner]++;
+      const loserSlot = winner === "host" ? "enemySvg" : "playerSvg";
+      $(loserSlot).classList.add("fainted");
+      logMsg(`${ob.idx.host + 1}せんめは ${(winner === "host" ? battle.player : battle.enemy).mon.nickname} の かち! （${ob.wins.host} - ${ob.wins.guest}）`);
+      if (ob.wins[winner] >= 2) return finishOnline(winner, "ko");
+      ob.pendingNext = ["host", "guest"];
+      return;
+    }
+    if (mode === "kachinuki"){
+      const downs = [];
+      if (hostDown) downs.push("host");
+      if (guestDown) downs.push("guest");
+      const out = downs.filter(s => ob.idx[s] >= ob.teams[s].length - 1); // もう つぎの 子が いない
+      downs.forEach(s => { $(s === "host" ? "playerSvg" : "enemySvg").classList.add("fainted"); logMsg(`${(s === "host" ? battle.player : battle.enemy).mon.nickname} は たおれた!`); });
+      if (out.length === 2) return finishOnline(winner, "ko");
+      if (out.length === 1) return finishOnline(out[0] === "host" ? "guest" : "host", "ko");
+      ob.pendingNext = downs;
+      return;
+    }
     finishOnline(winner, "ko");
+  }
+  // 3たい3: ターンの おわりに つぎの 子を だす（両方の 端末で おなじ じゅんばんで けいさん）
+  function nextOnlineMatch(){
+    const ob = battle.online, sides = ob.pendingNext || [];
+    ob.pendingNext = null;
+    sides.forEach(side => {
+      ob.idx[side]++;
+      const mon = ob.teams[side][ob.idx[side]];
+      const ctx = onlineCtx(mon, ob.rule);
+      if (side === "host") battle.player = ctx; else battle.enemy = ctx;
+      const svg = side === "host" ? "playerSvg" : "enemySvg";
+      $(svg).innerHTML = renderMonsterSvg(mon, 112);
+      $(svg).classList.remove("fainted", "attack-left", "attack-right", "hit-shake", "level-up");
+      $(side === "host" ? "playerName" : "enemyName").textContent = `${mon.nickname} Lv.${VS_FLAT_LEVEL}` + onlineTeamLabel(side);
+      $(side === "host" ? "playerIndiv" : "enemyIndiv").textContent = "個性: " + indivName(mon);
+      logMsg(`${mon.nickname} が でてきた!`);
+    });
+    updateBars();
   }
 
   function finishOnline(winnerRole, reason){
@@ -1956,11 +2016,12 @@
     else if (reason === "left") logMsg("あいてが へやを でたので かちになったよ");
     else logMsg(iWon ? "オンライン対戦に かった!" : "オンライン対戦に まけてしまった…");
     // 勝敗は自分の子にだけ記録する
-    const mine = state.monsters.find(m => m.id === online.myMonId);
-    if (mine){ if (iWon) mine.wins++; else mine.losses++; }
-    // 最後まで戦ったらコイン（にげた・時間切れで負けた側はなし）
-    if (iWon) addCoins(COIN_REWARD.onlineWin);
-    else if (reason === "ko") addCoins(COIN_REWARD.onlineLose);
+    (online.myTeamIds || [online.myMonId]).forEach(id => {
+      const mine = state.monsters.find(m => m.id === id);
+      if (mine){ if (iWon) mine.wins++; else mine.losses++; }
+    });
+    if (ob.rule && ob.rule.mode === "bo3" && reason === "ko") logMsg(`けっか ${ob.wins.host} - ${ob.wins.guest}`);
+    // オンライン対戦では コインは もらえない（2026/12/07 から。なれあいで ふやせない ように）
     saveData();
     if (ob.role === "host" && reason === "ko") BMNet.finishRoom(online.code, null).catch(console.warn);
     setOnlineStatus("");
@@ -1978,8 +2039,9 @@
     renderPicker("rematchPicker");
     $("rematchBox").classList.remove("hidden");
     $("btnRematch").disabled = false;
-    $("btnRematch").textContent = "この子で もういっかい!";
-    $("rematchPicker").classList.remove("hidden");
+    const team = battle.online && isTeamRule(battle.online.rule);
+    $("btnRematch").textContent = team ? "おなじ チームで もういっかい!" : "この子で もういっかい!";
+    $("rematchPicker").classList.toggle("hidden", !!team);
     $("rematchTitle").textContent = "もういっかい たたかう?";
     $("rematchStatus").textContent = "";
     if (opponentLeft) markOpponentLeft();
@@ -2011,12 +2073,20 @@
   }
   $("btnRematch").addEventListener("click", ()=>{
     if (!battle || !battle.online || !online) return;
-    const me = pickedMon();
-    if (!me){ showToast("たたかう仲間を えらんでね"); return; }
+    let snaps;
+    if (isTeamRule(battle.online.rule)){
+      snaps = (online.myTeamIds || []).map(id => state.monsters.find(m => m.id === id)).filter(Boolean).map(monSnapshot);
+      if (snaps.length !== 3){ showToast("チームの 子が いなくなったよ"); return; }
+    } else {
+      const me = pickedMon();
+      if (!me){ showToast("たたかう仲間を えらんでね"); return; }
+      snaps = [monSnapshot(me)];
+      online.myMonId = me.id; online.myTeamIds = [me.id];
+    }
     $("btnRematch").disabled = true;
     $("btnRematch").textContent = "じゅんび OK!";
     $("rematchPicker").classList.add("hidden");
-    BMNet.requestRematch(online.code, battle.online.role, monSnapshot(me)).catch(err => {
+    BMNet.requestRematch(online.code, battle.online.role, snaps).catch(err => {
       console.warn(err);
       $("btnRematch").disabled = false;
       $("btnRematch").textContent = "この子で もういっかい!";
@@ -2073,6 +2143,75 @@
   }
   function pickedMon(){ return state.monsters.find(m => m.id === onlinePickId); }
 
+  /* ---------- オンライン対戦の ルール（ホストが きめる） ----------
+     mode: single（1たい1）／ kachinuki（3たい3 かちぬき）／ bo3（3たい3 2ほんせんしゅ）
+     noItems: そうびの ちから（ステータス・とくべつ）を つかわない（見た目は そのまま） */
+  const ONLINE_MODES = {
+    single:    { label: "1たい1", desc: "1ぴきどうしで しょうぶ" },
+    kachinuki: { label: "3たい3 かちぬき", desc: "たおされたら つぎの子。かった子は HPが へったまま つづける。さきに 3びき たおしたら かち" },
+    bo3:       { label: "3たい3 2ほんせんしゅ", desc: "1ぴきめどうし・2ひきめどうし…と HP まんたんで たたかい、さきに 2かい かったら かち" }
+  };
+  let onlineRule = { mode: "single", noItems: false };
+  let onlineRuleLocked = false;   // へやに はいる がわは へやの ルールに あわせる（かえられない）
+  let onlineTeam = [];            // 3たい3 で えらんだ じゅん（id）
+  function isTeamRule(rule){ return !!(rule && rule.mode && rule.mode !== "single"); }
+  function ruleText(rule){ rule = rule || {}; return (ONLINE_MODES[rule.mode] || ONLINE_MODES.single).label + (rule.noItems ? "・アイテムなし" : ""); }
+  function renderOnlineRule(){
+    $("ruleModes").innerHTML = Object.keys(ONLINE_MODES).map(k => `<button type="button" class="rule-mode${onlineRule.mode === k ? " on" : ""}" data-mode="${k}" ${onlineRuleLocked ? "disabled" : ""}>${ONLINE_MODES[k].label}</button>`).join("");
+    $("ruleNoItems").checked = !!onlineRule.noItems;
+    $("ruleNoItems").disabled = onlineRuleLocked;
+    $("ruleNote").textContent = (onlineRuleLocked ? "この へやの ルール: " + ruleText(onlineRule) + " ／ " : "") + (ONLINE_MODES[onlineRule.mode] || ONLINE_MODES.single).desc
+      + (onlineRule.noItems ? "（そうびの ちからは つかわない）" : "");
+    renderOnlinePicker();
+  }
+  $("ruleModes").addEventListener("click", e => {
+    const b = e.target.closest(".rule-mode");
+    if (!b || b.disabled) return;
+    onlineRule = Object.assign({}, onlineRule, { mode: b.dataset.mode });
+    renderOnlineRule();
+  });
+  $("ruleNoItems").addEventListener("change", () => { if (!onlineRuleLocked) onlineRule = Object.assign({}, onlineRule, { noItems: $("ruleNoItems").checked }); renderOnlineRule(); });
+  // あいことばを 4けた いれたら へやの ルールを よみこむ
+  $("inputRoomCode").addEventListener("input", () => {
+    const code = $("inputRoomCode").value.replace(/[^0-9]/g, "");
+    if (code.length !== 4){ if (onlineRuleLocked && !(onlineFriend && onlineFriend.mode === "join")){ onlineRuleLocked = false; renderOnlineRule(); } return; }
+    BMNet.getRoom(code).then(r => {
+      if (!r || r.status !== "waiting" || $("inputRoomCode").value.replace(/[^0-9]/g, "") !== code) return;
+      onlineRule = Object.assign({ mode: "single", noItems: false }, r.rule || {});
+      onlineRuleLocked = true;
+      renderOnlineRule();
+    }).catch(() => {});
+  });
+  function renderOnlinePicker(){
+    if (!isTeamRule(onlineRule)){ $("onlinePickLabel").textContent = "たたかう仲間を えらんでね"; renderPicker("onlinePicker"); return; }
+    onlineTeam = onlineTeam.filter(id => state.monsters.some(m => m.id === id));
+    $("onlinePickLabel").textContent = `ちがう子を 3びき えらんでね（えらんだ じゅんに でるよ。あいてには はじまるまで ないしょ） ${onlineTeam.length}/3`;
+    const box = $("onlinePicker");
+    box.innerHTML = favoritesFirst(state.monsters).map(m => {
+      const order = onlineTeam.indexOf(m.id);
+      const dup = order < 0 && onlineTeam.some(id => charKey(state.monsters.find(x => x.id === id)) === charKey(m));
+      return `<button type="button" class="pick${order >= 0 ? " on" : ""}${dup ? " ng" : ""}" data-id="${m.id}" ${dup ? "disabled" : ""}>
+        ${order >= 0 ? `<span class="pick-order">${order + 1}</span>` : ""}${isFavorite(m) ? `<span class="fav-badge small">${HEART_SVG}</span>` : ""}
+        ${renderMonsterSvg(m, 56)}<span class="pick-name">${escapeHtml(m.nickname)}</span>${dup ? `<span class="pick-ng">おなじ子</span>` : ""}</button>`;
+    }).join("");
+  }
+  $("onlinePicker").addEventListener("click", e => {
+    if (!isTeamRule(onlineRule)) return; // 1たい1 は renderPicker の しくみで えらぶ
+    const b = e.target.closest(".pick");
+    if (!b || b.disabled) return;
+    const id = b.dataset.id, i = onlineTeam.indexOf(id);
+    if (i >= 0) onlineTeam.splice(i, 1);
+    else if (onlineTeam.length < 3) onlineTeam.push(id);
+    else showToast("3びき まで だよ（はずしたい子を もう一度 タップ）");
+    renderOnlinePicker();
+  });
+  // いまの ルールで たたかう チーム（スナップショット）。たりなければ null
+  function pickedTeamSnaps(){
+    if (!isTeamRule(onlineRule)){ const me = pickedMon(); return me ? [monSnapshot(me)] : null; }
+    if (onlineTeam.length !== 3){ showToast("3びき えらんでね"); return null; }
+    return onlineTeam.map(id => monSnapshot(state.monsters.find(m => m.id === id)));
+  }
+
   /* ---------- オンライン対戦: 部屋を作る／入るモーダル ---------- */
   // フレンド対戦のとき: { friendUid, name, mode: "invite"（さそう）| "join"（おさそいを受ける）, room }
   let onlineFriend = null;
@@ -2083,7 +2222,14 @@
     if (!state.monsters.length){ showToast("まず「生み出す」で仲間を迎えてね"); return; }
     onlinePickId = state.monsters.some(m => m.id === selectedId) ? selectedId
       : (favoriteMon() || state.monsters[0]).id;
-    renderPicker("onlinePicker");
+    onlineRuleLocked = false;
+    if (!onlineFriend || onlineFriend.mode !== "join") onlineRule = Object.assign({ mode: "single", noItems: false }, state.onlineRule || {});
+    renderOnlineRule();
+    // おさそいを うけた ときは へやの ルールに あわせる
+    if (onlineFriend && onlineFriend.mode === "join" && onlineFriend.room){
+      onlineRuleLocked = true; renderOnlineRule();
+      BMNet.getRoom(onlineFriend.room).then(r => { if (r){ onlineRule = Object.assign({ mode: "single", noItems: false }, r.rule || {}); renderOnlineRule(); } }).catch(() => {});
+    }
     $("onlineTitle").textContent = onlineFriend ? `${onlineFriend.name}と たいせん` : "オンラインで たいせん";
     $("onlineFriend").classList.toggle("hidden", !onlineFriend);
     if (onlineFriend) $("btnFriendGo").textContent = onlineFriend.mode === "join" ? "この仲間で たいせん!" : "この仲間で さそう";
@@ -2109,14 +2255,16 @@
   $("onlineModal").addEventListener("click", e => { if (e.target.id === "onlineModal") cancelWaiting(); });
 
   $("btnCreateRoom").addEventListener("click", async ()=>{
-    const me = pickedMon();
-    if (!me){ showToast("たたかう仲間を えらんでね"); return; }
+    if (onlineRuleLocked){ onlineRuleLocked = false; renderOnlineRule(); }
+    const team = pickedTeamSnaps();
+    if (!team){ if (!isTeamRule(onlineRule)) showToast("たたかう仲間を えらんでね"); return; }
     const btn = $("btnCreateRoom");
     btn.disabled = true;
     try{
       leaveOnlineBattle();
-      const code = await BMNet.createRoom(monSnapshot(me));
-      online = { code, role: "host", myMonId: me.id, unsub: null, timer: null };
+      state.onlineRule = Object.assign({}, onlineRule); saveData();
+      const code = await BMNet.createRoom(team, onlineRule);
+      online = { code, role: "host", myMonId: team[0].id, myTeamIds: team.map(t => t.id), unsub: null, timer: null };
       online.unsub = BMNet.watchRoom(code, onRoomUpdate);
       $("roomCodeBig").textContent = code;
       $("onlineStart").classList.add("hidden");
@@ -2128,16 +2276,17 @@
   });
 
   $("btnJoinRoom").addEventListener("click", async ()=>{
-    const me = pickedMon();
     const code = $("inputRoomCode").value.replace(/[^0-9]/g, "");
-    if (!me) return;
     if (code.length !== 4){ showToast("4けたの合言葉を入れてね"); return; }
+    if (!onlineRuleLocked){ showToast("へやを さがしています… もう一度 おしてね"); return; }
+    const team = pickedTeamSnaps();
+    if (!team) return;
     const btn = $("btnJoinRoom");
     btn.disabled = true;
     try{
       leaveOnlineBattle();
-      online = { code, role: "guest", myMonId: me.id, unsub: null, timer: null };
-      await BMNet.joinRoom(code, monSnapshot(me));
+      online = { code, role: "guest", myMonId: team[0].id, myTeamIds: team.map(t => t.id), unsub: null, timer: null };
+      await BMNet.joinRoom(code, team);
       online.unsub = BMNet.watchRoom(code, onRoomUpdate);
     }catch(err){
       console.warn(err);
@@ -2769,7 +2918,7 @@
   });
   // iPhoneの ピンチでの拡大も止める
   document.addEventListener("gesturestart", e => e.preventDefault());
-  const NO_TAP_SFX = new Set(["btnGacha", "btnSound"]);
+  const NO_TAP_SFX = new Set(["btnGacha", "btnSound"]); // btnSound は せっていの 中
   document.addEventListener("click", e => {
     const b = e.target.closest("button");
     if (b && !b.disabled && !NO_TAP_SFX.has(b.id)) sfx("tap");
@@ -2777,11 +2926,44 @@
   function renderSoundButton(){
     const on = window.BMSound && BMSound.enabled;
     const b = $("btnSound");
-    if (!window.BMSound){ b.classList.add("hidden"); return; }
-    b.classList.toggle("off", !on);
+    if (!window.BMSound){ b.disabled = true; b.textContent = "なし"; return; }
+    b.classList.toggle("on", !!on);
     b.setAttribute("aria-pressed", on ? "true" : "false");
-    b.setAttribute("aria-label", on ? "音をけす" : "音をだす");
+    b.textContent = on ? "オン" : "オフ";
   }
+  /* ---------- せってい（右上の はぐるま） ---------- */
+  function rankMon(){ return state.monsters.find(m => m.id === state.rankMonId) || favoriteMon() || state.monsters[0]; }
+  function renderSettings(){
+    renderSoundButton();
+    $("setName").textContent = state.playerName || "（まだ ないよ）";
+    const pub = !!state.rankPublic;
+    $("btnRankPublic").classList.toggle("on", pub);
+    $("btnRankPublic").setAttribute("aria-pressed", pub ? "true" : "false");
+    $("btnRankPublic").textContent = pub ? "オン" : "オフ";
+    const cur = rankMon();
+    $("rankMonPicker").innerHTML = favoritesFirst(state.monsters).map(m => `<button type="button" class="pick${cur && m.id === cur.id ? " on" : ""}" data-id="${m.id}">
+      ${isFavorite(m) ? `<span class="fav-badge small">${HEART_SVG}</span>` : ""}${renderMonsterSvg(m, 56)}<span class="pick-name">${escapeHtml(m.nickname)}</span></button>`).join("")
+      || `<p class="mini">まだ 仲間が いないよ</p>`;
+  }
+  function openSettings(){ renderSettings(); $("settingsModal").classList.remove("hidden"); }
+  function closeSettings(){ $("settingsModal").classList.add("hidden"); }
+  $("btnSettings").addEventListener("click", openSettings);
+  $("closeSettings").addEventListener("click", closeSettings);
+  $("btnSettingsClose").addEventListener("click", closeSettings);
+  $("settingsModal").addEventListener("click", e => { if (e.target.id === "settingsModal") closeSettings(); });
+  $("btnSetName").addEventListener("click", () => { closeSettings(); openNameModal(false); });
+  $("btnRankPublic").addEventListener("click", () => {
+    state.rankPublic = !state.rankPublic;
+    saveData(); pushProfile(); renderSettings();
+    globalRank = null; // つぎに ひらいた ときに よみなおす
+    showToast(state.rankPublic ? "みんなの ランキングに のるよ" : "みんなの ランキングに のらない ように したよ");
+  });
+  $("rankMonPicker").addEventListener("click", e => {
+    const b = e.target.closest(".pick");
+    if (!b) return;
+    state.rankMonId = b.dataset.id;
+    saveData(); pushProfile(); renderSettings();
+  });
   $("btnSound").addEventListener("click", ()=>{ BMSound.toggle(); renderSoundButton(); });
   renderSoundButton();
 
@@ -2840,7 +3022,8 @@
 
   function myUid(){ const u = window.BMNet && BMNet.user; return u ? u.uid : null; }
   function friendName(uid){ const p = profileCache[uid]; return (p && p.name) || "ななしさん"; }
-  function profileFav(){ const m = favoriteMon() || state.monsters[0]; return m ? monSnapshot(m) : null; }
+  // ランキング・フレンドに でる 子（せっていで えらんだ子 → おきにいり → さいしょの子）
+  function profileFav(){ const m = rankMon(); return m ? monSnapshot(m) : null; }
   /* ---------- しょうごう（ランキングと フレンドの 名前の よこに メダルが つく） ----------
      ガチャの コンプは きせかえ（どうぐ＝つかうと へる物は のぞく）を ぜんぶ もっていること */
   const TITLES = [
@@ -2873,7 +3056,7 @@
   function pushProfile(){
     if (!window.BMNet || !myProfile) return;
     const patch = { name: state.playerName || "", fav: profileFav(),
-      tower: { f: towerBest(), at: (state.tower && state.tower.at) || 0 }, titles: myTitles() };
+      tower: { f: towerBest(), at: (state.tower && state.tower.at) || 0 }, titles: myTitles(), showRank: !!state.rankPublic }; // みんなの ランキングは じぶんで オンに した 人だけ
     const json = JSON.stringify(patch);
     if (json === lastProfileJson) return;
     lastProfileJson = json;
@@ -3055,18 +3238,20 @@
 
   // フレンドをさそう／おさそいを受けて対戦する
   $("btnFriendGo").addEventListener("click", async () => {
-    const f = onlineFriend, me = pickedMon();
+    const f = onlineFriend;
     if (!f) return;
-    if (!me){ showToast("たたかう仲間を えらんでね"); return; }
+    const team = pickedTeamSnaps();
+    if (!team){ if (!isTeamRule(onlineRule)) showToast("たたかう仲間を えらんでね"); return; }
     const btn = $("btnFriendGo");
     btn.disabled = true;
     try{
       leaveOnlineBattle();
       if (f.mode === "join"){
-        online = { code: f.room, role: "guest", myMonId: me.id, unsub: null, timer: null };
-        try{ await BMNet.joinRoom(f.room, monSnapshot(me)); }
+        online = { code: f.room, role: "guest", myMonId: team[0].id, myTeamIds: team.map(t => t.id), unsub: null, timer: null };
+        try{ await BMNet.joinRoom(f.room, team); }
         catch(err){
           online = null;
+          if (/えらんでね/.test(err.message || "")){ showToast(err.message); return; }
           BMNet.clearInvite(f.friendUid).catch(() => {});
           closeOnlineModal();
           showToast("おさそいの へやは もう しまっていたよ");
@@ -3075,8 +3260,9 @@
         online.unsub = BMNet.watchRoom(f.room, onRoomUpdate);
         BMNet.clearInvite(f.friendUid).catch(() => {});
       } else {
-        const code = await BMNet.createRoom(monSnapshot(me));
-        online = { code, role: "host", myMonId: me.id, unsub: null, timer: null };
+        state.onlineRule = Object.assign({}, onlineRule); saveData();
+        const code = await BMNet.createRoom(team, onlineRule);
+        online = { code, role: "host", myMonId: team[0].id, myTeamIds: team.map(t => t.id), unsub: null, timer: null };
         online.unsub = BMNet.watchRoom(code, onRoomUpdate);
         await BMNet.sendInvite(f.friendUid, code);
         sentInvite = { uid: f.friendUid, room: code };
@@ -3192,6 +3378,13 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-07-onlinerule", date: "2026/12/07", title: "オンライン対戦の ルール・せってい画面",
+      items: [
+        { tag: "new",  text: "オンライン対戦で ルールを えらべます：1たい1・3たい3 かちぬき・3たい3 2ほんせんしゅ。「アイテムなし」も つけられるよ" },
+        { tag: "new",  text: "右上の はぐるまで せってい：おと・プレイヤーめい・みんなの ランキングに のるか・ランキングに でる 子" },
+        { tag: "rule", text: "みんなの ランキングは、せっていで オンに した 人だけ のります（さいしょは オフ）" },
+        { tag: "rule", text: "オンライン対戦では コインが もらえなく なりました" }
+      ] },
     { id: "2026-12-07-globalrank", date: "2026/12/07", title: "みんなの ランキング",
       items: [
         { tag: "new", text: "塔の ランキングに「みんな」が できました。フレンド いがいの 人とも きそえます（上位50人。プレイヤーめいは みんなに みえるよ）" },
@@ -3805,15 +3998,16 @@
     const me = BMNet.uid;
     const myRow = { me: true, name: state.playerName || "あなた", f: towerBest(), at: (state.tower && state.tower.at) || 0, fav: profileFav(), titles: myTitles() };
     // じぶんの ぶんは いまの 記録で（サーバーより 新しい ことが ある）
-    let rows = globalRank.filter(p => p.uid !== me && p.tower && p.tower.f > 0)
+    let rows = globalRank.filter(p => p.uid !== me && p.tower && p.tower.f > 0 && p.showRank === true)
       .map(p => ({ me: false, name: p.name || "ななしさん", f: p.tower.f, at: p.tower.at || 0, fav: p.fav, titles: p.titles }));
-    rows.push(myRow);
+    if (state.rankPublic) rows.push(myRow);
     rows.sort((a, b) => (b.f - a.f) || ((a.at || Infinity) - (b.at || Infinity)));
     const rankOf = r => 1 + rows.filter(o => o.f > r.f).length;
     const top = rows.slice(0, GLOBAL_RANK_N);
     let html = top.map(r => rankRow(r, rankOf(r))).join("");
     // 50位に はいって いなければ さいごに じぶんを だす（順位は 「50位より下」）
-    if (!top.includes(myRow)) html += `<p class="mini center rank-more">⋮</p>` + rankRow(myRow, null);
+    if (!state.rankPublic) html += `<p class="mini center rank-more">あなたは まだ みんなの ランキングに のって いないよ。のりたい ときは 右上の はぐるま →「みんなの ランキングに のる」を オンに してね</p>`;
+    else if (!top.includes(myRow)) html += `<p class="mini center rank-more">⋮</p>` + rankRow(myRow, null);
     box.innerHTML = rankTabs() + note + html;
   }
   function rankRow(r, rank){

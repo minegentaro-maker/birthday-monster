@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f1ecff">
 <title>バースデーモンスター</title>
 <!-- ホーム画面に追加したときのアイコンと名前 -->
-<link rel="manifest" href="manifest.json?v=202612071728">
+<link rel="manifest" href="manifest.json?v=202612071746">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612071728">
+<link rel="stylesheet" href="style.css?v=202612071746">
 </head>
 <body>
 <div id="app">
@@ -48,8 +48,8 @@
 
   <header>
     <h1 class="app-logo"><span>バースデー</span><span>モンスター</span></h1>
-    <button class="sound-toggle" id="btnSound" type="button" aria-pressed="true" aria-label="音をけす">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16 9q2 3 0 6M18.5 6.5q4 5.5 0 11"/><path class="mute" d="M16 9l5 6M21 9l-5 6"/></svg>
+    <button class="sound-toggle settings-btn" id="btnSettings" type="button" aria-label="せってい">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5l1.6 2.6 3-.7.7 3 2.6 1.6-1.6 2.6 1.6 2.6-2.6 1.6-.7 3-3-.7L12 21.5l-1.6-2.6-3 .7-.7-3L4.1 15l1.6-2.6L4.1 9.8l2.6-1.6.7-3 3 .7z"/></svg>
     </button>
   </header>
 
@@ -496,6 +496,30 @@
     </div>
   </div>
 
+  <div id="settingsModal" class="modal-overlay hidden">
+    <div class="modal-card settings-card" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <button class="modal-close" id="closeSettings" aria-label="とじる">×</button>
+      <h2 class="card-title center" id="settingsTitle">せってい</h2>
+      <div class="set-row">
+        <span class="set-label">おと</span>
+        <button type="button" class="chip-btn set-toggle" id="btnSound" aria-pressed="true"></button>
+      </div>
+      <div class="set-row">
+        <span class="set-label">プレイヤーめい<small id="setName"></small></span>
+        <button type="button" class="chip-btn" id="btnSetName">かえる</button>
+      </div>
+      <div class="set-row">
+        <span class="set-label">みんなの ランキングに のる<small>オンに すると 名前と 記録が みんなに みえるよ（オフの ときは フレンドの ランキングだけ）</small></span>
+        <button type="button" class="chip-btn set-toggle" id="btnRankPublic" aria-pressed="true"></button>
+      </div>
+      <div class="set-block">
+        <span class="set-label">ランキング・フレンドに でる 子</span>
+        <div class="picker" id="rankMonPicker"></div>
+      </div>
+      <button class="btn-main" id="btnSettingsClose">とじる</button>
+    </div>
+  </div>
+
   <div id="newsModal" class="modal-overlay hidden">
     <div class="modal-card news-card" role="dialog" aria-modal="true" aria-labelledby="newsTitle">
       <button class="modal-close" id="closeNews" aria-label="とじる">×</button>
@@ -519,7 +543,13 @@
     <div class="modal-card online-card" role="dialog" aria-modal="true" aria-labelledby="onlineTitle">
       <button class="modal-close" id="closeOnlineModal" aria-label="とじる">×</button>
       <h2 class="card-title center" id="onlineTitle">オンラインで たいせん</h2>
-      <p class="picker-label">たたかう仲間を えらんでね</p>
+      <div class="online-rule">
+        <p class="picker-label">ルール</p>
+        <div class="rule-modes" id="ruleModes"></div>
+        <label class="rule-noitem"><input type="checkbox" id="ruleNoItems"> アイテムなし（そうびの ちからを つかわない）</label>
+        <p class="mini" id="ruleNote"></p>
+      </div>
+      <p class="picker-label" id="onlinePickLabel">たたかう仲間を えらんでね</p>
       <div class="picker" id="onlinePicker"></div>
       <p class="mini center">Lv.50ルール・けいけんちは入りません</p>
       <div id="onlineFriend" class="hidden">
@@ -712,9 +742,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <!-- ?v= はキャッシュ対策のバージョン番号。公開前に `node tools/bump-version.js` で、ここと version.json をまとめて上げる -->
-<script src="net.js?v=202612071728"></script>
-<script src="sound.js?v=202612071728"></script>
-<script src="outfits.js?v=202612071728"></script>
-<script src="app.js?v=202612071728"></script>
+<script src="net.js?v=202612071746"></script>
+<script src="sound.js?v=202612071746"></script>
+<script src="outfits.js?v=202612071746"></script>
+<script src="app.js?v=202612071746"></script>
 </body>
 </html>
