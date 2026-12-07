@@ -65,6 +65,7 @@
   }
   const VS_FLAT_LEVEL = 50;    // 仲間同士・対人戦では全員このレベルとして戦う（育成量の差をなくす）
   function findIndiv(mon, type){
+    if (battle && battle.tower && battle.tower.field === "shizuka") return null; // うら塔「しずけさ」
     if (INDIVIDUALITIES[mon.individuality].type === type) return INDIVIDUALITIES[mon.individuality];
     if (mon.individuality2 != null && INDIVIDUALITIES[mon.individuality2].type === type) return INDIVIDUALITIES[mon.individuality2];
     return null;
@@ -1102,7 +1103,7 @@
   // オンライン対戦では部屋ごとの種から作った乱数を使い、両方の端末で同じ結果を計算する
   function battleRand(){ return battle && battle.rng ? battle.rng() : Math.random(); }
   function calcDamage(atk, defPct, mult, varianceRange){
-    const range = varianceRange || [0.85, 1.15];
+    const range = fieldIs("arashi") ? [0.5, 1.5] : (varianceRange || [0.85, 1.15]);
     const variance = range[0] + battleRand()*(range[1]-range[0]);
     const raw = atk * variance * mult;
     const reduced = raw * (1 - Math.min(0.9, defPct/100));
@@ -2752,7 +2753,8 @@
     { id: "cool",   mark: "こ", name: "かっこいいマスター", how: "かっこいいガチャの いしょうを ぜんぶ そろえる" },
     { id: "mamori", mark: "ま", name: "まもりがみマスター", how: "まもりがみガチャの いしょうを ぜんぶ そろえる" },
     { id: "tower",  mark: "塔", name: "塔の はしゃ",        how: "ぼうけんの塔の 100かいに たどりつく" },
-    { id: "ura",    mark: "う", name: "うら塔の はしゃ",    how: "うら塔の 150かいに たどりつく" }
+    { id: "ura",    mark: "う", name: "うら塔の はしゃ",    how: "うら塔の 150かいに たどりつく" },
+    { id: "ura200", mark: "王", name: "うら塔の おう",      how: "うら塔の 200かいに たどりつく" }
   ];
   const TITLE_BY_ID = {}; TITLES.forEach(t => { TITLE_BY_ID[t.id] = t; });
   function gachaComplete(series){
@@ -2761,7 +2763,7 @@
   }
   function myTitles(){
     const best = towerBest();
-    return TITLES.filter(t => t.id === "tower" ? best >= TOWER_OMOTE_TOP : t.id === "ura" ? best >= TOWER_TOP : gachaComplete(t.id)).map(t => t.id);
+    return TITLES.filter(t => t.id === "tower" ? best >= TOWER_OMOTE_TOP : t.id === "ura" ? best >= URA_MID : t.id === "ura200" ? best >= TOWER_TOP : gachaComplete(t.id)).map(t => t.id);
   }
   function titleBadges(ids){
     const list = (Array.isArray(ids) ? ids : []).map(id => TITLE_BY_ID[id]).filter(Boolean);
@@ -3095,6 +3097,12 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-07-ura200", date: "2026/12/07", title: "うら塔が 200かいまで のびた!",
+      items: [
+        { tag: "new", text: "うら塔が 151〜200かいまで のびました。上の 階は ぐんと つよく なります" },
+        { tag: "new", text: "151かいから あたらしい ふしぎな ちから「あらし」（ダメージが 大きく ばらつく）・「しずけさ」（個性が きかない）" },
+        { tag: "new", text: "175かい・200かいに うら塔だけの SSR そうび。200かいで しょうごう「うら塔の おう」!" }
+      ] },
     { id: "2026-12-07-eggbuy", date: "2026/12/07", title: "コインで たまごが かえる",
       items: [
         { tag: "new", text: "「生み出す」画面で、たまごを 1こ 100コインで かえます（1日 5こまで。たまごが まんたんの ときは かえません）" }
@@ -3264,9 +3272,9 @@
   }
 
   /* =========================================================
-     ぼうけんの塔（1〜100かい ＋ うら塔 101〜150かい）  ルールは SPEC.md「ぼうけんの塔」
+     ぼうけんの塔（1〜100かい ＋ うら塔 101〜200かい）  ルールは SPEC.md「ぼうけんの塔」
      ========================================================= */
-  const TOWER_TOP = 150, TOWER_OMOTE_TOP = 100; // 100かいを クリアすると うら塔（101〜150かい）が ひらく
+  const TOWER_TOP = 200, TOWER_OMOTE_TOP = 100, URA_MID = 150; // 100かいを クリアすると うら塔（101〜200かい）が ひらく
   function isUraFloor(f){ return f > TOWER_OMOTE_TOP; }
   /* うら塔の ふしぎな ちから: うら塔の すべての階に 1つ。てきにも みかたにも おなじように はたらく */
   const URA_FIELDS = [
@@ -3275,18 +3283,22 @@
     { id: "sakasa",   name: "さかさ",   text: "すばやさが ひくい ほうが 先に うごく" },
     { id: "fuuin",    name: "ふういん", text: "HPの かいふくが できない" },
     { id: "kaze",     name: "かぜ",     text: "まもるが からぶりしても つぎも まもれる" },
-    { id: "gyakuten", name: "ぎゃくてん", text: "HPが はんぶん いかだと こうげき +20%" }
+    { id: "gyakuten", name: "ぎゃくてん", text: "HPが はんぶん いかだと こうげき +20%" },
+    // 151かいから
+    { id: "arashi",   name: "あらし",   text: "ダメージの ばらつきが とても大きい（0.5〜1.5ばい）" },
+    { id: "shizuka",  name: "しずけさ", text: "個性の ちからが きかない（おたがい）" }
   ];
   function uraField(f){
     if (!isUraFloor(f)) return null;
-    let i = (f - 101) % URA_FIELDS.length;
+    const n = f > URA_MID ? URA_FIELDS.length : 6; // 101〜150かいは さいしょの 6つ、151かいからは 8つ
+    let i = (f - 101) % n;
     // ボスは HPが とても多いので、わりあいで へる「どくぬま」は つけない（つぎの ちからに する）
-    if (isBossFloor(f) && URA_FIELDS[i].id === "dokunuma") i = (i + 1) % URA_FIELDS.length;
+    if (isBossFloor(f) && URA_FIELDS[i].id === "dokunuma") i = (i + 1) % n;
     return URA_FIELDS[i];
   }
   function fieldIs(id){ return !!(battle && battle.tower && battle.tower.field === id); }
   const TOWER_STD = { hp: 500, atk: 250, spd: 250, defPct: 25 }; // ふつうの子（素のステータスの まんなか）
-  const TOWER_ITEMS = { 20: "herobandana", 50: "herocape", 100: "skywings", 125: "moonmask", 150: "starwand" };
+  const TOWER_ITEMS = { 20: "herobandana", 50: "herocape", 100: "skywings", 125: "moonmask", 150: "starwand", 175: "galaxyaura", 200: "uracrown" };
   // つよい個性（80かいから 2つめに出る）
   const STRONG_INDIV_TYPES = ["instaKill", "lifesteal", "crit", "doubleHit", "wildVariance", "stackingAtkBoost"];
   const COUNTER_CMD = { attack: "guard", guard: "charge", charge: "attack" };
@@ -3306,14 +3318,14 @@
   function towerPower(f){
     // 51〜70かいは 1かいごとに +4.5%、71かいからは +9%（100かいで 4.6倍）
     // うら塔（101かい〜）は 100かいの 4.6倍から 1かいごとに +URA_STEP
-    let p = f <= 20 ? 0.76 + 0.24 * (f - 1) / 19 : (f <= 50 ? 1 : (f <= 70 ? 1 + (f - 50) * 0.045 : (f <= 100 ? 1.9 + (f - 70) * 0.09 : 4.6 + (f - 100) * URA_STEP)));
+    let p = f <= 20 ? 0.76 + 0.24 * (f - 1) / 19 : (f <= 50 ? 1 : (f <= 70 ? 1 + (f - 50) * 0.045 : (f <= 100 ? 1.9 + (f - 70) * 0.09 : (f <= URA_MID ? 4.6 + (f - 100) * URA_STEP : 4.6 + 50 * URA_STEP + (f - URA_MID) * URA_STEP2))));
     if (isBossFloor(f)) p *= f >= 20 ? 1.6 : 1.3; // ボス（10かいは はじめての ボスなので やさしめ）
     if (towerRule(f)) p *= 0.85; // ルールのある階は 少し やさしく
     if (towerFloorType(f) === "cap" && f > 40) p *= 0.85; // Lv.40 までに おさえる かわりに 敵も 少し よわく
     if (towerFloorType(f) === "team3") p *= 0.9; // 3れんしょう しないと いけない かわりに 1ぴきずつは 少し よわく
     return p;
   }
-  const URA_STEP = 0.025;
+  const URA_STEP = 0.025, URA_STEP2 = 0.05; // 150かいで 約5.85倍 → 200かいで 約8.35倍
   // k: 3たいせんの階の 何ひきめか（0〜2）
   function towerEnemy(f, k){
     k = k || 0;
@@ -3481,7 +3493,8 @@
       logMsg("たからばこを みつけた! 塔に もどって あけよう");
     }
     if (f === TOWER_OMOTE_TOP) logMsg("てっぺん とうたつ!! おめでとう! …おや? うら塔への とびらが ひらいた!");
-    if (f === TOWER_TOP) logMsg("うら塔の てっぺん とうたつ!!! ほんとうに すごい!");
+    if (f === URA_MID) logMsg("うら塔 150かい とうたつ!! …まだ うえに つづいている!");
+    if (f === TOWER_TOP) logMsg("うら塔の てっぺん 200かい とうたつ!!! ほんとうに すごい!");
     pushProfile();
   }
 
@@ -3499,7 +3512,7 @@
     // おもて／うら の きりかえ（うらは 100かいを クリアしたら）
     const uraOpen = best >= TOWER_OMOTE_TOP;
     $("towerSide").innerHTML = `<button type="button" class="tside${ura ? "" : " on"}" data-side="omote">おもて 1〜100</button>`
-      + `<button type="button" class="tside ura${ura ? " on" : ""}" data-side="ura" ${uraOpen ? "" : "disabled"}>${uraOpen ? "うら塔 101〜150" : "うら塔 ？？？"}</button>`;
+      + `<button type="button" class="tside ura${ura ? " on" : ""}" data-side="ura" ${uraOpen ? "" : "disabled"}>${uraOpen ? "うら塔 101〜200" : "うら塔 ？？？"}</button>`;
     $("towerSideNote").classList.toggle("hidden", uraOpen);
     $("towerFloorNum").textContent = f;
     $("towerPrev").disabled = f <= 1;
@@ -3512,7 +3525,7 @@
     $("towerEnemy").classList.toggle("silhouette", !cleared);
     $("towerEnemyName").textContent = ftype === "team3" ? (cleared ? [0, 1, 2].map(k => towerEnemy(f, k).nickname).join("・") : "3びきが まちかまえている…")
       : cleared ? `${mon.nickname}（${indivName(mon)}）` : (boss ? "ボスが まちかまえている…" : "なにかが いる…");
-    const uStars = Math.min(5, Math.ceil((f - 100) / 10));
+    const uStars = Math.min(5, Math.ceil((f - 100) / 20));
     $("towerLevel").innerHTML = f <= 50 ? `おすすめ <b>Lv.${f}</b>`
       : ura ? `うらの むずかしさ <b class="stars ura-stars">${"★".repeat(uStars)}${"☆".repeat(5 - uStars)}</b>`
       : `むずかしさ <b class="stars">${"★".repeat(Math.min(5, Math.ceil((f - 50) / 10)))}${"☆".repeat(5 - Math.min(5, Math.ceil((f - 50) / 10)))}</b>`;
@@ -3533,7 +3546,7 @@
         + (r.item ? ` ＋ <b class="tower-item-note">塔の いしょう!</b>` : "");
     // マップ（おもては 上が100かい、うらは 上が150かい）
     let cells = "";
-    const base = ura ? TOWER_OMOTE_TOP : 0, rows = ura ? 5 : 10;
+    const base = ura ? TOWER_OMOTE_TOP : 0, rows = 10;
     $("towerMap").classList.toggle("ura", ura);
     for (let row = rows - 1; row >= 0; row--){
       for (let col = 0; col < 10; col++){

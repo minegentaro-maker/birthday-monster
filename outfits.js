@@ -492,7 +492,22 @@
         <path d="M-3 -30 L3 -26 M-3 -18 L3 -14 M-3 -6 L3 -2" stroke="#ffe27a" stroke-width="1.6"/>
         <g class="fx-float"><path d="M0 -64 L4.6 -54 L15 -53 L7 -46 L9.5 -35.5 L0 -41 L-9.5 -35.5 L-7 -46 L-15 -53 L-4.6 -54 Z" fill="#ffe27a" ${S}/>
         <circle cy="-48" r="3" fill="#fff"/></g>
-        <circle cx="12" cy="-64" r="1.8" fill="#fff"/><circle cx="-13" cy="-60" r="1.4" fill="#fff"/></g>` }
+        <circle cx="12" cy="-64" r="1.8" fill="#fff"/><circle cx="-13" cy="-60" r="1.4" fill="#fff"/></g>` },
+    /* うら塔の ごほうび（175かい・200かい） */
+    { id: "galaxyaura", slot: "back", series: "tower", rarity: "SSR", name: "ぎんがの オーラ",
+      draw: () => `<defs><radialGradient id="glx-g" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#b48cff" stop-opacity=".75"/><stop offset=".6" stop-color="#3b2a6b" stop-opacity=".55"/><stop offset="1" stop-color="#1c1638" stop-opacity="0"/></radialGradient></defs>
+        <circle cx="60" cy="66" r="62" fill="url(#glx-g)"/>
+        <g class="fx-spin"><ellipse cx="60" cy="66" rx="58" ry="20" fill="none" stroke="#cdbcff" stroke-width="2.4" opacity=".8" transform="rotate(-20 60 66)"/>
+          <ellipse cx="60" cy="66" rx="50" ry="14" fill="none" stroke="#ffe27a" stroke-width="1.8" opacity=".7" transform="rotate(25 60 66)"/></g>
+        <g class="fx-blink">${[[14, 30, 5], [104, 22, 6], [10, 96, 4], [110, 100, 5], [60, 4, 5], [36, 116, 3.5]].map(([x, y, r]) =>
+          `<path d="M${x} ${y - r} L${x + r * 0.3} ${y - r * 0.3} L${x + r} ${y} L${x + r * 0.3} ${y + r * 0.3} L${x} ${y + r} L${x - r * 0.3} ${y + r * 0.3} L${x - r} ${y} L${x - r * 0.3} ${y - r * 0.3} Z" fill="#fff6c2" ${S}/>`).join("")}</g>` },
+    { id: "uracrown", slot: "head", series: "tower", rarity: "SSR", name: "うら塔の おうかん",
+      draw: t => `<g class="fx-aura"><ellipse cx="60" cy="${t - 8}" rx="30" ry="16" fill="#b48cff" opacity=".35"/></g>
+        <path d="M38 ${t + 4} L34 ${t - 16} L45 ${t - 6} L52 ${t - 22} L60 ${t - 8} L68 ${t - 22} L75 ${t - 6} L86 ${t - 16} L82 ${t + 4} Z" fill="#3b2a6b" ${S}/>
+        <path d="M40 ${t + 1} L80 ${t + 1}" stroke="#ffe27a" stroke-width="2.6"/>
+        <circle cx="34" cy="${t - 17}" r="3" fill="#ffe27a" ${S}/><circle cx="52" cy="${t - 23}" r="3" fill="#ffe27a" ${S}/><circle cx="68" cy="${t - 23}" r="3" fill="#ffe27a" ${S}/><circle cx="86" cy="${t - 17}" r="3" fill="#ffe27a" ${S}/>
+        <path d="M60 ${t - 10} a5 5 0 1 0 4 7 a4 4 0 1 1 -4 -7 Z" fill="#ffe27a" ${S}/>
+        <circle cx="47" cy="${t - 3}" r="2.2" fill="#ff8fb4" ${S}/><circle cx="73" cy="${t - 3}" r="2.2" fill="#6cc3ff" ${S}/>` }
   ];
   /* ---------- 装備の ちから（どこでも効く） ----------
      stat: ステータスアップ（hp/atk/spd は 割合、def は ぼうぎょ に たす数）
@@ -509,6 +524,8 @@
     herocape:      { stat: { def: 5 },    special: { type: "guardUp", mult: 0.5, text: "まもるで うける ダメージが さらに はんぶん" } },
     skywings:      { stat: { hp: 0.06, atk: 0.06, spd: 0.06 }, special: { type: "regen", ratio: 0.02, text: "毎ターン HPを 2% かいふく" } },
     moonmask:      { stat: { spd: 0.10 }, special: { type: "dodge", chance: 0.12, text: "12%で こうげきを かわす" } },
+    galaxyaura:    { stat: { hp: 0.08, atk: 0.08 }, special: { type: "rage", threshold: 0.5, mult: 1.2, text: "HPが はんぶん いかで こうげき +20%" } },
+    uracrown:      { stat: { hp: 0.08, atk: 0.08, spd: 0.08 }, special: { type: "revive", ratio: 0.5, text: "1かいだけ たおれても HP 50% で ふっかつ" } },
     starwand:      { stat: { hp: 0.07, atk: 0.07, spd: 0.07 }, special: { type: "pierce", ratio: 0.2, text: "あいての ぼうぎょを 20% むしする" } },
     // SR（+5%）
     witch: { stat: { atk: 0.05 } }, cannon: { stat: { atk: 0.05 } }, onimask: { stat: { atk: 0.05 } }, fireaura: { stat: { atk: 0.05 } },
