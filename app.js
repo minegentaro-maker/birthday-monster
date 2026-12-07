@@ -1177,8 +1177,13 @@
      battleFx(ctx, "かいしん!", "skill")  … ctx の モンスターの 上に ラベルや 数字を とばす。
      つづけて よばれたら すこしずつ ずらして 出す（れんだ の 1発ずつ など） */
   let fxNext = 0;
+  let raidFxSink = null; // レイドの けいさん中は ここに ためて、あとで えんしゅつ する
   function battleFx(ctx, text, cls, opts){
-    if (raidLogSink || !battle || !battle.player || !ctx) return;
+    if (raidLogSink){
+      if (raidFxSink && ctx) raidFxSink.push({ who: ctx.uid || "boss", text, cls: cls || "" });
+      return;
+    }
+    if (!battle || !battle.player || !ctx) return;
     const side = ctx === battle.player ? "player" : ctx === battle.enemy ? "enemy" : null;
     if (!side) return;
     opts = opts || {};
@@ -3878,12 +3883,17 @@
   // 1ターン: ターンの はじめの 効果 → みんなが うごく → ボスが（予告どおりに）うごく
   function raidTurn(boss, B, alive, cmdOf, plan){
     const hpBefore = new Map([...alive, B].map(c => [c, c.hp]));
+    raidFxSink = [];
     [...alive, B].forEach(c => startOfTurn(c));
     alive.forEach(c => tryRevive(c));
+    const startFx = raidFxSink; raidFxSink = null;
     [...alive, B].forEach(c => { c.turnStartHp = Math.max(0, c.hp); });
     const live = alive.filter(c => c.hp > 0);
     B.lastActs = [];
     const events = B.events = [];   // えんしゅつ用（すばやい じゅんの みんな → さいごに ボス）
+    // ターンの はじめの かいふく・どく などは 数字が ずれないよう ラベルだけ だす（HPは もう はんえい ずみ）
+    const startLabels = startFx.filter(f => f.cls.includes("skill") || f.cls.includes("heal"));
+    if (startLabels.length) events.push({ t: "fxonly", fx: startLabels });
     if (!live.length) return;
     const cmds = {};
     live.forEach(c => {
@@ -3900,8 +3910,10 @@
         const label = c.charge ? "ためこうげき" : "こうげき";
         c.charge = 0;
         const before = B.hp;
+        raidFxSink = [];
         resolveAttack(c, B, mult, label, true, true, 0);
-        events.push({ t: "atk", uid: c.uid, dmg: Math.max(0, before - B.hp), big: mult > 1 });
+        events.push({ t: "atk", uid: c.uid, dmg: Math.max(0, before - B.hp), big: mult > 1, fx: raidFxSink });
+        raidFxSink = null;
       } else if (cmd === "charge"){
         c.charge = CHARGE_MULT + (hasSpecial(c, "chargeUp") ? c.special.add : 0);
         logMsg(`${c.mon.nickname} は ちからを ためた! (×${c.charge})`);
@@ -3917,8 +3929,11 @@
       if (c.hp <= 0) return;
       const guarded = cmds[c.uid] === "guard";
       const before = c.hp;
+      raidFxSink = [];
       resolveAttack(B, c, power, label, true, true, guarded ? GUARD_DAMAGE_MULT * (hasSpecial(c, "guardUp") ? c.special.mult : 1) : 0);
-      hits.push({ uid: c.uid, dmg: Math.max(0, before - c.hp), guarded });
+      // ボスへの はねかえし・プレイヤーの きあい など（ボスへの ダメージの 数字は のぞく）
+      hits.push({ uid: c.uid, dmg: Math.max(0, before - c.hp), guarded, fx: raidFxSink });
+      raidFxSink = null;
       hitBy.add(c.uid);
       if (!guarded && cmds[c.uid] === "charge" && c.charge){ c.charge = 0; logMsg(`${c.mon.nickname} の ためが くずれた…`); }
     };
@@ -4126,6 +4141,7 @@
     if (!el) return;
     const f = document.createElement("span");
     f.className = "raid-float " + (cls || "");
+    f.style.setProperty("--dy", (el.querySelectorAll(".raid-float").length * 22) + "px");
     f.textContent = text;
     el.appendChild(f);
     setTimeout(() => f.remove(), 1100);
@@ -4161,23 +4177,62 @@
       $("raidBossHpText").textContent = `${Math.max(0, hp)} / ${B.maxHp}`;
     };
     const art = $("raidBossArtB");
+    const fxEl = who => who === "boss" ? $("raidBossFx") : card(who);
+    // 個性・そうびの ラベル（skill / heal / miss）を じゅんに だす
+    const showLabels = async (list) => {
+      for (const f of (list || [])){
+        if (!/skill|heal|miss/.test(f.cls)) continue;
+        raidFloat(fxEl(f.who), f.text, "fx " + f.cls);
+        await wait(170);
+      }
+    };
     const hurt = (hits) => hits.forEach(h => {
       const el = card(h.uid);
-      raidReplay(el, "hurt");
-      raidFloat(el, h.guarded ? `-${h.dmg} まもった!` : `-${h.dmg}`, h.guarded ? "guarded" : "");
+      if (h.dmg > 0 || !(h.fx || []).some(f => f.cls.includes("miss"))){
+        raidReplay(el, "hurt");
+        raidFloat(el, h.guarded ? `-${h.dmg} まもった!` : `-${h.dmg}`, h.guarded ? "guarded" : "");
+      }
       const hp = Math.max(0, disp.get(h.uid) - h.dmg); disp.set(h.uid, hp); setMemHp(h.uid, hp);
     });
+    const afterHurt = async (hits) => {
+      for (const h of hits){
+        await showLabels(h.fx);
+        // はねかえし・ほのおの いき などで ボスが うけた ダメージ
+        for (const f of (h.fx || []).filter(f => f.who === "boss" && f.cls.includes("dmg"))){
+          raidReplay(art, "hit"); raidFloat($("raidBossFx"), "-" + f.text.replace(/[^0-9]/g, ""), "");
+          await wait(200);
+        }
+      }
+    };
     try{
       for (const ev of (B.events || [])){
         if (!raid) return;
-        if (ev.t === "atk"){
+        if (ev.t === "fxonly"){
+          await showLabels(ev.fx);
+          await wait(300);
+        } else if (ev.t === "atk"){
           raidReplay(card(ev.uid), "act-atk");
           sfx(ev.big ? "bigHit" : "attack");
-          await wait(260);
-          raidReplay(art, "hit");
-          raidFloat($("raidBossFx"), `-${ev.dmg}`, ev.big ? "big" : "");
+          const fx = ev.fx || [];
+          // じぶんの 個性（れんだ・かいしん など）を 先に
+          await showLabels(fx.filter(f => f.who !== "boss"));
+          await wait(160);
+          // ボスへの 1発ずつの ダメージ（れんだは 1発ずつ ゆれる）
+          const hitsOnBoss = fx.filter(f => f.who === "boss" && f.cls.includes("dmg"));
+          if (hitsOnBoss.length > 1){
+            for (const f of hitsOnBoss){
+              raidReplay(art, "hit"); sfx("hit");
+              raidFloat($("raidBossFx"), "-" + f.text.replace(/[^0-9]/g, ""), f.cls.includes("crit") ? "big" : "");
+              await wait(240);
+            }
+          } else {
+            raidReplay(art, "hit");
+            const crit = hitsOnBoss.some(f => f.cls.includes("crit"));
+            if (ev.dmg > 0 || !fx.some(f => f.cls.includes("miss"))) raidFloat($("raidBossFx"), `-${ev.dmg}`, ev.big || crit ? "big" : "");
+          }
+          await showLabels(fx.filter(f => f.who === "boss"));
           bossHp = Math.max(0, bossHp - ev.dmg); setBossHp(bossHp);
-          await wait(520);
+          await wait(460);
         } else if (ev.t === "charge"){
           raidReplay(card(ev.uid), "act-charge"); sfx("charge");
           raidFloat(card(ev.uid), "ためた!", "info");
@@ -4191,7 +4246,8 @@
           await wait(280);
           ev.hits.forEach(h => { const el = card(h.uid); if (el){ const bite = document.createElement("span"); bite.className = "raid-bite"; el.appendChild(bite); setTimeout(() => bite.remove(), 800); } });
           hurt(ev.hits);
-          await wait(800);
+          await afterHurt(ev.hits);
+          await wait(700);
         } else if (ev.t === "fire" || ev.t === "breath"){
           await wait(200);
           raidReplay(art, "roar");
@@ -4202,7 +4258,8 @@
           sfx(ev.t === "breath" ? "bigHit" : "hit");
           await wait(380);
           hurt(ev.hits);
-          await wait(ev.t === "breath" ? 1000 : 800);
+          await afterHurt(ev.hits);
+          await wait(ev.t === "breath" ? 900 : 700);
         } else if (ev.t === "bcharge"){
           raidReplay(art, "charging"); sfx("charge");
           raidFloat($("raidBossFx"), "ちからを ためている…", "info");

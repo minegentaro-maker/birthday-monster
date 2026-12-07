@@ -1580,3 +1580,13 @@ html, body, button, a, input, select, label, .mon-card, .pick{touch-action:manip
 @keyframes bfxPop{0%{opacity:0; scale:.4;} 12%{opacity:1; scale:1.15;} 22%{scale:1;} 80%{opacity:1;} 100%{opacity:0; margin-top:-14px;}}
 .bfx{top:calc(30% + var(--dy, 0px));}
 .bfx.skill{top:calc(2% + var(--dy, 0px));}
+
+/* レイド: 個性・そうびの はつどう */
+.raid-float{margin-top:var(--dy, 0px);}
+.raid-float.fx{font-family:var(--font-body); font-weight:900; -webkit-text-stroke:0; font-size:11px; color:var(--ink); background:#fff; border:2px solid var(--ink); border-radius:999px; padding:3px 8px; box-shadow:0 2px 0 var(--ink); animation-duration:1.5s;}
+.raid-boss-fx .raid-float.fx{font-size:13px;}
+.raid-float.fx.big{background:var(--lemon); font-size:12.5px;}
+.raid-float.fx.fire{background:#ffe1cc;}
+.raid-float.fx.poison{background:#efe0ff;}
+.raid-float.fx.heal{background:#d9fbea; color:#1d7a52;}
+.raid-float.fx.miss{background:#e3f2ff; color:#1f7fd1;}
