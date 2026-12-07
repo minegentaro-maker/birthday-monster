@@ -495,6 +495,28 @@
     showToast("たまごの じかんが 2分 ちぢんだ!");
     renderEggs();
   }
+  /* コインで たまごを かう: 1こ 100コイン・1日5こまで（まんたんの ときは かえない） */
+  const EGG_PRICE = 100, EGG_BUY_PER_DAY = 5;
+  function todayKey(){ const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; }
+  function eggsBoughtToday(){ return state.eggBuy && state.eggBuy.day === todayKey() ? state.eggBuy.n : 0; }
+  let eggBuyArmed = 0; // 1かいめの タップで「ほんとに?」→ 3びょう いないに もう1かい で かう
+  function buyEgg(){
+    refreshEggs();
+    const left = EGG_BUY_PER_DAY - eggsBoughtToday();
+    if (state.eggs >= EGG_MAX){ showToast("たまごは まんたんだよ"); return; }
+    if (left <= 0){ showToast("きょうは もう かえないよ（あした また 5こ）"); return; }
+    if ((state.coins || 0) < EGG_PRICE){ sfx("error"); showToast(`コインが たりないよ（${EGG_PRICE}コイン）`); return; }
+    if (Date.now() - eggBuyArmed > 3000){ eggBuyArmed = Date.now(); renderEggs(); setTimeout(renderEggs, 3100); return; }
+    eggBuyArmed = 0;
+    state.coins -= EGG_PRICE;
+    state.eggBuy = { day: todayKey(), n: eggsBoughtToday() + 1 };
+    state.eggs++;
+    if (state.eggs >= EGG_MAX) state.eggAt = Date.now();
+    saveData();
+    sfx("coin");
+    showToast("たまごを 1こ かった!");
+    renderEggs();
+  }
   function useEgg(){
     refreshEggs();
     if (state.eggs <= 0) return false;
@@ -523,6 +545,12 @@
     $("eggOrbs").classList.toggle("hidden", !orbs);
     $("eggOrbCount").textContent = orbs;
     $("btnUseOrb").disabled = state.eggs >= EGG_MAX;
+    const left = EGG_BUY_PER_DAY - eggsBoughtToday();
+    $("eggBuyInfo").innerHTML = `<b>コインで かう</b><small>1こ ${EGG_PRICE}コイン・きょう あと ${Math.max(0, left)}こ</small><small>もっている コイン ${state.coins || 0}</small>`;
+    const armed = Date.now() - eggBuyArmed <= 3000;
+    $("btnBuyEgg").disabled = state.eggs >= EGG_MAX || left <= 0 || (state.coins || 0) < EGG_PRICE;
+    $("btnBuyEgg").textContent = armed ? "ほんとに?" : "かう";
+    $("btnBuyEgg").classList.toggle("armed", armed);
     $("eggText").textContent = state.eggs >= EGG_MAX
       ? "たまご まんたん!"
       : `つぎのたまごまで ${fmtRemain(state.eggAt + EGG_INTERVAL_MS - Date.now())}`;
@@ -533,6 +561,7 @@
   }
   setInterval(()=>{ if ($("screen-create").classList.contains("active")) renderEggs(); }, 1000);
   $("btnUseOrb").addEventListener("click", useEggOrb);
+  $("btnBuyEgg").addEventListener("click", buyEgg);
 
   /* ---------- トースト ---------- */
   function showToast(msg){
@@ -2588,7 +2617,7 @@
   /* ---------- 効果音: ボタンの音とオン/オフ ---------- */
   /* 自動化対策: 指（マウス）で押したクリックだけを受けつけるボタン。
      コンソールやブックマークレットから button.click() で連打するようなプログラムを止める */
-  const HUMAN_ONLY = new Set(["btnTowerGo", "btnWildBattle", "btnBattleResult", "actAttack", "actCharge", "actGuard", "btnGacha", "btnGacha10", "btnGenerate"]);
+  const HUMAN_ONLY = new Set(["btnTowerGo", "btnWildBattle", "btnBattleResult", "actAttack", "actCharge", "actGuard", "btnGacha", "btnGacha10", "btnGenerate", "btnBuyEgg"]);
   document.addEventListener("click", e => {
     const b = e.target.closest && e.target.closest("button");
     if (b && HUMAN_ONLY.has(b.id) && (!e.isTrusted || botCheckOn)){ e.stopImmediatePropagation(); e.preventDefault(); }
@@ -3066,6 +3095,10 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-07-eggbuy", date: "2026/12/07", title: "コインで たまごが かえる",
+      items: [
+        { tag: "new", text: "「生み出す」画面で、たまごを 1こ 100コインで かえます（1日 5こまで。たまごが まんたんの ときは かえません）" }
+      ] },
     { id: "2026-12-05-fxpick", date: "2026/12/05", title: "そうびの とくべつな ちからを えらべる",
       items: [
         { tag: "fix", text: "とくべつな ちからを もつ そうびを 2つ いじょう きると、せなかの そうび（ふくろうのれい・ふしちょうのれい など）の ちからが でないことが ありました" },

@@ -1554,3 +1554,8 @@ html, body, button, a, input, select, label, .mon-card, .pick{touch-action:manip
 /* 個性名が ながくても さいごまで よめるように（2ぎょうまで おりかえす） */
 .fighter-indiv{white-space:normal; overflow:visible; text-overflow:clip; line-height:1.3; min-height:2.6em;}
 .news-tag.news-fix{background:#3fbf8f; color:#fff;}
+
+/* コインで たまごを かう */
+.egg-buy{background:#fff7d6;}
+.egg-buy .egg-orb-ic{display:grid; place-items:center;}
+#btnBuyEgg.armed{background:var(--pink); color:#fff;}
