@@ -699,11 +699,23 @@
     const a = f(), b = f();
     return SPECIAL_EGGS.find(s => s.h[0] === a && s.h[1] === b) || null;
   }
+  /* おなじ なまえ＋誕生日の 子は 1つの 端末で 1ぴきだけ（強い子の 量産を ふせぐ）
+     いちど 生み出したら、手放しても もう 生み出せない。state.bornKeys に ハッシュだけ のこす */
+  function bornKey(name, birthday){ return xmur3("born|" + name + "|" + birthday)(); }
+  function alreadyBorn(name, birthday){
+    const k = bornKey(name, birthday);
+    return (state.bornKeys || []).includes(k) || state.monsters.some(m => m.ownerName === name && m.birthday === birthday);
+  }
   $("btnGenerate").addEventListener("click", ()=>{
     const name = $("inputName").value.trim();
     const birthday = $("inputBirthday").value;
     if (!name || !birthday){
       showToast("なまえと誕生日を入力してね");
+      return;
+    }
+    if (alreadyBorn(name, birthday)){
+      sfx("error");
+      showToast("この なまえと 誕生日の 仲間は もう うまれているよ（1つの 端末で 1ぴきだけ）");
       return;
     }
     if (state.monsters.length >= FARM_MAX){
@@ -715,6 +727,8 @@
       showToast("たまごがないよ。たまるまで まってね");
       return;
     }
+    state.bornKeys = (state.bornKeys || []).concat(bornKey(name, birthday));
+    saveData();
     pendingMonster = generateMonster(name, birthday);
     pendingMonster.nickname = name;
     const special = specialEgg(name, birthday);
@@ -1138,7 +1152,7 @@
       logMsg(`${ctx.mon.nickname} は どくのダメージで ${dmg} うしなった!`);
       if (ctx.poison.growing) ctx.poison.ratio = Math.min(0.3, ctx.poison.ratio + 0.03);
       // うら塔 151かい〜: じょうたいいじょうは 2ターンで なおる
-      if (statusCureOn() && (ctx.poison.turns = (ctx.poison.turns || 0) + 1) >= STATUS_CURE_TURNS){
+      if (statusCureOn(ctx) && (ctx.poison.turns = (ctx.poison.turns || 0) + 1) >= STATUS_CURE_TURNS){
         ctx.poison = null;
         if (ctx.hp > 0) logMsg(`${ctx.mon.nickname} の どくが なおった!`);
       }
@@ -1147,7 +1161,7 @@
       const dmg = Math.round(ctx.maxHp * ctx.burn);
       ctx.hp -= dmg;
       logMsg(`${ctx.mon.nickname} は やけどで ${dmg} うしなった!`);
-      if (statusCureOn() && (ctx.burnTurns = (ctx.burnTurns || 0) + 1) >= STATUS_CURE_TURNS){
+      if (statusCureOn(ctx) && (ctx.burnTurns = (ctx.burnTurns || 0) + 1) >= STATUS_CURE_TURNS){
         ctx.burn = 0; ctx.burnTurns = 0;
         if (ctx.hp > 0) logMsg(`${ctx.mon.nickname} の やけどが なおった!`);
       }
@@ -3106,9 +3120,14 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
-    { id: "2026-12-07-urastatus", date: "2026/12/07", title: "うら塔 151かいからの ルール",
+    { id: "2026-12-07-born1", date: "2026/12/07", title: "おなじ 仲間は 1ぴきだけ",
       items: [
-        { tag: "rule", text: "うら塔の 151〜200かいでは、どく・もうどく・やけどが 2ターンで なおります（てきも みかたも）" }
+        { tag: "rule", text: "おなじ なまえと 誕生日の 仲間は、1つの 端末で 1ぴきだけ 生み出せます（手放しても もう一度は 生み出せません）。いま 牧場に いる子は そのままです" },
+        { tag: "rule", text: "塔の ボスの階・3たいせんの 階では、おなじ なまえと 誕生日の 子を チームに 2ひき いじょう いれられません" }
+      ] },
+    { id: "2026-12-07-urastatus2", date: "2026/12/07", title: "うら塔 151かいからの ルール",
+      items: [
+        { tag: "rule", text: "うら塔の 151〜200かいでは、てきの どく・もうどく・やけどが 2ターンで なおります。みかたは なおらないので 気をつけて!" }
       ] },
     { id: "2026-12-07-ura200", date: "2026/12/07", title: "うら塔が 200かいまで のびた!",
       items: [
@@ -3309,10 +3328,10 @@
     if (isBossFloor(f) && URA_FIELDS[i].id === "dokunuma") i = (i + 1) % n;
     return URA_FIELDS[i];
   }
-  // うら塔 151かい〜: どく・もうどく・やけどは 2ターン（ダメージ 2かい）で なおる（てきも みかたも）
+  // うら塔 151かい〜: てきの どく・もうどく・やけどは 2ターン（ダメージ 2かい）で なおる（みかたは なおらない＝高なんいど）
   const STATUS_CURE_TURNS = 2;
-  const STATUS_CURE_TEXT = "どく・やけどは 2ターンで なおる";
-  function statusCureOn(){ return !!(battle && battle.tower && battle.tower.floor > URA_MID); }
+  const STATUS_CURE_TEXT = "てきの どく・やけどは 2ターンで なおる";
+  function statusCureOn(ctx){ return !!(battle && battle.tower && battle.tower.floor > URA_MID && ctx === battle.enemy); }
   function fieldIs(id){ return !!(battle && battle.tower && battle.tower.field === id); }
   const TOWER_STD = { hp: 500, atk: 250, spd: 250, defPct: 25 }; // ふつうの子（素のステータスの まんなか）
   const TOWER_ITEMS = { 20: "herobandana", 50: "herocape", 100: "skywings", 125: "moonmask", 150: "starwand", 175: "galaxyaura", 200: "uracrown" };
@@ -3405,6 +3424,12 @@
   function towerEligible(f){ const r = towerRule(f); return state.monsters.filter(m => !r || r.ok(m)); }
   // ボスは いる数だけでも よい。3たいせんは かならず 3びき
   function towerTeamNeed(f){ return towerFloorType(f) === "team3" ? TOWER_TEAM_SIZE : Math.min(TOWER_TEAM_SIZE, towerEligible(f).length); }
+  // おなじ なまえ＋誕生日の 子（＝おなじ キャラ）は チームに 1ぴきだけ
+  function charKey(m){ return m.ownerName != null && m.birthday ? m.ownerName + "|" + m.birthday : "id|" + m.id; }
+  function sameCharInTeam(m){
+    const k = charKey(m);
+    return towerTeam.some(id => id !== m.id && (state.monsters.find(x => x.id === id) || {}).ownerName != null && charKey(state.monsters.find(x => x.id === id)) === k);
+  }
   function renderTowerPicker(){
     const f = towerFloor, boss = isTeamFloor(f), rule = towerRule(f), team3 = towerFloorType(f) === "team3";
     const list = favoritesFirst(state.monsters);
@@ -3415,13 +3440,14 @@
     $("towerPickLabel").textContent = team3 ? "3たいせん! ちがう子を 3びき えらんでね（えらんだ じゅんに 1たい1で たたかうよ）"
       : boss ? `ボスの かいは 3びき チーム! ちがう子を ${need}ひき えらんでね（えらんだ じゅんに たたかうよ）` : "たたかう仲間を えらんでね";
     $("towerPicker").innerHTML = list.map(m => {
-      const ok = okIds.has(m.id);
       const order = towerTeam.indexOf(m.id);
+      const dup = boss && order < 0 && sameCharInTeam(m);
+      const ok = okIds.has(m.id) && !dup;
       const on = boss ? order >= 0 : m.id === selectedId;
       return `<button type="button" class="pick${on ? " on" : ""}${ok ? "" : " ng"}" data-id="${m.id}" ${ok ? "" : "disabled"} aria-pressed="${on}">
         ${boss && order >= 0 ? `<span class="pick-order">${order + 1}</span>` : ""}${isFavorite(m) ? `<span class="fav-badge small">${HEART_SVG}</span>` : ""}
         ${renderMonsterSvg(m, 56)}<span class="pick-name">${escapeHtml(m.nickname)}</span>
-        <span class="pick-lv">${towerLevelCap(f) && m.level > towerLevelCap(f) ? `Lv.${m.level}→<b>${towerLevelCap(f)}</b>` : `Lv.${m.level}`}</span>${ok ? "" : `<span class="pick-ng">${rule ? rule.why : ""}</span>`}</button>`;
+        <span class="pick-lv">${towerLevelCap(f) && m.level > towerLevelCap(f) ? `Lv.${m.level}→<b>${towerLevelCap(f)}</b>` : `Lv.${m.level}`}</span>${ok ? "" : `<span class="pick-ng">${dup ? "おなじ子が もう チームに いる" : rule ? rule.why : ""}</span>`}</button>`;
     }).join("");
     const ready = boss ? (need > 0 && okIds.size >= need && towerTeam.length >= need) : okIds.has(selectedId);
     $("btnTowerGo").disabled = !ready;
@@ -3435,7 +3461,9 @@
     const id = b.dataset.id;
     if (isTeamFloor(towerFloor)){
       const i = towerTeam.indexOf(id);
+      const mon = state.monsters.find(x => x.id === id);
       if (i >= 0) towerTeam.splice(i, 1);
+      else if (mon && sameCharInTeam(mon)) showToast("おなじ子は チームに 1ぴきだけ だよ");
       else if (towerTeam.length < TOWER_TEAM_SIZE) towerTeam.push(id);
       else showToast("3びき まで だよ（はずしたい子を もう一度 タップ）");
     } else {
@@ -3610,6 +3638,8 @@
   $("btnTowerBack").addEventListener("click", () => showScreen("screen-battlemenu"));
   $("btnTowerGo").addEventListener("click", () => {
     const team = isTeamFloor(towerFloor) ? towerTeam.slice() : [selectedId];
+    const keys = team.map(id => charKey(state.monsters.find(x => x.id === id) || { id }));
+    if (new Set(keys).size !== keys.length){ showToast("おなじ子は チームに 1ぴきだけ だよ"); return; }
     if (!team.length || !team[0]){ showToast("たたかう仲間を えらんでね"); return; }
     startBattle(null, towerFloor, team);
     showScreen("screen-battle");
