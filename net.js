@@ -42,10 +42,13 @@
   function describeUser(user){
     if (!user) return null;
     const google = (user.providerData || []).find(p => p.providerId === "google.com");
+    const pass = (user.providerData || []).find(p => p.providerId === "password");
     return {
       uid: user.uid,
       isAnonymous: user.isAnonymous,
-      name: google ? (google.displayName || "Google アカウント") : null
+      google: !!google,
+      transfer: pass ? transferCodeOf(pass.email || user.email) : null,
+      name: google ? (google.displayName || "Google アカウント") : (pass ? "ひきつぎコード" : null)
     };
   }
   // 匿名アカウントに Google をつなげる（データはそのまま引き継がれる）。
@@ -67,6 +70,47 @@
       }
       throw err;
     }
+  }
+  /* ひきつぎコード（Google が ない 人むけ）: コード8もじ＋パスワード8けた。
+     Firebase の メール/パスワード ログインを つかう（メールは とどかない ダミーの アドレス）。
+     コンソールで「メール/パスワード」を 有効に しておく ひつようが ある */
+  const TRANSFER_DOMAIN = "hikitsugi.example.com";
+  const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  function transferCodeOf(email){ return email && email.endsWith("@" + TRANSFER_DOMAIN) ? email.split("@")[0].toUpperCase() : null; }
+  function randomTransferCode(){ let c = ""; for (let i = 0; i < 8; i++) c += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]; return c; }
+  function randomPass(){ let p = ""; for (let i = 0; i < 8; i++) p += Math.floor(Math.random() * 10); return p; }
+  async function makeTransferCode(){
+    const user = auth.currentUser;
+    if (!user) throw new Error("つながって いないよ");
+    const pass = randomPass();
+    const existing = (user.providerData || []).find(p => p.providerId === "password");
+    if (existing){
+      await user.updatePassword(pass); // つくりなおし（コードは おなじ、パスワードだけ かわる）
+      return { code: transferCodeOf(existing.email || user.email), pass };
+    }
+    for (let attempt = 0; attempt < 5; attempt++){
+      const code = randomTransferCode();
+      const cred = firebase.auth.EmailAuthProvider.credential(code.toLowerCase() + "@" + TRANSFER_DOMAIN, pass);
+      try{ await user.linkWithCredential(cred); return { code, pass }; }
+      catch(err){ if (err && err.code === "auth/email-already-in-use") continue; throw err; }
+    }
+    throw new Error("コードを つくれなかったよ");
+  }
+  async function signInWithTransfer(code, pass){
+    code = String(code || "").replace(/[^0-9A-Za-z]/g, "").toLowerCase();
+    await auth.signInWithEmailAndPassword(code + "@" + TRANSFER_DOMAIN, String(pass || "").trim());
+    return describeUser(auth.currentUser);
+  }
+  /* じぶんの データを けす: クラウドの セーブ・フレンド関係を けし、プロフィールは からっぽに する */
+  async function deleteMyData(){
+    const user = auth.currentUser;
+    if (!user) return;
+    const uid = user.uid;
+    const fs = await db.collection("friendships").where("users", "array-contains", uid).get();
+    await Promise.all(fs.docs.map(d => d.ref.delete().catch(() => {})));
+    await profileRef(uid).set({ name: "", fav: null, tower: null, titles: [], showRank: false }, { merge: true }).catch(() => {});
+    await db.collection("users").doc(uid).delete().catch(() => {});
+    try{ await user.delete(); }catch(err){ await auth.signOut(); }
   }
   async function signOut(){
     await auth.signOut(); // onAuthStateChanged が匿名で入り直す
@@ -364,7 +408,7 @@
   window.BMNet = {
     onAuth(fn){ authListeners.push(fn); if (currentUser) fn(currentUser); },
     get user(){ return describeUser(auth.currentUser); },
-    signInWithGoogle, signOut,
+    signInWithGoogle, signOut, makeTransferCode, signInWithTransfer, deleteMyData,
     loadCloud, saveCloud,
     createRoom, joinRoom, getRoom, watchRoom, submitMove, finishRoom, requestRematch, startRematch, endRoom,
     ensureProfile, updateProfile, getProfile, findByCode, topTower, get uid(){ return myUid(); },

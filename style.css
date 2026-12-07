@@ -1627,3 +1627,27 @@ html, body, button, a, input, select, label, .mon-card, .pick{touch-action:manip
 .set-toggle{min-width:64px; background:#e3dcf3; color:var(--ink-soft);}
 .set-toggle.on{background:var(--mint); color:var(--ink);}
 #settingsModal .btn-main{margin-top:12px;}
+
+/* データを まもる・プライバシー */
+.set-data{border-bottom:2px dashed #e3dcf3; padding-bottom:10px;}
+.set-data-status{margin:6px 0; padding:6px 10px; border-radius:12px; background:#fff1e0; font-weight:900; font-size:12.5px; color:#b85c00;}
+.set-data-status.ok{background:#dcf7ea; color:#1d7a52;}
+.set-btns{display:flex; flex-wrap:wrap; gap:6px;}
+.transfer-show{margin-top:8px; padding:10px; border:2.5px solid var(--ink); border-radius:14px; background:var(--lemon);}
+.transfer-show p{margin:0 0 6px; font-size:12px; font-weight:900;}
+.transfer-kv{display:flex; justify-content:space-between; align-items:center; padding:3px 0;}
+.transfer-kv span{font-size:12px; font-weight:900; color:var(--ink-soft);}
+.transfer-kv b{font-family:var(--font-display); font-weight:400; font-size:24px; letter-spacing:2px;}
+.transfer-input{display:flex; flex-direction:column; gap:6px; margin-top:8px;}
+.transfer-input small{font-size:11px; color:var(--ink-soft); font-weight:700;}
+.chip-btn.danger{background:#ffdbe2; color:#c2304a;}
+.privacy-card{max-width:420px; text-align:left;}
+.privacy-card h3{margin:12px 0 4px; font-size:14px;}
+.privacy-card p, .privacy-card li{font-size:13px; line-height:1.6; font-weight:700;}
+.privacy-card ul{margin:0; padding-left:18px;}
+.privacy-warn{background:#ffe8ec; border-radius:12px; padding:8px 10px;}
+.protect-nag{margin:0 0 12px; padding:12px 14px; border:2.5px solid var(--ink); border-radius:18px; background:#fff1e0; box-shadow:var(--pop-sm); display:flex; flex-direction:column; gap:4px;}
+.protect-nag b{font-family:var(--font-display); font-weight:400; font-size:16px;}
+.protect-nag span{font-size:12px; font-weight:700; line-height:1.5;}
+.protect-btns{display:flex; gap:6px; margin-top:4px;}
+nav.tabs button{font-size:10.5px; padding:6px 2px;}

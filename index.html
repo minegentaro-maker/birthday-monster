@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f1ecff">
 <title>バースデーモンスター</title>
 <!-- ホーム画面に追加したときのアイコンと名前 -->
-<link rel="manifest" href="manifest.json?v=202612071746">
+<link rel="manifest" href="manifest.json?v=202612071824">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612071746">
+<link rel="stylesheet" href="style.css?v=202612071824">
 </head>
 <body>
 <div id="app">
@@ -125,6 +125,11 @@
 
     <!-- ホーム（コレクション）画面 -->
     <section class="screen" id="screen-home">
+      <div class="protect-nag hidden" id="protectNag">
+        <b>データを まもろう!</b>
+        <span>このままだと ブラウザの データが きえたとき 牧場も きえちゃうよ。Google で ログインして まもっておこう</span>
+        <div class="protect-btns"><button type="button" class="chip-btn ok" id="btnProtectGo">まもる</button><button type="button" class="chip-btn" id="btnProtectLater">あとで</button></div>
+      </div>
       <div class="card book">
         <div class="book-head">
           <h2 class="card-title">なかまのシール帳</h2>
@@ -196,10 +201,6 @@
         <button class="mode-btn mode-online" id="btnOnline"><b>オンラインで たいせん</b><span>あいことばで ともだちと たたかう（Lv.50ルール）</span><svg class="mode-ic" viewBox="0 0 64 64" aria-hidden="true"><g stroke="#43305e" stroke-width="2.6" stroke-linejoin="round" fill="none">
   <circle cx="32" cy="32" r="24" fill="#d7efff"/><ellipse cx="32" cy="32" rx="10" ry="24"/><path d="M8 32 L56 32 M12 20 L52 20 M12 44 L52 44"/></g>
   <path d="M44 6 l3 6 l6 3 l-6 3 l-3 6 l-3 -6 l-6 -3 l6 -3 Z" fill="#ffd84a" stroke="#43305e" stroke-width="2"/></svg></button>
-        <button class="mode-btn mode-friend" id="btnFriends"><b>フレンド</b><span>フレンドコードで なかよくなって、たいせんに さそおう</span><svg class="mode-ic" viewBox="0 0 64 64" aria-hidden="true"><g stroke="#43305e" stroke-width="2.6" stroke-linejoin="round">
-  <circle cx="22" cy="22" r="9" fill="#ffb3cc"/><path d="M6 54 Q6 34 22 34 Q38 34 38 54 Z" fill="#ffb3cc"/>
-  <circle cx="44" cy="24" r="8" fill="#a9d8ff"/><path d="M30 54 Q30 36 44 36 Q58 36 58 54 Z" fill="#a9d8ff"/></g>
-  <path d="M32 10 Q32 5 36 5 Q39 5 39 9 Q39 5 42 5 Q46 5 46 10 Q46 15 39 19 Q32 15 32 10 Z" fill="#ff6f9f" stroke="#43305e" stroke-width="2"/></svg><i class="mode-badge hidden" id="friendBadge"></i></button>
         <button class="mode-btn mode-own" id="btnBattleVsOwn"><b>なかま どうしで たたかう</b><span>牧場の 仲間と ちからだめし</span><svg class="mode-ic" viewBox="0 0 64 64" aria-hidden="true"><g stroke="#43305e" stroke-width="2.6" stroke-linejoin="round">
   <circle cx="18" cy="38" r="13" fill="#ffd84a"/><circle cx="46" cy="38" r="13" fill="#cdbcff"/>
   <path d="M28 14 L32 22 L36 14 L32 8 Z" fill="#ff6f9f"/></g>
@@ -308,7 +309,7 @@
       <div class="card">
         <div class="book-head">
           <h2 class="card-title">フレンド</h2>
-          <button type="button" class="btn-text friends-back" id="btnFriendsBack">もどる</button>
+
         </div>
         <div class="my-profile">
           <div class="my-profile-row">
@@ -516,7 +517,56 @@
         <span class="set-label">ランキング・フレンドに でる 子</span>
         <div class="picker" id="rankMonPicker"></div>
       </div>
+      <div class="set-block set-data" id="setDataBox">
+        <span class="set-label">データを まもる<small>ブラウザの データを けしたり、スマホを かえたりしても もどせるように しておこう</small></span>
+        <p class="set-data-status" id="setDataStatus"></p>
+        <div class="set-btns">
+          <button type="button" class="chip-btn ok" id="btnSetGoogle">Googleで まもる</button>
+          <button type="button" class="chip-btn" id="btnMakeCode">ひきつぎコードを つくる</button>
+          <button type="button" class="chip-btn" id="btnUseCode">ひきつぎコードで もどす</button>
+        </div>
+        <div class="transfer-show hidden" id="transferShow">
+          <p>この 2つを スクショか メモで のこしてね（パスワードは もう 見られないよ）</p>
+          <div class="transfer-kv"><span>コード</span><b id="transferCode"></b></div>
+          <div class="transfer-kv"><span>パスワード</span><b id="transferPass"></b></div>
+        </div>
+        <div class="transfer-input hidden" id="transferInput">
+          <input type="text" id="inputTransferCode" maxlength="9" placeholder="コード（8もじ）" autocomplete="off" autocapitalize="characters">
+          <input type="text" id="inputTransferPass" maxlength="8" inputmode="numeric" placeholder="パスワード（8けた）" autocomplete="off">
+          <button type="button" class="chip-btn ok" id="btnUseCodeGo">この コードで もどす</button>
+          <small>いまの 端末の 牧場と クラウドの 牧場の どちらを つかうか きかれるよ</small>
+        </div>
+      </div>
+      <div class="set-row">
+        <span class="set-label">プライバシーについて</span>
+        <button type="button" class="chip-btn" id="btnPrivacy">みる</button>
+      </div>
+      <div class="set-row">
+        <span class="set-label">データを ぜんぶ けす<small>クラウドの ほぞん・フレンド・ランキングも きえるよ</small></span>
+        <button type="button" class="chip-btn danger" id="btnWipe">けす</button>
+      </div>
       <button class="btn-main" id="btnSettingsClose">とじる</button>
+    </div>
+  </div>
+
+  <div id="privacyModal" class="modal-overlay hidden">
+    <div class="modal-card privacy-card" role="dialog" aria-modal="true" aria-labelledby="privacyTitle">
+      <button class="modal-close" id="closePrivacy" aria-label="とじる">×</button>
+      <h2 class="card-title center" id="privacyTitle">プライバシーについて</h2>
+      <h3>どこに ほぞん される?</h3>
+      <p>牧場の データは、この 端末と、あなた せんようの クラウド（Google の Firebase）に ほぞん されます。クラウドの データを 見られるのは あなただけです。</p>
+      <h3>なまえと 誕生日</h3>
+      <p>仲間を うむ ときに いれた なまえと 誕生日は、あなたの ほぞんデータの 中だけに あります。たいせんの あいてや フレンドには おくりません。</p>
+      <h3>ほかの 人に 見えるもの</h3>
+      <ul>
+        <li><b>フレンド</b>：プレイヤーめい・ランキングに でる 子・塔の きろく・しょうごう</li>
+        <li><b>みんなの ランキング</b>（せっていで オンに した ときだけ）：おなじもの</li>
+        <li><b>たいせん・レイドの あいて</b>：プレイヤーめい（レイド）と、たたかう 仲間の 見た目・つよさ</li>
+      </ul>
+      <p class="privacy-warn">プレイヤーめいに <b>ほんとうの なまえ（フルネーム）や 学校・すんでいる ところ</b>は つかわないでね。</p>
+      <h3>データを まもる・けす</h3>
+      <p>せっていの「データを まもる」で Google に つないでおくと、スマホを かえても もどせます。「データを ぜんぶ けす」で、クラウドの データも ふくめて けせます。</p>
+      <button class="btn-main" id="btnPrivacyClose">とじる</button>
     </div>
   </div>
 
@@ -728,7 +778,11 @@
     <button data-screen="screen-battle" class="tabbtn" id="tabBattle">
       <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3l9 9-2 2-9-9V3zM20 3h2v2l-7.5 7.5-2-2zM6.5 15.5l2 2-3 3-2-2zM17.5 15.5l3 3-2 2-3-3zM8 14l2 2M16 14l-2 2"/></svg>
       バトル
-      <i class="tab-badge hidden" id="tabBattleBadge"></i>
+    </button>
+    <button data-screen="screen-friends" class="tabbtn" id="tabFriend">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.5" cy="8" r="3.2"/><path d="M2.5 19.5q0-6 6-6t6 6z"/><circle cx="16.5" cy="9" r="2.7"/><path d="M14.6 13.9q1-.4 1.9-.4 5 0 5 6h-5.3"/></svg>
+      フレンド
+      <i class="tab-badge hidden" id="tabFriendBadge"></i>
     </button>
     <button data-screen="screen-gacha" class="tabbtn">
       <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18" stroke-width="2.2"/><circle cx="12" cy="12" r="2.6" fill="#fff"/></svg>
@@ -742,9 +796,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <!-- ?v= はキャッシュ対策のバージョン番号。公開前に `node tools/bump-version.js` で、ここと version.json をまとめて上げる -->
-<script src="net.js?v=202612071746"></script>
-<script src="sound.js?v=202612071746"></script>
-<script src="outfits.js?v=202612071746"></script>
-<script src="app.js?v=202612071746"></script>
+<script src="net.js?v=202612071824"></script>
+<script src="sound.js?v=202612071824"></script>
+<script src="outfits.js?v=202612071824"></script>
+<script src="app.js?v=202612071824"></script>
 </body>
 </html>

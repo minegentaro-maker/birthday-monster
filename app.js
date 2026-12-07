@@ -402,7 +402,9 @@
       return raw ? normalizeState(JSON.parse(raw)) : freshState();
     }catch(e){ return freshState(); }
   }
+  let dataWiped = false; // 「データを ぜんぶ けす」の あとは もう ほぞんしない
   function saveData(){
+    if (dataWiped) return;
     state.savedAt = Date.now();
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     scheduleCloudSave();
@@ -421,7 +423,7 @@
   }
   function flushCloudSave(){
     clearTimeout(cloudTimer);
-    if (!window.BMNet || !cloudReady) return;
+    if (!window.BMNet || !cloudReady || dataWiped) return;
     BMNet.saveCloud(JSON.stringify(state), state.savedAt).catch(err => console.warn("[cloud] save failed", err));
   }
 
@@ -579,7 +581,8 @@
   function showScreen(id){
     document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
     $(id).classList.add("active");
-    const tabOf = {"screen-reveal":"screen-create", "screen-battlemenu":"screen-battle", "screen-friends":"screen-battle", "screen-tower":"screen-battle", "screen-raid":"screen-battle"};
+    const tabOf = {"screen-reveal":"screen-create", "screen-battlemenu":"screen-battle", "screen-tower":"screen-battle", "screen-raid":"screen-battle"};
+    if (id === "screen-home") renderProtectNag();
     document.querySelectorAll(".tabbtn").forEach(b=>b.classList.toggle("active", b.dataset.screen===(tabOf[id] || id)));
     if (id === "screen-battlemenu") renderBattleMenu();
     if (id === "screen-friends") openFriendsScreen();
@@ -601,6 +604,7 @@
         showScreen(battle && !battle.over ? "screen-battle" : "screen-battlemenu");
         return;
       }
+      if (btn.dataset.screen === "screen-friends" && !state.playerName){ openNameModal(false, true); return; }
       showScreen(btn.dataset.screen);
     });
   });
@@ -2313,12 +2317,27 @@
       $("btnGoogleLogin").classList.remove("hidden");
       $("btnLogout").classList.add("hidden");
     } else {
-      $("accountStatus").textContent = `${u.name} でログイン中`;
-      $("accountNote").textContent = "牧場はクラウドに保存されています。どの端末でも同じGoogleでログインすれば続きから遊べるよ";
+      $("accountStatus").textContent = u.google ? `${u.name} でログイン中` : `ひきつぎコード ${u.transfer || ""} で ほぞん中`;
+      $("accountNote").textContent = u.google ? "牧場はクラウドに保存されています。どの端末でも同じGoogleでログインすれば続きから遊べるよ"
+        : "牧場はクラウドに保存されています。ほかの端末では ひきつぎコードと パスワードで もどせるよ";
       $("btnGoogleLogin").classList.add("hidden");
       $("btnLogout").classList.remove("hidden");
     }
   }
+
+  /* データを まもろう: まだ Google・ひきつぎコードで まもって いない 人に、仲間が 3びき いじょう できたら 1日1かい あんない */
+  function renderProtectNag(){
+    const el = $("protectNag");
+    if (!el) return;
+    const u = window.BMNet && BMNet.user;
+    const d = new Date(), today = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+    const show = !!(u && u.isAnonymous && !u.transfer && state.monsters.length >= 3 && state.protectNagDay !== today);
+    el.classList.toggle("hidden", !show);
+  }
+  $("btnProtectGo").addEventListener("click", () => { openSettings(); setTimeout(() => $("setDataBox").scrollIntoView({ block: "center" }), 100); });
+  $("btnProtectLater").addEventListener("click", () => {
+    const d = new Date(); state.protectNagDay = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; saveData(); renderProtectNag();
+  });
 
   // ログインしたら、クラウドのデータと端末のデータを突き合わせる
   async function syncWithCloud(user){
@@ -2347,6 +2366,7 @@
     saveData();
     flushCloudSave();
     renderAccount();
+    renderProtectNag();
   }
   function applyState(next){
     state = next;
@@ -2945,7 +2965,74 @@
       ${isFavorite(m) ? `<span class="fav-badge small">${HEART_SVG}</span>` : ""}${renderMonsterSvg(m, 56)}<span class="pick-name">${escapeHtml(m.nickname)}</span></button>`).join("")
       || `<p class="mini">まだ 仲間が いないよ</p>`;
   }
-  function openSettings(){ renderSettings(); $("settingsModal").classList.remove("hidden"); }
+  function protectState(){
+    const u = window.BMNet && BMNet.user;
+    if (!u) return { ok: false, text: window.BMNet ? "つないでいます…" : "オフライン（この端末だけ）" };
+    if (u.isAnonymous && !u.transfer) return { ok: false, text: "まだ まもられて いないよ（この端末の ブラウザだけ）。Google で まもっておこう" };
+    if (u.google) return { ok: true, text: `Google（${u.name}）で まもられて いるよ` };
+    if (u.transfer) return { ok: true, text: `ひきつぎコード ${u.transfer} で まもられて いるよ` };
+    return { ok: false, text: "まだ まもられて いないよ（この端末の ブラウザだけ）" };
+  }
+  const TRANSFER_ENABLED = false; // ひきつぎコード（いまは つかわない。true に すると ボタンが でる。コンソールで メール/パスワードを 有効に すること）
+  function renderDataBox(){
+    const st = protectState(), u = window.BMNet && BMNet.user;
+    $("setDataStatus").textContent = st.text;
+    $("setDataStatus").classList.toggle("ok", st.ok);
+    $("btnSetGoogle").classList.toggle("hidden", !u || !!u.google);
+    $("btnMakeCode").classList.toggle("hidden", !u || !TRANSFER_ENABLED);
+    $("btnMakeCode").textContent = u && u.transfer ? "パスワードを つくりなおす" : "ひきつぎコードを つくる";
+    $("btnUseCode").classList.toggle("hidden", !window.BMNet || !TRANSFER_ENABLED);
+    $("btnWipe").classList.toggle("hidden", !window.BMNet);
+  }
+  function openSettings(){ renderSettings(); renderDataBox(); $("transferShow").classList.add("hidden"); $("transferInput").classList.add("hidden"); $("settingsModal").classList.remove("hidden"); }
+  $("btnSetGoogle").addEventListener("click", () => { closeSettings(); $("btnGoogleLogin").click(); });
+  $("btnMakeCode").addEventListener("click", async () => {
+    const u = BMNet.user;
+    if (u && u.transfer && !confirm("パスワードを あたらしく します。まえの パスワードは つかえなく なるよ。いい?")) return;
+    $("btnMakeCode").disabled = true;
+    try{
+      const r = await BMNet.makeTransferCode();
+      $("transferCode").textContent = r.code;
+      $("transferPass").textContent = r.pass;
+      $("transferShow").classList.remove("hidden");
+      flushCloudSave();
+      renderDataBox(); renderAccount();
+    }catch(err){
+      console.warn(err);
+      showToast(err && err.code === "auth/requires-recent-login" ? "あんぜんの ため、ひきつぎコードで もう一度 ログインしてから つくりなおしてね"
+        : err && err.code === "auth/operation-not-allowed" ? "いまは つかえないよ（うんえいの せっていまち）" : "つくれなかったよ");
+    }finally{ $("btnMakeCode").disabled = false; }
+  });
+  $("btnUseCode").addEventListener("click", () => { $("transferInput").classList.toggle("hidden"); });
+  $("btnUseCodeGo").addEventListener("click", async () => {
+    const code = $("inputTransferCode").value, pass = $("inputTransferPass").value;
+    if (code.replace(/[^0-9A-Za-z]/g, "").length !== 8 || !pass.trim()){ showToast("コード8もじと パスワードを いれてね"); return; }
+    $("btnUseCodeGo").disabled = true;
+    try{
+      flushCloudSave();
+      await BMNet.signInWithTransfer(code, pass);
+      closeSettings();
+      showToast("ひきつぎコードで ログインしたよ!"); // あとは onAuth → syncWithCloud が クラウドの 牧場を よむ
+    }catch(err){
+      console.warn(err);
+      showToast("コードか パスワードが ちがうみたい");
+    }finally{ $("btnUseCodeGo").disabled = false; }
+  });
+  $("btnPrivacy").addEventListener("click", () => $("privacyModal").classList.remove("hidden"));
+  ["closePrivacy", "btnPrivacyClose"].forEach(id => $(id).addEventListener("click", () => $("privacyModal").classList.add("hidden")));
+  $("btnWipe").addEventListener("click", async () => {
+    if (!confirm("ほんとうに データを ぜんぶ けしますか?\n牧場の 仲間・コイン・いしょう・フレンド・ランキングの きろくが きえて、もとに もどせません")) return;
+    if (!confirm("さいごの かくにん: けしたら もどせないよ。ほんとうに けす?")) return;
+    $("btnWipe").disabled = true;
+    dataWiped = true; cloudReady = false; clearTimeout(cloudTimer); // けしている あいだに ほぞんが はしらない ように
+    try{
+      await BMNet.deleteMyData();
+    }catch(err){ console.warn(err); }
+    dataWiped = true; cloudReady = false; clearTimeout(cloudTimer);
+    localStorage.removeItem(STORAGE_KEY);
+    alert("データを けしました。さいしょから はじまります");
+    location.reload();
+  });
   function closeSettings(){ $("settingsModal").classList.add("hidden"); }
   $("btnSettings").addEventListener("click", openSettings);
   $("closeSettings").addEventListener("click", closeSettings);
@@ -3120,7 +3207,7 @@
     const friends = friendLinks.filter(l => l.status === "accepted");
     const invites = activeInvites();
     const n = incoming.length + invites.length;
-    ["tabBattleBadge", "friendBadge"].forEach(id => { $(id).textContent = n; $(id).classList.toggle("hidden", !n); });
+    ["tabFriendBadge"].forEach(id => { $(id).textContent = n; $(id).classList.toggle("hidden", !n); });
     updateInviteBar(invites);
     if (!$("screen-friends").classList.contains("active")) return;
 
@@ -3169,11 +3256,7 @@
     renderFriends();
   }
 
-  $("btnFriends").addEventListener("click", () => {
-    if (!state.playerName){ openNameModal(false, true); return; }
-    showScreen("screen-friends");
-  });
-  $("btnFriendsBack").addEventListener("click", () => showScreen("screen-battlemenu"));
+
   $("btnCopyCode").addEventListener("click", () => {
     if (!myProfile) return;
     const code = myProfile.code;
@@ -3378,6 +3461,12 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-07-privacy", date: "2026/12/07", title: "フレンドの タブ・データを まもる",
+      items: [
+        { tag: "new", text: "「フレンド」が 下の タブ（バトルの よこ）に なりました" },
+        { tag: "new", text: "せっていの「データを まもる」で Google に つないでおくと、スマホを かえても 牧場を もどせます。まだの 人は 牧場の 上に あんないが でるよ" },
+        { tag: "new", text: "せっていに「プライバシーについて」と「データを ぜんぶ けす」を ふやしました" }
+      ] },
     { id: "2026-12-07-onlinerule", date: "2026/12/07", title: "オンライン対戦の ルール・せってい画面",
       items: [
         { tag: "new",  text: "オンライン対戦で ルールを えらべます：1たい1・3たい3 かちぬき・3たい3 2ほんせんしゅ。「アイテムなし」も つけられるよ" },
