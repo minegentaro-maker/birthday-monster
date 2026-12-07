@@ -1134,22 +1134,26 @@
       const dmg = Math.max(1, Math.round(ctx.maxHp * 0.04));
       ctx.hp -= dmg;
       logMsg(`${ctx.mon.nickname} は どくぬまで ${dmg} うしなった!`);
+      battleFx(ctx, String(dmg), "dmg poison");
     }
     const regen = !fieldIs("fuuin") && findIndiv(ctx.mon, "regenOnTurn");
     if (regen){
       const heal = Math.round(ctx.maxHp * regen.ratio);
       ctx.hp = Math.min(ctx.maxHp, ctx.hp + heal);
       logMsg(`${ctx.mon.nickname} は じぶんの力で ${heal} HP回復した!`);
+      battleFx(ctx, regen.name + " +" + heal, "heal");
     }
     if (hasSpecial(ctx, "regen") && ctx.hp < ctx.maxHp && !fieldIs("fuuin")){
       const heal = Math.round(ctx.maxHp * ctx.special.ratio);
       ctx.hp = Math.min(ctx.maxHp, ctx.hp + heal);
       logMsg(`${ctx.mon.nickname} は そうびの ちからで ${heal} HP回復した!`);
+      battleFx(ctx, "+" + heal, "heal");
     }
     if (ctx.poison){
       const dmg = Math.round(ctx.maxHp * ctx.poison.ratio);
       ctx.hp -= dmg;
       logMsg(`${ctx.mon.nickname} は どくのダメージで ${dmg} うしなった!`);
+      battleFx(ctx, "どく " + dmg, "dmg poison");
       if (ctx.poison.growing) ctx.poison.ratio = Math.min(0.3, ctx.poison.ratio + 0.03);
       // うら塔 151かい〜: じょうたいいじょうは 2ターンで なおる
       if (statusCureOn(ctx) && (ctx.poison.turns = (ctx.poison.turns || 0) + 1) >= STATUS_CURE_TURNS){
@@ -1161,12 +1165,40 @@
       const dmg = Math.round(ctx.maxHp * ctx.burn);
       ctx.hp -= dmg;
       logMsg(`${ctx.mon.nickname} は やけどで ${dmg} うしなった!`);
+      battleFx(ctx, "やけど " + dmg, "dmg fire");
       if (statusCureOn(ctx) && (ctx.burnTurns = (ctx.burnTurns || 0) + 1) >= STATUS_CURE_TURNS){
         ctx.burn = 0; ctx.burnTurns = 0;
         if (ctx.hp > 0) logMsg(`${ctx.mon.nickname} の やけどが なおった!`);
       }
     }
     tryRevive(ctx);
+  }
+  /* ---------- 個性・そうびの はつどうを 見える ように する（バトル画面だけ。レイドの けいさん中は なにもしない） ----------
+     battleFx(ctx, "かいしん!", "skill")  … ctx の モンスターの 上に ラベルや 数字を とばす。
+     つづけて よばれたら すこしずつ ずらして 出す（れんだ の 1発ずつ など） */
+  let fxNext = 0;
+  function battleFx(ctx, text, cls, opts){
+    if (raidLogSink || !battle || !battle.player || !ctx) return;
+    const side = ctx === battle.player ? "player" : ctx === battle.enemy ? "enemy" : null;
+    if (!side) return;
+    opts = opts || {};
+    const now = Date.now(), at = Math.max(now, fxNext);
+    fxNext = at + (opts.gap != null ? opts.gap : 150);
+    setTimeout(() => {
+      const stage = $(side + "Svg");
+      if (!stage || !stage.parentElement) return;
+      const el = document.createElement("span");
+      el.className = "bfx " + (cls || "");
+      el.textContent = text;
+      // おなじ 子の 上に いくつも でたら かさならない ように ずらす（ラベルは 下へ、数字は 左右と 上へ）
+      const isSkill = (cls || "").includes("skill");
+      const n = stage.parentElement.querySelectorAll(isSkill ? ".bfx.skill" : ".bfx:not(.skill)").length;
+      el.style.setProperty("--dx", isSkill ? "0px" : ((n % 2 ? 1 : -1) * (12 + (n % 3) * 14) + Math.round(Math.random() * 10 - 5)) + "px");
+      el.style.setProperty("--dy", (isSkill ? n * 36 : -n * 20) + "px");
+      stage.parentElement.appendChild(el);
+      if (opts.shake){ stage.classList.remove("hit-shake"); void stage.offsetWidth; stage.classList.add("hit-shake"); }
+      setTimeout(() => el.remove(), cls && cls.includes("skill") ? 1500 : 1100);
+    }, at - now);
   }
   // guardMult: まもられたときの倍率。会心・ばくれつの追加ダメージも含めた最終ダメージにかける
   function resolveAttack(atkCtx, defCtx, basePowerMult, label, isNormalAttack, noInstaKill, guardMult){
@@ -1176,11 +1208,14 @@
     const dodgeChance = (defDodge ? defDodge.chance : 0) + (hasSpecial(defCtx, "dodge") ? defCtx.special.chance : 0);
     if (dodgeChance > 0 && battleRand() < dodgeChance){
       logMsg(`${defCtx.mon.nickname} は こうげきを みかわした!`);
+      battleFx(defCtx, defDodge ? defDodge.name + "!" : "かわした!", "skill");
+      battleFx(defCtx, "MISS", "miss", { gap: 0 });
       defCtx.dodged = true;
       return 0;
     }
     if (fieldIs("kiri") && battleRand() < 0.2){
       logMsg(`きりで ${atkCtx.mon.nickname} の ${label}は はずれた!`);
+      battleFx(defCtx, "MISS", "miss");
       defCtx.dodged = true; defCtx.fogMiss = true;
       return 0;
     }
@@ -1191,6 +1226,8 @@
       totalDmg = defCtx.hp;
       defCtx.hp = 0;
       logMsg(`${atkCtx.mon.nickname} の ひっさつわざ! ${defCtx.mon.nickname} を いちげきで たおした!`);
+      battleFx(atkCtx, instaKill.name + "!!", "skill big");
+      battleFx(defCtx, String(totalDmg), "dmg crit", { shake: true });
     } else {
       let powerMult = basePowerMult;
       if (hasSpecial(atkCtx, "rage") && atkCtx.hp / atkCtx.maxHp <= atkCtx.special.threshold) powerMult *= atkCtx.special.mult;
@@ -1198,10 +1235,12 @@
       const lowHpBoost = findIndiv(atkCtx.mon, "lowHpAtkBoost");
       if (lowHpBoost && atkCtx.hp / atkCtx.maxHp <= lowHpBoost.threshold){
         powerMult *= lowHpBoost.mult;
+        battleFx(atkCtx, lowHpBoost.name + "!", "skill");
       }
       const nthBoost = findIndiv(atkCtx.mon, "everyNthBoost");
       if (nthBoost && atkCtx.atkCount && atkCtx.atkCount % nthBoost.n === 0){
         powerMult *= nthBoost.mult;
+        battleFx(atkCtx, nthBoost.name + "!", "skill");
       }
       if (atkCtx.nextAtkDebuff){
         powerMult *= (1 - atkCtx.nextAtkDebuff);
@@ -1223,14 +1262,19 @@
       const bonusFixed = findIndiv(atkCtx.mon, "bonusFixedDamage");
 
       totalDmg = 0;
+      if (doubleHit) battleFx(atkCtx, `${doubleHit.name} ×${hits}!`, "skill");
+      let shownCrit = false, shownBonus = false;
       for (let i=0; i<hits; i++){
         if (defCtx.hp <= 0) break;
         let dmg = calcDamage(atkCtx.stats.atk, defPct, hitPowerMult, variance);
-        if (crit && !critImmune && battleRand() < crit.chance) dmg = Math.round(dmg * crit.mult);
-        if (bonusFixed && battleRand() < bonusFixed.chance) dmg += bonusFixed.amount;
+        let isCrit = false;
+        if (crit && !critImmune && battleRand() < crit.chance){ dmg = Math.round(dmg * crit.mult); isCrit = true; }
+        if (bonusFixed && battleRand() < bonusFixed.chance){ dmg += bonusFixed.amount; if (!shownBonus){ shownBonus = true; battleFx(atkCtx, bonusFixed.name + "!", "skill"); } }
         if (guardMult) dmg = Math.max(1, Math.round(dmg * guardMult));
+        if (isCrit && !shownCrit){ shownCrit = true; battleFx(atkCtx, crit.name + "!", "skill"); }
         defCtx.hp -= dmg;
         totalDmg += dmg;
+        battleFx(defCtx, String(dmg), "dmg" + (isCrit ? " crit" : "") + (guardMult ? " small" : ""), { shake: hits > 1 || isCrit, gap: doubleHit ? 260 : 150 });
       }
       logMsg(`${atkCtx.mon.nickname} の${label}! ${totalDmg}のダメージ!`);
     }
@@ -1240,6 +1284,8 @@
       const heal = Math.round(defCtx.maxHp * healOnHit.ratio);
       defCtx.hp = Math.min(defCtx.maxHp, defCtx.hp + heal);
       logMsg(`${defCtx.mon.nickname} は ${heal} HP回復した!`);
+      battleFx(defCtx, healOnHit.name + "!", "skill");
+      battleFx(defCtx, "+" + heal, "heal", { gap: 0 });
     }
 
     const lifesteal = !fieldIs("fuuin") && findIndiv(atkCtx.mon, "lifesteal");
@@ -1248,6 +1294,7 @@
       const heal = Math.min(Math.round(totalDmg * lifesteal.ratio), Math.round(atkCtx.maxHp * (lifesteal.capRatio || 1)));
       atkCtx.hp = Math.min(atkCtx.maxHp, atkCtx.hp + heal);
       logMsg(`${atkCtx.mon.nickname} は ${heal} HP回復した!`);
+      if (heal > 0){ battleFx(atkCtx, lifesteal.name + "!", "skill"); battleFx(atkCtx, "+" + heal, "heal", { gap: 0 }); }
     }
     const reflect = findIndiv(defCtx.mon, "reflectDamage");
     if (reflect && isNormalAttack && defCtx.hp > 0){
@@ -1255,40 +1302,51 @@
       if (reflectDmg > 0){
         atkCtx.hp -= reflectDmg;
         logMsg(`${defCtx.mon.nickname} が こうげきを はねかえした! ${reflectDmg}のダメージ!`);
+        battleFx(defCtx, reflect.name + "!", "skill");
+        battleFx(atkCtx, String(reflectDmg), "dmg", { shake: true, gap: 0 });
       }
     }
     if (hasSpecial(atkCtx, "fireBreath") && totalDmg > 0 && defCtx.hp > 0 && battleRand() < atkCtx.special.chance){
       const extra = Math.max(1, Math.round(atkCtx.stats.atk * atkCtx.special.ratio * (1 - Math.min(0.9, defCtx.stats.defPct / 100))));
       defCtx.hp -= extra;
       logMsg(`${atkCtx.mon.nickname} の ほのおの いき! ${extra}の ダメージ!`);
+      battleFx(atkCtx, "ほのおの いき!", "skill fire");
+      battleFx(defCtx, String(extra), "dmg fire", { shake: true, gap: 0 });
     }
     if (hasSpecial(atkCtx, "burn") && !defCtx.immune && totalDmg > 0 && !defCtx.burn && defCtx.hp > 0 && battleRand() < atkCtx.special.chance){
       defCtx.burn = atkCtx.special.ratio;
       logMsg(`${defCtx.mon.nickname} は やけどを おった!`);
+      battleFx(defCtx, "やけど!", "skill fire");
     }
     const poisonTrait = findIndiv(atkCtx.mon, "poisonOnHit");
     if (poisonTrait && !defCtx.immune && !defCtx.poison && battleRand() < poisonTrait.chance){
       defCtx.poison = {ratio: poisonTrait.ratio, growing: !!poisonTrait.growing};
       logMsg(`${defCtx.mon.nickname} は 状態異常になった!`);
+      battleFx(atkCtx, poisonTrait.name + "!", "skill poison");
+      battleFx(defCtx, "どく!", "skill poison", { gap: 0 });
     }
     const debuffTrait = findIndiv(atkCtx.mon, "debuffOnHit");
     if (debuffTrait && !defCtx.immune){
+      if (!defCtx.nextAtkDebuff) battleFx(atkCtx, debuffTrait.name + "!", "skill poison");
       defCtx.nextAtkDebuff = debuffTrait.ratio;
     }
     const spdDown = findIndiv(atkCtx.mon, "spdDownOnHit");
     if (spdDown && !defCtx.immune && defCtx.hp > 0 && battleRand() < spdDown.chance){
       defCtx.stats.spd = Math.max(1, Math.round(defCtx.stats.spd * (1 - spdDown.ratio)));
       logMsg(`${defCtx.mon.nickname} の すばやさが さがった!`);
+      battleFx(defCtx, spdDown.name + "! すばやさ↓", "skill poison");
     }
     if (defCtx.hp <= 0 && findIndiv(defCtx.mon, "surviveFatal") && !defCtx.usedKiai){
       defCtx.hp = 1;
       defCtx.usedKiai = true;
       logMsg(`${defCtx.mon.nickname} は きあいで もちこたえた!`);
+      battleFx(defCtx, "きあい!", "skill big");
     }
     if (atkCtx.hp <= 0 && findIndiv(atkCtx.mon, "surviveFatal") && !atkCtx.usedKiai){
       atkCtx.hp = 1;
       atkCtx.usedKiai = true;
       logMsg(`${atkCtx.mon.nickname} は きあいで もちこたえた!`);
+      battleFx(atkCtx, "きあい!", "skill big");
     }
     tryRevive(defCtx); tryRevive(atkCtx);
     return totalDmg;
@@ -1299,6 +1357,7 @@
     ctx.usedRevive = true;
     ctx.hp = Math.round(ctx.maxHp * ctx.special.ratio);
     logMsg(`${ctx.mon.nickname} は ほのおの なかから ふっかつした!`);
+    battleFx(ctx, "ふっかつ!!", "skill big fire");
   }
   // 自分が操作している側（オンラインのゲストは battle.enemy）
   function myCtx(){
@@ -1472,6 +1531,7 @@
           if (stackBoost && atk.hp > 0){
             atk.stats.atk = Math.round(atk.stats.atk * (1 + stackBoost.ratio));
             logMsg(`${atk.mon.nickname} の こうげきが あがった!`);
+            battleFx(atk, stackBoost.name + "! こうげき↑", "skill");
           }
           // まもりが成功したら反撃
           if (guarded && def.hp > 0 && atk.hp > 0){
@@ -3120,6 +3180,11 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-07-skillfx", date: "2026/12/07", title: "個性が でたのが わかりやすく なった",
+      items: [
+        { tag: "new", text: "バトルで ダメージの 数字が とびだすように なりました。れんだは 1発ずつ 数字が でて ゆれます" },
+        { tag: "new", text: "かいしん・みきり・きゅうけつ・きあい・ふっかつ など、個性や そうびの ちからが でたら 名前が 大きく でます" }
+      ] },
     { id: "2026-12-07-born1", date: "2026/12/07", title: "おなじ 仲間は 1ぴきだけ",
       items: [
         { tag: "rule", text: "おなじ なまえと 誕生日の 仲間は、1つの 端末で 1ぴきだけ 生み出せます（手放しても もう一度は 生み出せません）。いま 牧場に いる子は そのままです" },
