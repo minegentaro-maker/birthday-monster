@@ -2395,10 +2395,20 @@
       showToast("ログインできなかったよ");
     }
   });
+  // ログアウト: クラウドに ほぞん してから この端末の 牧場を けす（のこすと 新しい ゲストに おなじ 牧場が うつり、ランキングに ふえてしまう）
   $("btnLogout").addEventListener("click", async ()=>{
-    if (!confirm("ログアウトしますか? この端末の牧場はそのまま残ります")) return;
-    flushCloudSave();
+    if (!confirm("ログアウトしますか?\nこの端末の牧場は けされて、さいしょから に なります。\n（クラウドに ほぞん されているので、おなじ Google で ログインすれば もどります）")) return;
+    clearTimeout(cloudTimer);
+    try{
+      if (cloudReady) await BMNet.saveCloud(JSON.stringify(state), state.savedAt);
+    }catch(err){
+      console.warn(err);
+      if (!confirm("クラウドに ほぞん できなかったよ。それでも ログアウトする?（さいごの へんこうが きえるかも）")) return;
+    }
+    dataWiped = true; cloudReady = false;
+    localStorage.removeItem(STORAGE_KEY);
     await BMNet.signOut();
+    location.reload();
   });
 
   /* =========================================================
@@ -3461,6 +3471,11 @@
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   const NEWS = [
+    { id: "2026-12-08-logout", date: "2026/12/08", title: "ログアウトの しかたが かわりました",
+      items: [
+        { tag: "rule", text: "ログアウトすると、この端末の 牧場は けされます（クラウドに ほぞん されているので、おなじ Google で ログインすれば もどります）" },
+        { tag: "fix",  text: "ログアウトを くりかえすと、みんなの ランキングに おなじ 人が いくつも でる もんだいを なおしました" }
+      ] },
     { id: "2026-12-07-privacy", date: "2026/12/07", title: "フレンドの タブ・データを まもる",
       items: [
         { tag: "new", text: "「フレンド」が 下の タブ（バトルの よこ）に なりました" },
@@ -4044,7 +4059,7 @@
     if (!window.BMNet || !myProfile || globalRankLoading) return;
     if (!force && globalRank && Date.now() - globalRankAt < 60 * 1000) return;
     globalRankLoading = true;
-    BMNet.topTower(GLOBAL_RANK_N).then(list => { globalRank = list; globalRankAt = Date.now(); globalRankError = false; })
+    BMNet.topTower(GLOBAL_RANK_N * 2).then(list => { globalRank = list; globalRankAt = Date.now(); globalRankError = false; })
       .catch(err => { console.warn("[rank]", err); globalRankError = true; })
       .finally(() => { globalRankLoading = false; renderTowerRanking("towerRanking"); renderTowerRanking("friendRanking"); });
   }
@@ -4087,8 +4102,17 @@
     const me = BMNet.uid;
     const myRow = { me: true, name: state.playerName || "あなた", f: towerBest(), at: (state.tower && state.tower.at) || 0, fav: profileFav(), titles: myTitles() };
     // じぶんの ぶんは いまの 記録で（サーバーより 新しい ことが ある）
-    let rows = globalRank.filter(p => p.uid !== me && p.tower && p.tower.f > 0 && p.showRank === true)
-      .map(p => ({ me: false, name: p.name || "ななしさん", f: p.tower.f, at: p.tower.at || 0, fav: p.fav, titles: p.titles }));
+    // おなじ 名前・階・着いた時刻の プロフィールは おなじ人（ログアウトで ふえた ぶん）なので 1つに まとめる
+    const sameKey = r => `${r.name}|${r.f}|${r.at}`;
+    // じぶんの ふえた ぶんも かくす（じぶんは のる せっていの ときだけ 下で 1かい だす）
+    const seen = new Set([sameKey(myRow)]);
+    let rows = [];
+    globalRank.filter(p => p.uid !== me && p.tower && p.tower.f > 0 && p.showRank === true).forEach(p => {
+      const r = { me: false, name: p.name || "ななしさん", f: p.tower.f, at: p.tower.at || 0, fav: p.fav, titles: p.titles };
+      const k = sameKey(r);
+      if (seen.has(k)) return;
+      seen.add(k); rows.push(r);
+    });
     if (state.rankPublic) rows.push(myRow);
     rows.sort((a, b) => (b.f - a.f) || ((a.at || Infinity) - (b.at || Infinity)));
     const rankOf = r => 1 + rows.filter(o => o.f > r.f).length;
