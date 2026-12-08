@@ -1651,3 +1651,9 @@ html, body, button, a, input, select, label, .mon-card, .pick{touch-action:manip
 .protect-nag span{font-size:12px; font-weight:700; line-height:1.5;}
 .protect-btns{display:flex; gap:6px; margin-top:4px;}
 nav.tabs button{font-size:10.5px; padding:6px 2px;}
+
+/* ランキング: しょうごうの メダルは 名前の 下の だんに（名前を さいごまで よめるように。2026/12/08） */
+.rank-name{flex-direction:column; align-items:flex-start; justify-content:center; gap:2px;}
+.rank-name-text{max-width:100%;}
+.rank-name .title-badges{margin-left:0; flex-wrap:wrap;}
+.rank-name .tbadge{width:16px; height:16px; font-size:9px; border-width:1.5px;}
