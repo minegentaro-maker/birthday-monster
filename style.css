@@ -1673,3 +1673,50 @@ nav.tabs button{font-size:10.5px; padding:6px 2px;}
   font-family:var(--font-display); font-size:10px; white-space:nowrap;
   background:var(--ink); color:#fff; border:2px solid var(--ink); border-radius:999px; padding:1px 8px;}
 .release-now{display:block; margin:10px auto 0; font-size:13px;}
+
+/* ショップ（ガチャ画面の 4つめの タブ） */
+#screen-gacha.shop-mode .gacha-tabs{display:none;}
+/* ナビ 右はし「ガチャ＆ショップ」と えらぶ メニュー */
+nav.tabs .tab-gs-label{font-size:10px; line-height:1.1; text-align:center; letter-spacing:-.3px;}
+.gs-menu{
+  position:fixed; z-index:11; right:max(24px, calc(50% - 194px)); bottom:calc(84px + env(safe-area-inset-bottom));
+  display:flex; flex-direction:column; gap:6px; padding:8px;
+  background:#fff; border:var(--line); border-radius:18px; box-shadow:var(--pop);
+  animation:toastIn .25s cubic-bezier(.3,1.6,.6,1);
+}
+.gs-menu button{min-height:44px; min-width:120px; font-size:15px; background:var(--lemon-soft); border:2px solid var(--ink); box-shadow:var(--pop-sm);}
+.gs-menu button[data-gs="shop"]{background:var(--pink-soft);}
+.shop-box{display:none;}
+#screen-gacha.shop-mode .shop-box{display:block;}
+#screen-gacha.shop-mode .gacha-card > .hint,
+#screen-gacha.shop-mode #pickup,
+#screen-gacha.shop-mode #gachaMachine,
+#screen-gacha.shop-mode .gacha-btns,
+#screen-gacha.shop-mode #gachaRates,
+#screen-gacha.shop-mode .gacha-card + .card{display:none;}
+.shop-head{font-family:var(--font-display); font-weight:400; font-size:15px; margin:14px 0 6px;}
+.shop-head small{font-family:var(--font-body); font-size:11px; color:var(--ink-soft); font-weight:700; margin-left:4px;}
+.shop-grid{display:grid; grid-template-columns:repeat(3, 1fr); gap:8px;}
+.shop-item{display:flex; flex-direction:column; align-items:center; gap:3px; padding:8px 4px; min-height:0;
+  background:#fff; border:2px solid var(--ink); border-radius:14px; box-shadow:0 2px 0 var(--ink); font-size:11px; line-height:1.3;}
+.shop-item .shop-img{width:56px; height:56px; display:block;}
+.shop-item .shop-img svg, .shop-item img.shop-img{width:56px; height:56px;}
+.shop-name{font-weight:900; font-size:11px; text-align:center; overflow-wrap:anywhere;}
+.shop-name .ochip{font-size:9px;}
+.shop-price{display:flex; align-items:center; gap:3px; font-family:var(--font-display); font-size:14px;}
+.shop-price s{font-family:var(--font-body); font-size:10px; color:var(--ink-soft);}
+.shop-item small{font-size:10px; color:var(--ink-soft); font-weight:700;}
+.shop-item.deal{background:var(--lemon-soft); border-color:var(--pink);}
+.shop-item:disabled{opacity:.5;}
+.shop-item.owned{opacity:.6;}
+
+/* とくべつな たまご */
+.shop-egg.kira{background:#eef6ff;}
+.shop-egg.gold{background:#fff6cf;}
+.egg-pick{display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin:12px 0 0;}
+.egg-pick-label{font-weight:900; font-size:12px; margin-right:0;}
+.egg-pick-btn{min-height:34px; padding:4px 9px; font-size:12.5px; white-space:nowrap; background:#fff; border:2px solid var(--ink); border-radius:999px; box-shadow:0 2px 0 var(--ink);}
+.egg-pick-btn.on{background:var(--mint);}
+.egg-pick-btn.kira.on{background:#cfe6ff;}
+.egg-pick-btn.gold.on{background:#ffe27a;}
+.egg-pick-btn:disabled{opacity:.4;}

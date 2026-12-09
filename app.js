@@ -557,11 +557,33 @@
     $("eggText").textContent = state.eggs >= EGG_MAX
       ? "たまご まんたん!"
       : `つぎのたまごまで ${fmtRemain(state.eggAt + EGG_INTERVAL_MS - Date.now())}`;
+    const re = state.rareEggs || {};
+    if (eggChoice !== "normal" && !(re[eggChoice] > 0)) eggChoice = "normal";
+    $("eggPick").classList.toggle("hidden", !(re.kira > 0 || re.gold > 0));
+    $("eggPickKira").textContent = re.kira || 0;
+    $("eggPickGold").textContent = re.gold || 0;
+    document.querySelectorAll(".egg-pick-btn").forEach(b => {
+      const on = b.dataset.egg === eggChoice;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-checked", on ? "true" : "false");
+      if (b.dataset.egg !== "normal") b.disabled = !(re[b.dataset.egg] > 0);
+    });
     const btn = $("btnGenerate");
     const full = state.monsters.length >= FARM_MAX;
-    btn.classList.toggle("is-empty", state.eggs <= 0 || full);
-    btn.textContent = full ? `牧場が いっぱい（${FARM_MAX}ひき）` : (state.eggs > 0 ? "たまごを1こ使って生み出す" : "たまごが たまるまで まってね");
+    const rare = eggChoice !== "normal";
+    btn.classList.toggle("is-empty", (!rare && state.eggs <= 0) || full);
+    btn.textContent = full ? `牧場が いっぱい（${FARM_MAX}ひき）`
+      : rare ? `${RARITIES[eggChoice].label}の たまごで 生み出す`
+      : (state.eggs > 0 ? "たまごを1こ使って生み出す" : "たまごが たまるまで まってね");
   }
+  // キラの たまご・ゴールドの たまご（ショップで かう。生むと かならず その レア。2026/12/10）
+  let eggChoice = "normal";
+  $("eggPick").addEventListener("click", e => {
+    const b = e.target.closest(".egg-pick-btn");
+    if (!b || b.disabled) return;
+    eggChoice = b.dataset.egg;
+    renderEggs();
+  });
   setInterval(()=>{ if ($("screen-create").classList.contains("active")) renderEggs(); }, 1000);
   $("btnUseOrb").addEventListener("click", useEggOrb);
   $("btnBuyEgg").addEventListener("click", buyEgg);
@@ -589,6 +611,7 @@
     if (id === "screen-tower") openTowerScreen();
     if (id === "screen-create") renderEggs();
     if (id === "screen-gacha") renderGacha();
+    $("gsMenu").classList.add("hidden");
     if (id === "screen-home"){
       renderCollection();
       updateCollectionHint();
@@ -606,6 +629,7 @@
         return;
       }
       if (btn.dataset.screen === "screen-friends" && !state.playerName){ openNameModal(false, true); return; }
+      if (btn.dataset.screen === "screen-gacha"){ $("gsMenu").classList.toggle("hidden"); return; }
       showScreen(btn.dataset.screen);
     });
   });
@@ -729,7 +753,11 @@
       showToast(`牧場が いっぱいだよ（${FARM_MAX}ひきまで）。だれかを てばなすと むかえられるよ`);
       return;
     }
-    if (!useEgg()){
+    const rareEgg = eggChoice !== "normal" && state.rareEggs && state.rareEggs[eggChoice] > 0 ? eggChoice : null;
+    if (rareEgg){
+      state.rareEggs[rareEgg]--;
+      eggChoice = "normal";
+    } else if (!useEgg()){
       renderEggs();
       showToast("たまごがないよ。たまるまで まってね");
       return;
@@ -740,7 +768,7 @@
     pendingMonster.nickname = name;
     const special = specialEgg(name, birthday);
     if (special) Object.assign(pendingMonster, JSON.parse(JSON.stringify(special.mon)));
-    else pendingMonster.rarity = rollRarity();
+    else pendingMonster.rarity = rareEgg || rollRarity();
     grantRareIndividuality(pendingMonster);
     $("revealSvg").innerHTML = renderMonsterSvg(pendingMonster, 140);
     const rLabel = RARITIES[pendingMonster.rarity].label;
@@ -2531,10 +2559,130 @@
   }
   let gachaSeries = "cute";
   function gachaCost(){ return BMOutfits.GACHAS[gachaSeries].cost; }
-  document.querySelectorAll(".gacha-tab").forEach(b => b.addEventListener("click", ()=>{
+  let shopOpen = false;
+  // ナビの「ガチャ＆ショップ」から えらぶ
+  document.querySelectorAll("#gsMenu [data-gs]").forEach(b => b.addEventListener("click", ()=>{
+    shopOpen = b.dataset.gs === "shop";
+    showScreen("screen-gacha");
+  }));
+  document.addEventListener("click", e => {
+    if (!e.target.closest("#gsMenu") && !e.target.closest("#tabGacha")) $("gsMenu").classList.add("hidden");
+  });
+  document.querySelectorAll(".gacha-tabs:not(.skill-tabs) .gacha-tab[data-series]").forEach(b => b.addEventListener("click", ()=>{
+    shopOpen = false;
     gachaSeries = b.dataset.series;
     renderGacha();
   }));
+
+  /* ---------- ショップ（ナビ右はし「ガチャ＆ショップ」から ひらく。2026/12/10） ----------
+     ・いしょう：ガチャの N・R・SR を えらんで かえる（SSR は うらない＝ガチャ・塔・レイドの たのしみ）
+     ・きょうの おかいどく：毎日 1つ、いしょうが 3わりびき（日づけで きまる。だれでも おなじ）
+     ・どうぐ：けいけんちキャンディ・レベルアップだま（1日 3こまで） */
+  const SHOP_PRICE = { N: 100, R: 300, SR: 1000 };
+  const SHOP_DEAL_RATE = 0.7;
+  // とくべつな たまご（かずの せいげんは なし）
+  const SHOP_EGGS = [
+    { id: "kira", name: "キラの たまご",     price: 1500, text: "かならず キラが うまれる" },
+    { id: "gold", name: "ゴールドの たまご", price: 5000, text: "かならず ゴールドが うまれる" }
+  ];
+  function rareEggIcon(kind){
+    const c = kind === "gold" ? ["#ffe27a", "#f4b400"] : ["#e8f4ff", "#9fc8ff"];
+    return `<span class="shop-img icon-svg"><svg viewBox="0 0 24 30" width="56" height="56" aria-hidden="true"><defs><linearGradient id="reg-${kind}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c[0]}"/><stop offset="1" stop-color="${c[1]}"/></linearGradient></defs>
+      <path d="M12 2C6.5 2 3 11 3 18a9 9 0 0 0 18 0C21 11 17.5 2 12 2z" fill="url(#reg-${kind})" stroke="#43305e" stroke-width="2"/>
+      <path d="M8 9 l1 2.2 2.2 1 -2.2 1 -1 2.2 -1 -2.2 -2.2 -1 2.2 -1z M16 17 l.8 1.6 1.6.8 -1.6.8 -.8 1.6 -.8 -1.6 -1.6 -.8 1.6 -.8z" fill="#fff"/></svg></span>`;
+  }
+  function shopEggCard(e){
+    const have = (state.rareEggs && state.rareEggs[e.id]) || 0;
+    return `<button type="button" class="shop-item shop-egg ${e.id}" data-egg="${e.id}">
+      ${rareEggIcon(e.id)}
+      <span class="shop-name">${e.name}</span>
+      <span class="shop-price"><i class="coin" aria-hidden="true"></i>${e.price}</span>
+      <small>${e.text}</small><small>もっている数 ${have}</small>
+    </button>`;
+  }
+  const SHOP_TOOLS = [
+    { id: "expcandy", price: 80 },
+    { id: "levelorb", price: 300, perDay: 3 }
+  ];
+  function shopWearables(){
+    return BMOutfits.ITEMS.filter(it => it.slot && it.kind !== "consumable" && SHOP_PRICE[it.rarity]
+      && ["cute", "cool", "mamori"].some(s => BMOutfits.inSeries(it, s)));
+  }
+  function shopDeal(){
+    const list = shopWearables().slice().sort((a, b) => a.id < b.id ? -1 : 1);
+    if (!list.length) return null;
+    return list[xmur3("shop|" + todayKey())() % list.length];
+  }
+  function shopPriceOf(it){
+    const base = SHOP_PRICE[it.rarity] || 0;
+    const deal = shopDeal();
+    return deal && deal.id === it.id ? Math.round(base * SHOP_DEAL_RATE) : base;
+  }
+  function shopBoughtToday(id){ return state.shopBuy && state.shopBuy.day === todayKey() ? (state.shopBuy.n[id] || 0) : 0; }
+  function shopCard(it, price, opts){
+    opts = opts || {};
+    const owned = !!it.slot && !!state.wardrobe[it.id]; // どうぐは なんこでも かえる
+    const left = opts.perDay ? opts.perDay - shopBoughtToday(it.id) : null;
+    const can = !owned && (left == null || left > 0);
+    return `<button type="button" class="shop-item${owned ? " owned" : ""}${opts.deal ? " deal" : ""}" data-id="${it.id}" ${can ? "" : "disabled"}>
+      ${itemVisual(it, 56, "shop-img")}
+      <span class="shop-name">${rarityChip(it.rarity)} ${escapeHtml(it.name)}</span>
+      <span class="shop-price">${owned ? "もってるよ" : `<i class="coin" aria-hidden="true"></i>${price}`}${opts.deal && !owned ? ` <s>${SHOP_PRICE[it.rarity]}</s>` : ""}</span>
+      ${left != null ? `<small>きょう あと ${Math.max(0, left)}こ</small>` : (it.kind === "consumable" ? `<small>もっている数 ${state.wardrobe[it.id] || 0}</small>` : "")}
+    </button>`;
+  }
+  function renderShop(){
+    const box = $("shopBox");
+    const deal = shopDeal();
+    const tools = SHOP_TOOLS.map(t => ({ t, it: BMOutfits.BY_ID[t.id] })).filter(x => x.it);
+    const RANK = { N: 0, R: 1, SR: 2 };
+    const wear = shopWearables().filter(it => !state.wardrobe[it.id]).sort((a, b) => RANK[a.rarity] - RANK[b.rarity]);
+    box.innerHTML = `
+      <p class="mini hint">コインで いしょうや どうぐを えらんで かえるよ（SSR は ガチャ・塔・レイドで ゲットしてね）</p>
+      ${deal ? `<h3 class="shop-head">きょうの おかいどく <small>3わりびき・日づけが かわると いれかわる</small></h3><div class="shop-grid">${shopCard(deal, shopPriceOf(deal), { deal: true })}</div>` : ""}
+      <h3 class="shop-head">とくべつな たまご <small>「生み出す」で えらんで つかう</small></h3>
+      <div class="shop-grid">${SHOP_EGGS.map(shopEggCard).join("")}</div>
+      <h3 class="shop-head">どうぐ</h3>
+      <div class="shop-grid">${tools.map(x => shopCard(x.it, x.t.price, { perDay: x.t.perDay })).join("")}</div>
+      <h3 class="shop-head">いしょう <small>まだ もっていない ${wear.length}こ</small></h3>
+      <div class="shop-grid">${wear.map(it => shopCard(it, shopPriceOf(it))).join("") || `<p class="mini">ぜんぶ もってるよ!</p>`}</div>`;
+    fitItemIcons(box);
+  }
+  $("shopBox").addEventListener("click", e => {
+    const b = e.target.closest(".shop-item");
+    if (!b || b.disabled) return;
+    if (b.dataset.egg){
+      const egg = SHOP_EGGS.find(x => x.id === b.dataset.egg);
+      if (state.coins < egg.price){ sfx("error"); showToast(`コインが たりないよ (あと ${egg.price - state.coins})`); return; }
+      if (!confirm(`${egg.name} を ${egg.price}コインで かう?\n（${egg.text}。「生み出す」で えらんで つかうよ）`)) return;
+      state.coins -= egg.price;
+      state.rareEggs = state.rareEggs || {};
+      state.rareEggs[egg.id] = (state.rareEggs[egg.id] || 0) + 1;
+      saveData();
+      sfx("coin");
+      showToast(`${egg.name}を かった!「生み出す」で えらんで つかってね`);
+      renderGacha();
+      return;
+    }
+    const it = BMOutfits.BY_ID[b.dataset.id];
+    if (!it) return;
+    const tool = SHOP_TOOLS.find(t => t.id === it.id);
+    const price = tool ? tool.price : shopPriceOf(it);
+    if (!tool && state.wardrobe[it.id]){ showToast("もう もってるよ"); return; }
+    if (tool && tool.perDay && shopBoughtToday(it.id) >= tool.perDay){ showToast(`${it.name}は 1日 ${tool.perDay}こ までだよ`); return; }
+    if (state.coins < price){ sfx("error"); showToast(`コインが たりないよ (あと ${price - state.coins})`); return; }
+    if (!confirm(`${it.name} を ${price}コインで かう?`)) return;
+    state.coins -= price;
+    state.wardrobe[it.id] = (state.wardrobe[it.id] || 0) + 1;
+    if (tool){
+      if (!state.shopBuy || state.shopBuy.day !== todayKey()) state.shopBuy = { day: todayKey(), n: {} };
+      state.shopBuy.n[it.id] = (state.shopBuy.n[it.id] || 0) + 1;
+    }
+    saveData();
+    sfx("coin");
+    showToast(tool ? `${it.name}を かった!「くわしく」→「どうぐ」で つかえるよ` : `${it.name}を かった!「くわしく」→「きせかえ」で きせられるよ`);
+    renderGacha();
+  });
   function rarityChip(r){ return `<i class="ochip ochip-${r}">${r}</i>`; }
 
   /* ---------- ピックアップ（SSRを順番に見せる看板） ---------- */
@@ -2576,6 +2724,13 @@
 
   function renderGacha(){
     $("coinCount").textContent = state.coins;
+    $("screen-gacha").classList.toggle("shop-mode", shopOpen);
+    if (shopOpen){
+      $("gachaTitle").textContent = "ショップ";
+      clearInterval(pickupTimer); pickupTimer = null;
+      renderShop();
+      return;
+    }
     startPickup();
     const g = BMOutfits.GACHAS[gachaSeries];
     document.querySelectorAll(".gacha-tab").forEach(b => b.classList.toggle("on", b.dataset.series === gachaSeries));
@@ -3572,6 +3727,13 @@
     return true;
   }
   const NEWS = [
+    { id: "2026-12-10-shop", date: "2026/12/10", title: "ショップが できました",
+      items: [
+        { tag: "new", text: "いちばん 右の ボタンが「ガチャ＆ショップ」に なり、おすと ガチャか ショップを えらべます。コインで いしょう（N 100・R 300・SR 1000コイン）を えらんで かえます。SSR は うって いません" },
+        { tag: "new", text: "「きょうの おかいどく」は 毎日 1つの いしょうが 3わりびき" },
+        { tag: "new", text: "どうぐ：けいけんちキャンディ 80コイン、レベルアップだま 300コイン（1日 3こまで）" },
+        { tag: "new", text: "とくべつな たまご：キラの たまご 1500コイン・ゴールドの たまご 5000コイン。「生み出す」で えらんで つかうと かならず キラ／ゴールドが うまれます（ふつうの たまごは へりません）" }
+      ] },
     { id: "2026-12-09-dailyrank", date: "2026/12/09", title: "みんなの ランキングは 1日1かい こうしんに なりました",
       items: [
         { tag: "rule", text: "サーバーの 読みこみが ふえすぎて、レイド・オンライン対戦・フレンドが つかえなく なることが ありました。そのため「みんなの ランキング」は 1日1かいの こうしんに かわりました（いつの ランキングかは 上に でます）。じぶんの 行は いまの 記録で でます" },

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f1ecff">
 <title>バースデーモンスター</title>
 <!-- ホーム画面に追加したときのアイコンと名前 -->
-<link rel="manifest" href="manifest.json?v=202612100124">
+<link rel="manifest" href="manifest.json?v=202612100337">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612100124">
+<link rel="stylesheet" href="style.css?v=202612100337">
 </head>
 <body>
 <div id="app">
@@ -83,6 +83,12 @@
           <select id="bdDay" aria-label="日"></select><span>日</span>
         </div>
         <input type="hidden" id="inputBirthday">
+        <div class="egg-pick hidden" id="eggPick" role="radiogroup" aria-label="つかう たまご">
+          <span class="egg-pick-label">つかう たまご</span>
+          <button type="button" class="egg-pick-btn on" data-egg="normal" role="radio" aria-checked="true">ふつう</button>
+          <button type="button" class="egg-pick-btn kira" data-egg="kira" role="radio" aria-checked="false">キラ ×<b id="eggPickKira">0</b></button>
+          <button type="button" class="egg-pick-btn gold" data-egg="gold" role="radio" aria-checked="false">ゴールド ×<b id="eggPickGold">0</b></button>
+        </div>
         <button class="btn-main" id="btnGenerate">モンスターを生み出す</button>
         <p class="mini center note">同じ名前と誕生日なら、いつでも同じ仲間が生まれるよ</p>
       </div>
@@ -372,6 +378,7 @@
           <button type="button" class="gacha-tab" data-series="cool">かっこいい</button>
           <button type="button" class="gacha-tab" data-series="mamori">まもりがみ</button>
         </div>
+        <div class="shop-box" id="shopBox"></div>
         <!-- ピックアップ: そのガチャのSSRを順番に見せる看板（確率は変えない） -->
         <button type="button" class="pickup" id="pickup" aria-label="ピックアップ（タップで つぎへ）">
           <span class="pickup-rays" aria-hidden="true"></span>
@@ -791,11 +798,16 @@
       フレンド
       <i class="tab-badge hidden" id="tabFriendBadge"></i>
     </button>
-    <button data-screen="screen-gacha" class="tabbtn">
+    <button data-screen="screen-gacha" class="tabbtn tab-gs" id="tabGacha" aria-haspopup="menu">
       <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18" stroke-width="2.2"/><circle cx="12" cy="12" r="2.6" fill="#fff"/></svg>
-      ガチャ
+      <span class="tab-gs-label">ガチャ＆<br>ショップ</span>
     </button>
   </nav>
+  <!-- 右はしの タブを おすと でる：ガチャ か ショップ を えらぶ -->
+  <div class="gs-menu hidden" id="gsMenu" role="menu">
+    <button type="button" role="menuitem" data-gs="gacha">ガチャ</button>
+    <button type="button" role="menuitem" data-gs="shop">ショップ</button>
+  </div>
 </div>
 
 <!-- Firebase（アカウント・クラウド保存・オンライン対戦）。読み込めなくてもアプリは端末だけで動く -->
@@ -803,9 +815,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <!-- ?v= はキャッシュ対策のバージョン番号。公開前に `node tools/bump-version.js` で、ここと version.json をまとめて上げる -->
-<script src="net.js?v=202612100124"></script>
-<script src="sound.js?v=202612100124"></script>
-<script src="outfits.js?v=202612100124"></script>
-<script src="app.js?v=202612100124"></script>
+<script src="net.js?v=202612100337"></script>
+<script src="sound.js?v=202612100337"></script>
+<script src="outfits.js?v=202612100337"></script>
+<script src="app.js?v=202612100337"></script>
 </body>
 </html>
