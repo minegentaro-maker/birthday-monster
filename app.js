@@ -1238,7 +1238,14 @@
 
     let totalDmg;
     const instaKill = findIndiv(atkCtx.mon, "instaKill");
-    if (instaKill && !noInstaKill && battleRand() < instaKill.chance){
+    let instaHit = instaKill && !noInstaKill && battleRand() < instaKill.chance;
+    // 塔の ボス（10かいごと）には いちげきひっさつが きかない（2026/12/09）
+    if (instaHit && battle && battle.tower && isBossFloor(battle.tower.floor) && defCtx === battle.enemy){
+      instaHit = false;
+      logMsg(`${atkCtx.mon.nickname} の ひっさつわざ! …でも ボスには きかなかった!`);
+      battleFx(defCtx, "きかない!", "skill");
+    }
+    if (instaHit){
       totalDmg = defCtx.hp;
       defCtx.hp = 0;
       logMsg(`${atkCtx.mon.nickname} の ひっさつわざ! ${defCtx.mon.nickname} を いちげきで たおした!`);
@@ -3480,6 +3487,10 @@
     return true;
   }
   const NEWS = [
+    { id: "2026-12-09-bossinsta", date: "2026/12/09", title: "塔の ボスに いちげきひっさつが きかなく なりました",
+      items: [
+        { tag: "rule", text: "ぼうけんの塔・うら塔の ボス（10かいごとの 階）には、個性「いちげきひっさつ」が きかなく なりました。ふつうの こうげきに なります" }
+      ] },
     { id: "2026-12-09-owl", date: "2026/12/09", title: "ふくろうのれいを なおしました",
       items: [
         { tag: "fix", text: "ふくろうのれい（まもるが からぶりしても つぎも まもれる）が ずっと つづいて いたのを なおしました。からぶりを ゆるすのは 1かいだけ。2かい つづけて からぶると つぎは まもれません" }
