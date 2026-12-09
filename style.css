@@ -1657,3 +1657,19 @@ nav.tabs button{font-size:10.5px; padding:6px 2px;}
 .rank-name-text{max-width:100%;}
 .rank-name .title-badges{margin-left:0; flex-wrap:wrap;}
 .rank-name .tbadge{width:16px; height:16px; font-size:9px; border-width:1.5px;}
+
+/* まとめて てばなす */
+.bulk-bar{position:sticky; top:6px; z-index:5; display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+  margin:8px 0; padding:8px 10px; background:var(--pink-soft); border:2px solid var(--ink); border-radius:14px; box-shadow:0 2px 0 var(--ink);}
+.bulk-info{flex:1 1 140px; font-weight:900; font-size:13px;}
+.bulk-go{background:var(--pink); color:#fff;}
+.bulk-go:disabled{opacity:.45;}
+.grid.bulk .mon-card .more, .grid.bulk .mon-card .del{display:none;}
+.grid.bulk .mon-card{border-style:dashed;}
+.grid.bulk .mon-card.fav{opacity:.5;}
+.grid.bulk .mon-card.bulk-on{background:var(--pink-soft); border-style:solid; border-color:var(--ink); transform:rotate(0) scale(1.04);}
+.grid.bulk .mon-card.bulk-on::after{
+  content:"てばなす"; position:absolute; top:-11px; left:4px; transform:rotate(-6deg);
+  font-family:var(--font-display); font-size:10px; white-space:nowrap;
+  background:var(--ink); color:#fff; border:2px solid var(--ink); border-radius:999px; padding:1px 8px;}
+.release-now{display:block; margin:10px auto 0; font-size:13px;}

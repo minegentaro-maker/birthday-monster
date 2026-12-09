@@ -22,7 +22,7 @@
     {name:"がんじょう", desc:"防御力(%)が+15される", type:"defBonus", flat:15},
     {name:"みきり", desc:"相手のこうげきを20%の確率で完全に回避する(ためている最中にかわせば、ためは くずれない)", type:"dodgeChance", chance:0.2},
     {name:"きあいだめ", desc:"3回に1回、渾身のこうげきで威力が2倍になる", type:"everyNthBoost", n:3, mult:2},
-    {name:"じゃあく", desc:"こうげき時、相手の防御力を無視して計算する", type:"ignoreDefense"},
+    {name:"じゃあく", desc:"こうげき時、相手の防御力を半分無視して計算する", type:"ignoreDefense", ratio:0.5},
     {name:"しんぴのちから", desc:"被弾時25%の確率で、最大HPの10%を回復する", type:"healOnHitTaken", chance:0.25, ratio:0.10},
     {name:"てっぺき", desc:"相手の会心の一撃を無効化する", type:"critImmune"},
     {name:"のろいのめ", desc:"こうげき命中時、相手の次のこうげきのダメージを20%下げる", type:"debuffOnHit", ratio:0.2},
@@ -413,7 +413,7 @@
   /* ---------- クラウド保存（Firebase） ----------
      端末に保存したあと、少し待ってからまとめてクラウドにも送る。
      Firebase が使えない環境では何もしない（これまで通り端末だけで動く） */
-  const CLOUD_SAVE_DELAY_MS = 3000;
+  const CLOUD_SAVE_DELAY_MS = 20000; // 2026/12/09 に 3秒から のばした（Firebase の 1日の 書きこみ枠を へらす。とじる・きりかえる ときは すぐ おくる）
   let cloudTimer = null;
   let cloudReady = false; // ログイン後、クラウドとの突き合わせが終わるまでは送らない
   function scheduleCloudSave(){
@@ -594,6 +594,7 @@
       updateCollectionHint();
     } else {
       pickingOpponent = false;
+      bulkMode = false; bulkSel.clear();
     }
   }
   document.querySelectorAll(".tabbtn").forEach(btn=>{
@@ -769,6 +770,21 @@
     if (goHome) showScreen("screen-home");
   }
   $("btnAdopt").addEventListener("click", ()=>adoptPending(true));
+  // むかえずに てばなす（2026/12/09）: 牧場に いれずに たまごの たまに する。おなじ なまえ＋誕生日は もう 生み出せない
+  $("btnReleaseNow").addEventListener("click", ()=>{
+    const m = pendingMonster;
+    if (!m) return;
+    const orbs = releaseOrbs([m]);
+    const rare = rarityOf(m) !== "normal" ? `（${RARITIES[rarityOf(m)].label}の 子だよ!）` : "";
+    if (!confirm(`${m.nickname} を むかえずに てばなす?${rare}\nたまごの たまを ${orbs}こ もらえるよ\n（おなじ なまえと 誕生日の 子は もう うまれないよ）`)) return;
+    pendingMonster = null;
+    state.eggOrbs = (state.eggOrbs || 0) + orbs;
+    saveData();
+    $("inputName").value = "";
+    resetBirthday();
+    showToast(`${m.nickname} を てばなした… たまごの たまを ${orbs}こ もらった`);
+    showScreen("screen-create");
+  });
 
   /* ---------- お気に入り（牧場で1匹だけ） ---------- */
   const HEART_SVG = '<svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 20.5C6 16 2 12.4 2 8a5 5 0 0 1 10-1.2A5 5 0 0 1 22 8c0 4.4-4 8-10 12.5z"/></svg>';
@@ -824,9 +840,10 @@
     $("collectionCount").textContent = state.monsters.length >= FARM_MAX * 0.8
       ? `${state.monsters.length} / ${FARM_MAX}ひき` : state.monsters.length + "ひき";
     $("sortMode").value = SORTERS.hasOwnProperty(state.sortMode) ? state.sortMode : "added";
+    renderBulkBar();
     favoritesFirst(state.monsters).forEach(m=>{
       const div = document.createElement("div");
-      div.className = "mon-card" + (m.id===selectedId ? " selected" : "") + (isFavorite(m) ? " fav" : "");
+      div.className = "mon-card" + (bulkMode ? (bulkSel.has(m.id) ? " bulk-on" : "") : (m.id===selectedId ? " selected" : "")) + (isFavorite(m) ? " fav" : "");
       div.innerHTML = `
         <button class="del" data-id="${m.id}" aria-label="${escapeHtml(m.nickname)} を手放す">×</button>
         ${isFavorite(m) ? `<span class="fav-badge" title="おきにいり">${HEART_SVG}</span>` : ""}
@@ -841,6 +858,7 @@
       });
       div.addEventListener("click", (e)=>{
         if (e.target.classList.contains("del")) return;
+        if (bulkMode){ toggleBulk(m); return; }
         if (pickingOpponent){
           if (m.id === selectedId){
             showToast("ちがう仲間を選んでね");
@@ -857,26 +875,70 @@
       });
       div.addEventListener("dblclick", (e)=>{
         if (e.target.classList.contains("del")) return;
+        if (bulkMode) return;
         if (pickingOpponent) return;
         showMonsterDetail(m);
       });
       div.querySelector(".del").addEventListener("click", (e)=>{
         e.stopPropagation();
-        const orbs = EGG_ORB_BY_RARITY[rarityOf(m)] || 1;
+        const orbs = releaseOrbs([m]);
         if (confirm(`${m.nickname} を牧場から手放す?` + (isFavorite(m) ? "（おきにいりの子です）" : "") + `
 たまごの たまを ${orbs}こ もらえるよ`)){
-          state.favoriteIds = (state.favoriteIds || []).filter(id => id !== m.id);
-          state.eggOrbs = (state.eggOrbs || 0) + orbs;
+          releaseMonsters([m]);
           showToast(`${m.nickname} を 手放した… たまごの たまを ${orbs}こ もらった`);
-          state.monsters = state.monsters.filter(x=>x.id!==m.id);
-          if (selectedId===m.id) selectedId = state.monsters[0] ? state.monsters[0].id : null;
-          saveData();
-          renderCollection();
         }
       });
       grid.appendChild(div);
     });
   }
+  /* ---------- てばなす（1ぴき・まとめて）（2026/12/09 に まとめてを ふやした） ---------- */
+  function releaseOrbs(list){ return list.reduce((n, m) => n + (EGG_ORB_BY_RARITY[rarityOf(m)] || 1), 0); }
+  function releaseMonsters(list){
+    const ids = new Set(list.map(m => m.id));
+    state.eggOrbs = (state.eggOrbs || 0) + releaseOrbs(list);
+    state.favoriteIds = (state.favoriteIds || []).filter(id => !ids.has(id));
+    if (ids.has(state.rankMonId)) state.rankMonId = null;
+    state.monsters = state.monsters.filter(x => !ids.has(x.id));
+    if (ids.has(selectedId)) selectedId = state.monsters[0] ? state.monsters[0].id : null;
+    saveData();
+    renderCollection();
+    pushProfile();
+  }
+  // まとめて てばなす: えらぶ モード。おきにいりの子は えらべない（まちがい ふせぎ）
+  let bulkMode = false;
+  const bulkSel = new Set();
+  function setBulkMode(on){
+    bulkMode = on; bulkSel.clear();
+    renderCollection();
+  }
+  function toggleBulk(m){
+    if (isFavorite(m)){ showToast("おきにいりの子は えらべないよ（はずしてから えらんでね）"); return; }
+    if (bulkSel.has(m.id)) bulkSel.delete(m.id); else bulkSel.add(m.id);
+    renderCollection();
+  }
+  function renderBulkBar(){
+    $("bulkBar").classList.toggle("hidden", !bulkMode);
+    $("collectionGrid").classList.toggle("bulk", bulkMode);
+    $("btnBulk").classList.toggle("hidden", bulkMode || !state.monsters.length);
+    if (!bulkMode) return;
+    const list = state.monsters.filter(m => bulkSel.has(m.id));
+    $("bulkInfo").textContent = list.length ? `${list.length}ひき えらんだ（たま ${releaseOrbs(list)}こ）` : "てばなす 子を タップして えらんでね";
+    $("btnBulkGo").disabled = !list.length;
+  }
+  $("btnBulk").addEventListener("click", () => setBulkMode(true));
+  $("btnBulkCancel").addEventListener("click", () => setBulkMode(false));
+  $("btnBulkGo").addEventListener("click", () => {
+    const list = state.monsters.filter(m => bulkSel.has(m.id));
+    if (!list.length) return;
+    const orbs = releaseOrbs(list);
+    const rare = list.filter(m => rarityOf(m) !== "normal").length;
+    const names = list.slice(0, 5).map(m => m.nickname).join("・") + (list.length > 5 ? ` ほか${list.length - 5}ひき` : "");
+    if (!confirm(`${list.length}ひきを 牧場から てばなす?\n${names}` + (rare ? `\n（キラキラ・ゴールドが ${rare}ひき はいっているよ）` : "") + `\nたまごの たまを ${orbs}こ もらえるよ`)) return;
+    bulkMode = false; bulkSel.clear();
+    releaseMonsters(list);
+    showToast(`${list.length}ひきを てばなした… たまごの たまを ${orbs}こ もらった`);
+  });
+
   function escapeHtml(s){
     return s.replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   }
@@ -1217,8 +1279,11 @@
     }, at - now);
   }
   // guardMult: まもられたときの倍率。会心・ばくれつの追加ダメージも含めた最終ダメージにかける
-  function resolveAttack(atkCtx, defCtx, basePowerMult, label, isNormalAttack, noInstaKill, guardMult){
+  // isCounter: まもりの はんげき。こうげきする がわの 個性（れんだ・かいしん・どく など）は でない。
+  //            うける がわの 個性（ちょうはんしゃ・みきり・しんぴのちから・きあい など）は でる（2026/12/09）
+  function resolveAttack(atkCtx, defCtx, basePowerMult, label, isNormalAttack, noInstaKill, guardMult, isCounter){
     if (defCtx.hp <= 0) return 0;
+    const atkIndiv = type => isCounter ? null : findIndiv(atkCtx.mon, type);
 
     const defDodge = findIndiv(defCtx.mon, "dodgeChance");
     const dodgeChance = (defDodge ? defDodge.chance : 0) + (hasSpecial(defCtx, "dodge") ? defCtx.special.chance : 0);
@@ -1237,7 +1302,7 @@
     }
 
     let totalDmg;
-    const instaKill = findIndiv(atkCtx.mon, "instaKill");
+    const instaKill = atkIndiv("instaKill");
     let instaHit = instaKill && !noInstaKill && battleRand() < instaKill.chance;
     // 塔の ボス（10かいごと）には いちげきひっさつが きかない（2026/12/09）
     if (instaHit && battle && battle.tower && isBossFloor(battle.tower.floor) && defCtx === battle.enemy){
@@ -1255,12 +1320,12 @@
       let powerMult = basePowerMult;
       if (hasSpecial(atkCtx, "rage") && atkCtx.hp / atkCtx.maxHp <= atkCtx.special.threshold) powerMult *= atkCtx.special.mult;
       if (fieldIs("gyakuten") && atkCtx.hp / atkCtx.maxHp <= 0.5) powerMult *= 1.2;
-      const lowHpBoost = findIndiv(atkCtx.mon, "lowHpAtkBoost");
+      const lowHpBoost = atkIndiv("lowHpAtkBoost");
       if (lowHpBoost && atkCtx.hp / atkCtx.maxHp <= lowHpBoost.threshold){
         powerMult *= lowHpBoost.mult;
         battleFx(atkCtx, lowHpBoost.name + "!", "skill");
       }
-      const nthBoost = findIndiv(atkCtx.mon, "everyNthBoost");
+      const nthBoost = atkIndiv("everyNthBoost");
       if (nthBoost && atkCtx.atkCount && atkCtx.atkCount % nthBoost.n === 0){
         powerMult *= nthBoost.mult;
         battleFx(atkCtx, nthBoost.name + "!", "skill");
@@ -1272,17 +1337,17 @@
 
       let defPct = defCtx.stats.defPct;
       if (hasSpecial(atkCtx, "pierce")) defPct *= (1 - atkCtx.special.ratio);
-      if (findIndiv(atkCtx.mon, "ignoreDefense")) defPct = 0;
+      { const jaaku = atkIndiv("ignoreDefense"); if (jaaku) defPct *= (1 - jaaku.ratio); } // じゃあく: はんぶん むし（2026/12/09 まで ぜんぶ むし）
 
-      const wildVar = findIndiv(atkCtx.mon, "wildVariance");
+      const wildVar = atkIndiv("wildVariance");
       const variance = wildVar ? [wildVar.min, wildVar.max] : null;
-      const doubleHit = findIndiv(atkCtx.mon, "doubleHit");
+      const doubleHit = atkIndiv("doubleHit");
       const hits = doubleHit ? 2 + Math.floor(battleRand()*3) : 1;
       const hitPowerMult = doubleHit ? powerMult*doubleHit.powerEach : powerMult;
 
-      const crit = findIndiv(atkCtx.mon, "crit");
+      const crit = atkIndiv("crit");
       const critImmune = findIndiv(defCtx.mon, "critImmune");
-      const bonusFixed = findIndiv(atkCtx.mon, "bonusFixedDamage");
+      const bonusFixed = atkIndiv("bonusFixedDamage");
 
       totalDmg = 0;
       if (doubleHit) battleFx(atkCtx, `${doubleHit.name} ×${hits}!`, "skill");
@@ -1311,7 +1376,7 @@
       battleFx(defCtx, "+" + heal, "heal", { gap: 0 });
     }
 
-    const lifesteal = !fieldIs("fuuin") && findIndiv(atkCtx.mon, "lifesteal");
+    const lifesteal = !fieldIs("fuuin") && atkIndiv("lifesteal");
     if (lifesteal){
       // 回復しすぎないよう、1回のこうげきで回復できる量に上限がある
       const heal = Math.min(Math.round(totalDmg * lifesteal.ratio), Math.round(atkCtx.maxHp * (lifesteal.capRatio || 1)));
@@ -1320,7 +1385,7 @@
       if (heal > 0){ battleFx(atkCtx, lifesteal.name + "!", "skill"); battleFx(atkCtx, "+" + heal, "heal", { gap: 0 }); }
     }
     const reflect = findIndiv(defCtx.mon, "reflectDamage");
-    if (reflect && isNormalAttack && defCtx.hp > 0){
+    if (reflect && (isNormalAttack || isCounter) && defCtx.hp > 0){ // はんげきも はねかえす
       const reflectDmg = Math.round(totalDmg * reflect.ratio);
       if (reflectDmg > 0){
         atkCtx.hp -= reflectDmg;
@@ -1341,19 +1406,19 @@
       logMsg(`${defCtx.mon.nickname} は やけどを おった!`);
       battleFx(defCtx, "やけど!", "skill fire");
     }
-    const poisonTrait = findIndiv(atkCtx.mon, "poisonOnHit");
+    const poisonTrait = atkIndiv("poisonOnHit");
     if (poisonTrait && !defCtx.immune && !defCtx.poison && battleRand() < poisonTrait.chance){
       defCtx.poison = {ratio: poisonTrait.ratio, growing: !!poisonTrait.growing};
       logMsg(`${defCtx.mon.nickname} は 状態異常になった!`);
       battleFx(atkCtx, poisonTrait.name + "!", "skill poison");
       battleFx(defCtx, "どく!", "skill poison", { gap: 0 });
     }
-    const debuffTrait = findIndiv(atkCtx.mon, "debuffOnHit");
+    const debuffTrait = atkIndiv("debuffOnHit");
     if (debuffTrait && !defCtx.immune){
       if (!defCtx.nextAtkDebuff) battleFx(atkCtx, debuffTrait.name + "!", "skill poison");
       defCtx.nextAtkDebuff = debuffTrait.ratio;
     }
-    const spdDown = findIndiv(atkCtx.mon, "spdDownOnHit");
+    const spdDown = atkIndiv("spdDownOnHit");
     if (spdDown && !defCtx.immune && defCtx.hp > 0 && battleRand() < spdDown.chance){
       defCtx.stats.spd = Math.max(1, Math.round(defCtx.stats.spd * (1 - spdDown.ratio)));
       logMsg(`${defCtx.mon.nickname} の すばやさが さがった!`);
@@ -1365,7 +1430,7 @@
       logMsg(`${defCtx.mon.nickname} は きあいで もちこたえた!`);
       battleFx(defCtx, "きあい!", "skill big");
     }
-    if (atkCtx.hp <= 0 && findIndiv(atkCtx.mon, "surviveFatal") && !atkCtx.usedKiai){
+    if (atkCtx.hp <= 0 && findIndiv(atkCtx.mon, "surviveFatal") && !atkCtx.usedKiai){ // きあいは まもりの 個性なので はんげきでも でる
       atkCtx.hp = 1;
       atkCtx.usedKiai = true;
       logMsg(`${atkCtx.mon.nickname} は きあいで もちこたえた!`);
@@ -1559,7 +1624,7 @@
           // まもりが成功したら反撃
           if (guarded && def.hp > 0 && atk.hp > 0){
             setTimeout(()=>sfx("counter"), 180);
-            resolveAttack(def, atk, GUARD_COUNTER_MULT, "はんげき", false, true);
+            resolveAttack(def, atk, GUARD_COUNTER_MULT, "はんげき", false, true, 0, true);
           }
         }};
       });
@@ -1654,12 +1719,16 @@
       } else {
         const es = battle.enemy.stats;
         const expGain = 20 + Math.round((es.hp+es.atk+es.defPct+es.spd)/8);
-        logMsg(`${battle.enemy.mon.nickname} をたおした! けいけんち ${expGain} を かくとく!`);
+        // 塔の ボス戦は チームで けいけんちを わける（2026/12/09。まえは 全員が まるごと もらえた）
+        const team = battle.tower && battle.tower.mode === "boss" ? battleTeam() : [battle.player.mon];
+        const share = Math.ceil(expGain / team.length);
+        logMsg(team.length > 1
+          ? `${battle.enemy.mon.nickname} をたおした! けいけんち ${expGain} を ${team.length}ひきで わけた!（1ぴき ${share}）`
+          : `${battle.enemy.mon.nickname} をたおした! けいけんち ${expGain} を かくとく!`);
         if (battle.tower) towerWin(); else addCoins(COIN_REWARD.wildWin);
-        const lvInfo = grantExp(battle.player.mon, expGain);
+        const lvInfo = grantExp(battle.player.mon, share);
         if (lvInfo) setTimeout(()=>playLevelUp(lvInfo), 500);
-        // ボス戦で 先に たおれた子にも けいけんち（3たいせんは 1せんごとに もらっている）
-        if (battle.tower && battle.tower.mode === "boss") battleTeam().filter(m => m !== battle.player.mon).forEach(m => grantExp(m, expGain));
+        team.filter(m => m !== battle.player.mon).forEach(m => grantExp(m, share));
       }
       saveData();
     } else if (battle.player.hp <= 0 && !battle.over && battle.tower && battle.tower.mode === "boss" && battle.tower.idx < battle.tower.team.length - 1){
@@ -3059,7 +3128,7 @@
   $("btnRankPublic").addEventListener("click", () => {
     state.rankPublic = !state.rankPublic;
     saveData(); pushProfile(); renderSettings();
-    globalRank = null; // つぎに ひらいた ときに よみなおす
+    globalRank = null; try{ localStorage.removeItem("bm_globalRank"); }catch(e){} // つぎに ひらいた ときに よみなおす
     showToast(state.rankPublic ? "みんなの ランキングに のるよ" : "みんなの ランキングに のらない ように したよ");
   });
   $("rankMonPicker").addEventListener("click", e => {
@@ -3181,9 +3250,13 @@
     renderFriends();
   }
 
-  async function loadProfiles(uids){
+  // フレンドの プロフィールは 5分に 1かいまで よみなおす（Firebase の 1日の 読みこみ枠を へらす。2026/12/09）
+  const PROFILE_TTL_MS = 5 * 60 * 1000;
+  const profileAt = {};
+  async function loadProfiles(uids, force){
+    uids = uids.filter(uid => force || !profileCache[uid] || Date.now() - (profileAt[uid] || 0) > PROFILE_TTL_MS);
     await Promise.all(uids.map(uid => BMNet.getProfile(uid)
-      .then(p => { profileCache[uid] = p || { uid, name: "", fav: null }; })
+      .then(p => { profileCache[uid] = p || { uid, name: "", fav: null }; profileAt[uid] = Date.now(); })
       .catch(err => console.warn("[friends] get profile", err))));
   }
   async function onFriendLinks(links){
@@ -3487,6 +3560,21 @@
     return true;
   }
   const NEWS = [
+    { id: "2026-12-09-release", date: "2026/12/09", title: "まとめて てばなせるように なりました",
+      items: [
+        { tag: "new", text: "シール帳の「まとめて てばなす」で、何びきも いっしょに てばなせます（おきにいりの子は えらべません）" },
+        { tag: "new", text: "生まれた ときの 画面で「むかえずに てばなす」が できます。たまごの たまも もらえます" }
+      ] },
+    { id: "2026-12-09-counter", date: "2026/12/09", title: "じゃあく・はんげきの 個性を かえました",
+      items: [
+        { tag: "down", text: "じゃあく：あいての ぼうぎょを ぜんぶ むし → はんぶん むし に なりました" },
+        { tag: "rule", text: "まもりの はんげきでは、はんげきする 子の 個性（れんだ・かいしんのいちげき・どくのキバ・もうどく・きゅうけつ・じゃあく など）は でなく なりました" },
+        { tag: "rule", text: "はんげきを うける 子の 個性（ちょうはんしゃ・みきり・しんぴのちから・きあい・てっぺき など）は でます。ちょうはんしゃは はんげきも はねかえすように なりました" }
+      ] },
+    { id: "2026-12-09-bossexp", date: "2026/12/09", title: "塔の ボスの けいけんちを わけるように しました",
+      items: [
+        { tag: "rule", text: "塔の ボス戦で もらえる けいけんちは、チームの 子で わけるように なりました（3びきなら 1ぴき 3ぶんの1）。まえは 全員が まるごと もらえました" }
+      ] },
     { id: "2026-12-09-bossinsta", date: "2026/12/09", title: "塔の ボスに いちげきひっさつが きかなく なりました",
       items: [
         { tag: "rule", text: "ぼうけんの塔・うら塔の ボス（10かいごとの 階）には、個性「いちげきひっさつ」が きかなく なりました。ふつうの こうげきに なります" }
@@ -4081,14 +4169,22 @@
   $("btnChestClose").addEventListener("click", () => { $("chestOverlay").classList.add("hidden"); renderTower(); });
 
   /* ---------- フレンドランキング（いちばん上の階が高い順。同じ階は 同じ順位で、ならびは 先に着いた順） ---------- */
-  /* みんなの ランキング（上位 50人。読みこみは 1分に 1かいまで） */
-  const GLOBAL_RANK_N = 50;
+  /* みんなの ランキング（上位 50人）
+     1かい よむと 100けん 読みこむので、10分に 1かいまで。よんだ ものは 端末に とっておき、ひらきなおしても つかう（2026/12/09。まえは 1分） */
+  const GLOBAL_RANK_N = 50, GLOBAL_RANK_TTL_MS = 10 * 60 * 1000, GLOBAL_RANK_KEY = "bm_globalRank";
   let rankMode = "all", globalRank = null, globalRankAt = 0, globalRankLoading = false, globalRankError = false;
+  try{
+    const c = JSON.parse(localStorage.getItem(GLOBAL_RANK_KEY) || "null");
+    if (c && Array.isArray(c.list) && Date.now() - c.at < GLOBAL_RANK_TTL_MS){ globalRank = c.list; globalRankAt = c.at; }
+  }catch(e){}
   function loadGlobalRank(force){
-    if (!window.BMNet || !myProfile || globalRankLoading) return;
-    if (!force && globalRank && Date.now() - globalRankAt < 60 * 1000) return;
+    if (!window.BMNet || !myProfile || globalRankLoading || rankMode !== "all") return;
+    if (!force && globalRank && Date.now() - globalRankAt < GLOBAL_RANK_TTL_MS) return;
     globalRankLoading = true;
-    BMNet.topTower(GLOBAL_RANK_N * 2).then(list => { globalRank = list; globalRankAt = Date.now(); globalRankError = false; })
+    BMNet.topTower(GLOBAL_RANK_N * 2).then(list => {
+      globalRank = list; globalRankAt = Date.now(); globalRankError = false;
+      try{ localStorage.setItem(GLOBAL_RANK_KEY, JSON.stringify({ at: globalRankAt, list })); }catch(e){}
+    })
       .catch(err => { console.warn("[rank]", err); globalRankError = true; })
       .finally(() => { globalRankLoading = false; renderTowerRanking("towerRanking"); renderTowerRanking("friendRanking"); });
   }
