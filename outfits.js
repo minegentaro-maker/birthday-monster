@@ -410,7 +410,7 @@
         <ellipse cx="0" cy="5" rx="7" ry="5" fill="#f1dcc4"/><circle cx="0" cy="3" r="2" fill="#43305e"/>
         <circle cx="-6" cy="-3" r="1.8" fill="#43305e"/><circle cx="6" cy="-3" r="1.8" fill="#43305e"/></g></g>` },
     { id: "owlspirit", slot: "back", series: "mamori", rarity: "SSR", name: "ふくろうのれい",
-      fx: { stat: { spd: 0.10 }, special: { type: "guardFree", text: "まもるが からぶりしても つぎも まもれる" } },
+      fx: { stat: { spd: 0.10 }, special: { type: "guardFree", text: "まもるが からぶりしても 1かいだけ つぎも まもれる" } },
       // 大きな ふくろうが うしろから つばさを ひろげ、頭の上から 金色の目で のぞく
       draw: () => {
         const wing = flip => `<g transform="${flip ? "translate(120 0) scale(-1 1)" : ""}">

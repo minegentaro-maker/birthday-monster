@@ -1493,8 +1493,8 @@
       if (cmds[side] === "guard" && c.guardLocked) cmds[side] = "attack";
     });
     // まもりが成功（あいてが こうげきしてきた）なら、次のターンも まもれる
-    battle.player.guardLocked = cmds.player === "guard" && cmds.enemy !== "attack" && !hasSpecial(battle.player, "guardFree") && !fieldIs("kaze");
-    battle.enemy.guardLocked = cmds.enemy === "guard" && cmds.player !== "attack" && !hasSpecial(battle.enemy, "guardFree") && !fieldIs("kaze");
+    battle.player.guardLocked = guardLockAfter(battle.player, cmds.player === "guard" && cmds.enemy !== "attack", fieldIs("kaze"));
+    battle.enemy.guardLocked = guardLockAfter(battle.enemy, cmds.enemy === "guard" && cmds.player !== "attack", fieldIs("kaze"));
     battle.turnNo = (battle.turnNo || 0) + 1;
     battle.player.lastCmd = cmds.player; battle.enemy.lastCmd = cmds.enemy;
     pCmd = cmds.player; eCmd = cmds.enemy;
@@ -3470,7 +3470,20 @@
   /* ---------- おしらせ（バランス調整・ルール変更・新しい機能） ----------
      新しいものを先頭に足す。まだ読んでいないものは「はじめる」のあとに表示し、牧場の「おしらせ」でいつでも読める。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
+  // まもりの 空ぶりの あと、つぎの ターン まもれなく なるか。
+  // guardFree（ふくろうのれい）は 空ぶりを 1かいだけ ゆるす。2かい つづけて 空ぶると まもれなく なる（2026/12/09。まえは ずっと まもれた）
+  function guardLockAfter(c, whiffed, noLock){
+    if (!whiffed){ c.guardFreeUsed = false; return false; }
+    if (noLock) return false; // うら塔の「かぜ」
+    if (hasSpecial(c, "guardFree") && !c.guardFreeUsed){ c.guardFreeUsed = true; return false; }
+    c.guardFreeUsed = false;
+    return true;
+  }
   const NEWS = [
+    { id: "2026-12-09-owl", date: "2026/12/09", title: "ふくろうのれいを なおしました",
+      items: [
+        { tag: "fix", text: "ふくろうのれい（まもるが からぶりしても つぎも まもれる）が ずっと つづいて いたのを なおしました。からぶりを ゆるすのは 1かいだけ。2かい つづけて からぶると つぎは まもれません" }
+      ] },
     { id: "2026-12-08-ura180", date: "2026/12/08", title: "うら塔 180かいを かえました",
       items: [
         { tag: "down", text: "うら塔 180かい（うらボス）の ふしぎな ちからを「しずけさ（個性が きかない）」から「きり（こうげきが 20%で はずれる）」に かえました。ボスの階には「しずけさ」が でなく なります" }
@@ -4332,7 +4345,7 @@
       }
     });
     live.forEach(c => {
-      c.guardLocked = cmds[c.uid] === "guard" && !hitBy.has(c.uid) && !hasSpecial(c, "guardFree");
+      c.guardLocked = guardLockAfter(c, cmds[c.uid] === "guard" && !hitBy.has(c.uid), false);
       if (c.hp <= 0) logMsg(`${c.mon.nickname} は たおれた…`);
     });
     if (B.hp > 0 && !B.enraged && B.hp < B.maxHp / 2){
