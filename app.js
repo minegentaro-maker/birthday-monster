@@ -3043,6 +3043,7 @@
     renderSoundButton();
     $("setName").textContent = state.playerName || "（まだ ないよ）";
     const pub = !!state.rankPublic;
+    $("btnRankPublic").closest(".set-row").classList.toggle("hidden", !GLOBAL_RANK_ENABLED);
     $("btnRankPublic").classList.toggle("on", pub);
     $("btnRankPublic").setAttribute("aria-pressed", pub ? "true" : "false");
     $("btnRankPublic").textContent = pub ? "オン" : "オフ";
@@ -3560,6 +3561,10 @@
     return true;
   }
   const NEWS = [
+    { id: "2026-12-09-norank", date: "2026/12/09", title: "みんなの ランキングを お休みします",
+      items: [
+        { tag: "rule", text: "サーバーの 読みこみが ふえすぎて、レイド・オンライン対戦・フレンドが つかえなく なることが ありました。そのため「みんなの ランキング」は しばらく お休みします。フレンドの ランキングは これまでどおり みられます" }
+      ] },
     { id: "2026-12-09-release", date: "2026/12/09", title: "まとめて てばなせるように なりました",
       items: [
         { tag: "new", text: "シール帳の「まとめて てばなす」で、何びきも いっしょに てばなせます（おきにいりの子は えらべません）" },
@@ -4172,7 +4177,9 @@
   /* みんなの ランキング（上位 50人）
      1かい よむと 100けん 読みこむので、10分に 1かいまで。よんだ ものは 端末に とっておき、ひらきなおしても つかう（2026/12/09。まえは 1分） */
   const GLOBAL_RANK_N = 50, GLOBAL_RANK_TTL_MS = 10 * 60 * 1000, GLOBAL_RANK_KEY = "bm_globalRank";
-  let rankMode = "all", globalRank = null, globalRankAt = 0, globalRankLoading = false, globalRankError = false;
+  // 2026/12/09: みんなの ランキングは いったん やめた（Firebase の 1日の 読みこみ枠を つかいきったため）。もどすときは true に
+  const GLOBAL_RANK_ENABLED = false;
+  let rankMode = GLOBAL_RANK_ENABLED ? "all" : "friends", globalRank = null, globalRankAt = 0, globalRankLoading = false, globalRankError = false;
   try{
     const c = JSON.parse(localStorage.getItem(GLOBAL_RANK_KEY) || "null");
     if (c && Array.isArray(c.list) && Date.now() - c.at < GLOBAL_RANK_TTL_MS){ globalRank = c.list; globalRankAt = c.at; }
@@ -4189,6 +4196,7 @@
       .finally(() => { globalRankLoading = false; renderTowerRanking("towerRanking"); renderTowerRanking("friendRanking"); });
   }
   function rankTabs(){
+    if (!GLOBAL_RANK_ENABLED) return "";
     return `<div class="rank-tabs"><button type="button" class="rank-tab${rankMode === "all" ? " on" : ""}" data-rank="all">みんな</button><button type="button" class="rank-tab${rankMode === "friends" ? " on" : ""}" data-rank="friends">フレンド</button></div>`;
   }
   document.addEventListener("click", e => {

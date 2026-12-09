@@ -396,12 +396,16 @@
   }
   function setRaidDiff(code, diff){ return raidRef(code).update({ diff, updatedAt: FieldValue.serverTimestamp() }); }
   // みんなの 塔ランキング（いちばん上の 階が 高い じゅんに limit 人。profiles は ログインして いれば だれでも 読める）
-  async function topTower(limit){
-    const snap = await db.collection("profiles").orderBy("tower.f", "desc").limit(limit || 50).get();
+  // 2026/12/09: 「のる」を オンに した 人（showRank == true）だけを 読む。まえは 上位 100人を 読んでから けしていたので
+  // 1かいで 100けん 読みこみ枠を つかっていた。ならべかえは 端末で する（Firestore の 複合インデックスが いらない）
+  const TOP_TOWER_READ_MAX = 200;
+  async function topTower(){
+    const snap = await db.collection("profiles").where("showRank", "==", true).limit(TOP_TOWER_READ_MAX).get();
     return snap.docs.map(doc => {
       const d = doc.data();
       return { uid: doc.id, name: d.name || "", fav: d.fav || null, tower: d.tower || null, titles: Array.isArray(d.titles) ? d.titles : [], showRank: d.showRank === true };
-    });
+    }).sort((a, b) => ((b.tower && b.tower.f) || 0) - ((a.tower && a.tower.f) || 0)
+      || (((a.tower && a.tower.at) || Infinity) - ((b.tower && b.tower.at) || Infinity)));
   }
   function finishRaid(code){ return raidRef(code).update({ status: "finished", updatedAt: FieldValue.serverTimestamp() }); }
 
