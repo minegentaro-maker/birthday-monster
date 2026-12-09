@@ -3129,8 +3129,7 @@
   $("btnRankPublic").addEventListener("click", () => {
     state.rankPublic = !state.rankPublic;
     saveData(); pushProfile(); renderSettings();
-    globalRank = null; try{ localStorage.removeItem("bm_globalRank"); }catch(e){} // つぎに ひらいた ときに よみなおす
-    showToast(state.rankPublic ? "みんなの ランキングに のるよ" : "みんなの ランキングに のらない ように したよ");
+    showToast(state.rankPublic ? "つぎの ランキングの こうしん（1日1かい）から みんなに のるよ" : "つぎの ランキングの こうしんから みんなに のらなく なるよ");
   });
   $("rankMonPicker").addEventListener("click", e => {
     const b = e.target.closest(".pick");
@@ -3251,14 +3250,26 @@
     renderFriends();
   }
 
-  // フレンドの プロフィールは 5分に 1かいまで よみなおす（Firebase の 1日の 読みこみ枠を へらす。2026/12/09）
-  const PROFILE_TTL_MS = 5 * 60 * 1000;
+  // フレンドの プロフィールは 1時間に 1かいまで よみなおす。よんだ ものは 端末に とっておき、ひらきなおしても つかう
+  // （Firebase の 1日の 読みこみ枠を へらす。2026/12/09。きせかえ・レベルが フレンドに みえるまで 最大 1時間 おくれる）
+  const PROFILE_TTL_MS = 60 * 60 * 1000, PROFILE_CACHE_KEY = "bm_profiles";
   const profileAt = {};
+  try{
+    const c = JSON.parse(localStorage.getItem(PROFILE_CACHE_KEY) || "{}");
+    Object.keys(c).forEach(uid => { if (c[uid] && c[uid].p){ profileCache[uid] = c[uid].p; profileAt[uid] = c[uid].at || 0; } });
+  }catch(e){}
+  function saveProfileCache(){
+    const out = {};
+    friendLinks.forEach(l => { const uid = l.other; if (profileCache[uid]) out[uid] = { p: profileCache[uid], at: profileAt[uid] || 0 }; });
+    try{ localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(out)); }catch(e){}
+  }
   async function loadProfiles(uids, force){
     uids = uids.filter(uid => force || !profileCache[uid] || Date.now() - (profileAt[uid] || 0) > PROFILE_TTL_MS);
+    if (!uids.length) return;
     await Promise.all(uids.map(uid => BMNet.getProfile(uid)
       .then(p => { profileCache[uid] = p || { uid, name: "", fav: null }; profileAt[uid] = Date.now(); })
       .catch(err => console.warn("[friends] get profile", err))));
+    saveProfileCache();
   }
   async function onFriendLinks(links){
     friendLinks = links;
@@ -3561,9 +3572,10 @@
     return true;
   }
   const NEWS = [
-    { id: "2026-12-09-norank", date: "2026/12/09", title: "みんなの ランキングを お休みします",
+    { id: "2026-12-09-dailyrank", date: "2026/12/09", title: "みんなの ランキングは 1日1かい こうしんに なりました",
       items: [
-        { tag: "rule", text: "サーバーの 読みこみが ふえすぎて、レイド・オンライン対戦・フレンドが つかえなく なることが ありました。そのため「みんなの ランキング」は しばらく お休みします。フレンドの ランキングは これまでどおり みられます" }
+        { tag: "rule", text: "サーバーの 読みこみが ふえすぎて、レイド・オンライン対戦・フレンドが つかえなく なることが ありました。そのため「みんなの ランキング」は 1日1かいの こうしんに かわりました（いつの ランキングかは 上に でます）。じぶんの 行は いまの 記録で でます" },
+        { tag: "rule", text: "フレンドの きせかえ・レベルが こちらに みえるまで、さいだい 1時間 かかるように なりました" }
       ] },
     { id: "2026-12-09-release", date: "2026/12/09", title: "まとめて てばなせるように なりました",
       items: [
@@ -4175,22 +4187,25 @@
 
   /* ---------- フレンドランキング（いちばん上の階が高い順。同じ階は 同じ順位で、ならびは 先に着いた順） ---------- */
   /* みんなの ランキング（上位 50人）
-     1かい よむと 100けん 読みこむので、10分に 1かいまで。よんだ ものは 端末に とっておき、ひらきなおしても つかう（2026/12/09。まえは 1分） */
-  const GLOBAL_RANK_N = 50, GLOBAL_RANK_TTL_MS = 10 * 60 * 1000, GLOBAL_RANK_KEY = "bm_globalRank";
-  // 2026/12/09: みんなの ランキングは いったん やめた（Firebase の 1日の 読みこみ枠を つかいきったため）。もどすときは true に
-  const GLOBAL_RANK_ENABLED = false;
+     2026/12/09 から 1日1かいの まとめ（運営が つくる public/ranking の 1けん）を 読む。まえは みんなの プロフィールを
+     1かいで 100けん 読んでいて、Firebase の 1日の 読みこみ枠を つかいきった。まとめは 3時間に 1かいまで よみなおし、端末に とっておく */
+  const GLOBAL_RANK_N = 50, GLOBAL_RANK_TTL_MS = 3 * 60 * 60 * 1000, GLOBAL_RANK_KEY = "bm_dailyRank";
+  const GLOBAL_RANK_ENABLED = true;
   let rankMode = GLOBAL_RANK_ENABLED ? "all" : "friends", globalRank = null, globalRankAt = 0, globalRankLoading = false, globalRankError = false;
+  let globalRankMadeAt = 0; // まとめを つくった 時刻
   try{
+    localStorage.removeItem("bm_globalRank"); // まえの しくみの のこり
     const c = JSON.parse(localStorage.getItem(GLOBAL_RANK_KEY) || "null");
-    if (c && Array.isArray(c.list) && Date.now() - c.at < GLOBAL_RANK_TTL_MS){ globalRank = c.list; globalRankAt = c.at; }
+    if (c && Array.isArray(c.list) && Date.now() - c.at < GLOBAL_RANK_TTL_MS){ globalRank = c.list; globalRankAt = c.at; globalRankMadeAt = c.madeAt || 0; }
   }catch(e){}
   function loadGlobalRank(force){
     if (!window.BMNet || !myProfile || globalRankLoading || rankMode !== "all") return;
     if (!force && globalRank && Date.now() - globalRankAt < GLOBAL_RANK_TTL_MS) return;
     globalRankLoading = true;
-    BMNet.topTower(GLOBAL_RANK_N * 2).then(list => {
-      globalRank = list; globalRankAt = Date.now(); globalRankError = false;
-      try{ localStorage.setItem(GLOBAL_RANK_KEY, JSON.stringify({ at: globalRankAt, list })); }catch(e){}
+    BMNet.getDailyRanking().then(doc => {
+      const list = doc && Array.isArray(doc.rows) ? doc.rows.map(r => Object.assign({ showRank: true }, r)) : [];
+      globalRank = list; globalRankAt = Date.now(); globalRankMadeAt = (doc && doc.at) || 0; globalRankError = false;
+      try{ localStorage.setItem(GLOBAL_RANK_KEY, JSON.stringify({ at: globalRankAt, madeAt: globalRankMadeAt, list })); }catch(e){}
     })
       .catch(err => { console.warn("[rank]", err); globalRankError = true; })
       .finally(() => { globalRankLoading = false; renderTowerRanking("towerRanking"); renderTowerRanking("friendRanking"); });
@@ -4225,7 +4240,8 @@
     box.innerHTML = rankTabs() + rows.map(r => rankRow(r, 1 + rows.filter(o => o.f > r.f).length)).join("");
   }
   function renderGlobalRanking(box){
-    const note = `<p class="mini center rank-note">プレイヤーめいは みんなに みえるよ</p>`;
+    const made = globalRankMadeAt ? new Date(globalRankMadeAt) : null;
+    const note = `<p class="mini center rank-note">${made ? `${made.getMonth() + 1}月${made.getDate()}日 ${made.getHours()}時の ランキング（1日1かい こうしん）` : "まだ ランキングが できて いないよ（1日1かい こうしん）"}<br>プレイヤーめいは みんなに みえるよ</p>`;
     if (!window.BMNet){ box.innerHTML = rankTabs() + `<p class="mini center">オンラインに つながると みんなの ランキングが みられるよ</p>`; return; }
     if (!globalRank){
       box.innerHTML = rankTabs() + `<p class="mini center">${globalRankError ? "よみこめなかった… また あとで みてね" : "よみこみちゅう…"}</p>`;

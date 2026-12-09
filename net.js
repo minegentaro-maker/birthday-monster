@@ -407,6 +407,11 @@
     }).sort((a, b) => ((b.tower && b.tower.f) || 0) - ((a.tower && a.tower.f) || 0)
       || (((a.tower && a.tower.at) || Infinity) - ((b.tower && b.tower.at) || Infinity)));
   }
+  // 1日1かいの みんなの ランキング（運営が つくる public/ranking の 1けんだけ 読む。2026/12/09）
+  async function getDailyRanking(){
+    const snap = await db.collection("public").doc("ranking").get();
+    return snap.exists ? snap.data() : null;
+  }
   function finishRaid(code){ return raidRef(code).update({ status: "finished", updatedAt: FieldValue.serverTimestamp() }); }
 
   window.BMNet = {
@@ -415,7 +420,7 @@
     signInWithGoogle, signOut, makeTransferCode, signInWithTransfer, deleteMyData,
     loadCloud, saveCloud,
     createRoom, joinRoom, getRoom, watchRoom, submitMove, finishRoom, requestRematch, startRematch, endRoom,
-    ensureProfile, updateProfile, getProfile, findByCode, topTower, get uid(){ return myUid(); },
+    ensureProfile, updateProfile, getProfile, findByCode, topTower, getDailyRanking, get uid(){ return myUid(); },
     sendFriendRequest, acceptFriend, removeFriend, watchFriendships, sendInvite, clearInvite, declineInvite,
     createRaid, joinRaid, watchRaid, updateRaidMember, startRaid, submitRaidMoves, finishRaid, setRaidDiff
   };
