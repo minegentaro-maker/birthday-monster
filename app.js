@@ -1435,7 +1435,8 @@
       battleFx(defCtx, "やけど!", "skill fire");
     }
     const poisonTrait = atkIndiv("poisonOnHit");
-    if (poisonTrait && !defCtx.immune && !defCtx.poison && battleRand() < poisonTrait.chance){
+    // まもりで うけとめられた こうげき（guardMult あり）では どくは つかない（2026/12/10）
+    if (poisonTrait && !guardMult && !defCtx.immune && !defCtx.poison && battleRand() < poisonTrait.chance){
       defCtx.poison = {ratio: poisonTrait.ratio, growing: !!poisonTrait.growing};
       logMsg(`${defCtx.mon.nickname} は 状態異常になった!`);
       battleFx(atkCtx, poisonTrait.name + "!", "skill poison");
@@ -2582,8 +2583,8 @@
   const SHOP_DEAL_RATE = 0.7;
   // とくべつな たまご（かずの せいげんは なし）
   const SHOP_EGGS = [
-    { id: "kira", name: "キラの たまご",     price: 1500, text: "かならず キラが うまれる" },
-    { id: "gold", name: "ゴールドの たまご", price: 3000, text: "かならず ゴールドが うまれる" }
+    { id: "kira", name: "キラの たまご",     price: 1000, text: "かならず キラが うまれる" },
+    { id: "gold", name: "ゴールドの たまご", price: 2000, text: "かならず ゴールドが うまれる" }
   ];
   function rareEggIcon(kind){
     const c = kind === "gold" ? ["#ffe27a", "#f4b400"] : ["#e8f4ff", "#9fc8ff"];
@@ -2599,6 +2600,35 @@
       <span class="shop-price"><i class="coin" aria-hidden="true"></i>${e.price}</span>
       <small>${e.text}</small><small>もっている数 ${have}</small>
     </button>`;
+  }
+  // てんせいの ほし（2026/12/10）：ノーマル→キラ・キラ→ゴールド。Lv.MAX の子だけ。Lv1 に もどって そだてなおし
+  // （すきな子を えらべるぶん、とくべつな たまご より たかい）
+  const SHOP_REBORN = [
+    { id: "kira", name: "てんせいの ほし（キラ）",     price: 2000, from: "normal", text: "ノーマルの子を キラに" },
+    { id: "gold", name: "てんせいの ほし（ゴールド）", price: 4000, from: "kira",   text: "キラの子を ゴールドに" }
+  ];
+  function rebornIcon(kind){
+    const c = kind === "gold" ? ["#fff6c2", "#f4b400"] : ["#ffffff", "#b9a8ff"];
+    return `<span class="shop-img icon-svg"><svg viewBox="0 0 40 40" width="56" height="56" aria-hidden="true"><defs><linearGradient id="rbs-${kind}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c[0]}"/><stop offset="1" stop-color="${c[1]}"/></linearGradient></defs>
+      <circle cx="20" cy="21" r="16" fill="none" stroke="${c[1]}" stroke-width="2.4" stroke-dasharray="5 4" opacity=".8"/>
+      <path d="M20 5 L24.2 15 L35 15.8 L26.8 22.8 L29.4 33.4 L20 27.6 L10.6 33.4 L13.2 22.8 L5 15.8 L15.8 15 Z" fill="url(#rbs-${kind})" stroke="#43305e" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M17 18 q3 -3 6 0" fill="none" stroke="#43305e" stroke-width="1.6" stroke-linecap="round"/></svg></span>`;
+  }
+  function rebornHave(id){ return (state.reborn && state.reborn[id]) || 0; }
+  function shopRebornCard(r){
+    return `<button type="button" class="shop-item shop-reborn ${r.id}" data-reborn="${r.id}">
+      ${rebornIcon(r.id)}
+      <span class="shop-name">${r.name}</span>
+      <span class="shop-price"><i class="coin" aria-hidden="true"></i>${r.price}</span>
+      <small>Lv.MAX の ${r.text}（Lv.1 に もどる）</small><small>もっている数 ${rebornHave(r.id)}</small>
+    </button>`;
+  }
+  // てんせい：レアを 1つ あげて Lv1 から そだてなおし（なまえ・見た目・個性・そうびは そのまま。Lv50 ごほうびは 1かいきり）
+  function rebornMonster(mon, to){
+    mon.rarity = to;
+    mon.level = 1; mon.exp = 0;
+    grantRareIndividuality(mon);
+    mon.reborn = (mon.reborn || 0) + 1;
   }
   const SHOP_TOOLS = [
     { id: "expcandy", price: 80 },
@@ -2642,6 +2672,8 @@
       ${deal ? `<h3 class="shop-head">きょうの おかいどく <small>3わりびき・日づけが かわると いれかわる</small></h3><div class="shop-grid">${shopCard(deal, shopPriceOf(deal), { deal: true })}</div>` : ""}
       <h3 class="shop-head">とくべつな たまご <small>「生み出す」で えらんで つかう</small></h3>
       <div class="shop-grid">${SHOP_EGGS.map(shopEggCard).join("")}</div>
+      <h3 class="shop-head">てんせい <small>「くわしく」→「どうぐ」で つかう</small></h3>
+      <div class="shop-grid">${SHOP_REBORN.map(shopRebornCard).join("")}</div>
       <h3 class="shop-head">どうぐ</h3>
       <div class="shop-grid">${tools.map(x => shopCard(x.it, x.t.price, { perDay: x.t.perDay })).join("")}</div>
       <h3 class="shop-head">いしょう <small>まだ もっていない ${wear.length}こ</small></h3>
@@ -2651,6 +2683,20 @@
   $("shopBox").addEventListener("click", e => {
     const b = e.target.closest(".shop-item");
     if (!b || b.disabled) return;
+    if (b.dataset.reborn){
+      const r = SHOP_REBORN.find(x => x.id === b.dataset.reborn);
+      if (state.coins < r.price){ sfx("error"); showToast(`コインが たりないよ (あと ${r.price - state.coins})`); return; }
+      if (!confirm(`${r.name} を ${r.price}コインで かう?
+（${r.text}。Lv.1 に もどって そだてなおしに なるよ）`)) return;
+      state.coins -= r.price;
+      state.reborn = state.reborn || {};
+      state.reborn[r.id] = rebornHave(r.id) + 1;
+      saveData();
+      sfx("coin");
+      showToast(`${r.name}を かった!「くわしく」→「どうぐ」で つかえるよ`);
+      renderGacha();
+      return;
+    }
     if (b.dataset.egg){
       const egg = SHOP_EGGS.find(x => x.id === b.dataset.egg);
       if (state.coins < egg.price){ sfx("error"); showToast(`コインが たりないよ (あと ${egg.price - state.coins})`); return; }
@@ -2995,9 +3041,34 @@
       return `<div class="item-row">${itemVisual(it, 44, "item-img")}
         <span class="item-info"><b>${it.name}</b><small>${it.use.level ? "レベルが 1 あがる" : `けいけんち +${it.use.exp}`} ・ のこり ${n}こ</small></span>
         <button type="button" class="chip-btn ok" data-use="${id}" ${n > 0 && mon.level < maxLevelOf(mon) ? "" : "disabled"}>つかう</button></div>`;
+    }).join("") + SHOP_REBORN.filter(r => r.from === rarityOf(mon)).map(r => {
+      const n = rebornHave(r.id), isMax = mon.level >= maxLevelOf(mon);
+      return `<div class="item-row reborn-row">${rebornIcon(r.id).replace('class="shop-img icon-svg"', 'class="item-img icon-svg"').replace(/width="56" height="56"/, 'width="44" height="44"')}
+        <span class="item-info"><b>${r.name}</b><small>${isMax ? `${r.text}・Lv.1 に もどる` : `Lv.${maxLevelOf(mon)}（MAX）に なったら つかえるよ`} ・ のこり ${n}こ</small></span>
+        <button type="button" class="chip-btn ok" data-reborn="${r.id}" ${n > 0 && isMax ? "" : "disabled"}>てんせい</button></div>`;
     }).join("");
   }
   $("itemList").addEventListener("click", e => {
+    const rb = e.target.closest("[data-reborn]");
+    if (rb && itemMon){
+      const mon = itemMon, r = SHOP_REBORN.find(x => x.id === rb.dataset.reborn);
+      if (!r || r.from !== rarityOf(mon) || rebornHave(r.id) <= 0) return;
+      if (mon.level < maxLevelOf(mon)){ showToast(`Lv.${maxLevelOf(mon)}（MAX）に なったら てんせい できるよ`); return; }
+      const label = RARITIES[r.id].label;
+      if (!confirm(`${mon.nickname} を ${label}に てんせい させる?
+
+Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
+なまえ・見た目・個性・そうびは そのまま。${label}に なると ${RARITIES[r.id].perk}`)) return;
+      state.reborn[r.id]--;
+      rebornMonster(mon, r.id);
+      saveData();
+      pushProfile();
+      sfx("hatchRare");
+      showToast(`${mon.nickname} が ${label}に てんせい した!`);
+      renderItems();
+      if (detailMon === mon) showMonsterDetail(mon);
+      return;
+    }
     const b = e.target.closest("[data-use]");
     if (!b || !itemMon) return;
     if (useItem(itemMon, b.dataset.use)){
@@ -3727,12 +3798,22 @@
     return true;
   }
   const NEWS = [
+    { id: "2026-12-10-guardpoison", date: "2026/12/10", title: "まもりと どくの ちょうせい",
+      items: [
+        { tag: "rule", text: "あいてが まもりに せいこうした ときは、どくのキバ・もうどく の どくが つかなく なりました" }
+      ] },
+    { id: "2026-12-10-reborn", date: "2026/12/10", title: "てんせいの ほし が できました",
+      items: [
+        { tag: "new", text: "ショップで「てんせいの ほし」が かえます。キラ 2000コイン（ノーマルの子を キラに）・ゴールド 4000コイン（キラの子を ゴールドに）。つかえるのは Lv.MAX に なった子だけ" },
+        { tag: "new", text: "つかうと Lv.1 に もどって そだてなおしに なります。なまえ・見た目・個性・そうびは そのまま。キラ・ゴールドに なると 2つめの個性・Lv上限アップ・つよさアップが つきます" },
+        { tag: "new", text: "つかいかた：牧場で 子を えらんで「くわしく」→「どうぐ」→「てんせい」" }
+      ] },
     { id: "2026-12-10-shop", date: "2026/12/10", title: "ショップが できました",
       items: [
         { tag: "new", text: "いちばん 右の ボタンが「ガチャ＆ショップ」に なり、おすと ガチャか ショップを えらべます。コインで いしょう（N 100・R 300・SR 1000コイン）を えらんで かえます。SSR は うって いません" },
         { tag: "new", text: "「きょうの おかいどく」は 毎日 1つの いしょうが 3わりびき" },
         { tag: "new", text: "どうぐ：けいけんちキャンディ 80コイン、レベルアップだま 300コイン（1日 3こまで）" },
-        { tag: "new", text: "とくべつな たまご：キラの たまご 1500コイン・ゴールドの たまご 3000コイン。「生み出す」で えらんで つかうと かならず キラ／ゴールドが うまれます（ふつうの たまごは へりません）" }
+        { tag: "new", text: "とくべつな たまご：キラの たまご 1000コイン・ゴールドの たまご 2000コイン。「生み出す」で えらんで つかうと かならず キラ／ゴールドが うまれます（ふつうの たまごは へりません）" }
       ] },
     { id: "2026-12-09-dailyrank", date: "2026/12/09", title: "みんなの ランキングは 1日1かい こうしんに なりました",
       items: [
