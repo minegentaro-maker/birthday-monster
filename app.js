@@ -1250,6 +1250,23 @@
       logMsg(`${ctx.mon.nickname} は そうびの ちからで ${heal} HP回復した!`);
       battleFx(ctx, "+" + heal, "heal");
     }
+    // あまのがわの ゆかた：へった HP を おぼえておき、3ターンごとに その いちぶを とりもどす
+    if (hasSpecial(ctx, "wish")){
+      const w = ctx.wish || (ctx.wish = { mark: ctx.maxHp, sum: 0, turn: 0 });
+      w.sum += Math.max(0, w.mark - ctx.hp);
+      w.turn++;
+      if (w.turn > ctx.special.every && w.sum > 0 && !fieldIs("fuuin")){
+        const heal = Math.min(ctx.maxHp - ctx.hp, Math.round(w.sum * ctx.special.ratio));
+        w.sum = 0; w.turn = 1;
+        if (heal > 0){
+          ctx.hp += heal;
+          logMsg(`${ctx.mon.nickname} の ねがいが ほしに とどいた! ${heal} HP回復した!`);
+          battleFx(ctx, "ねがいごと!", "skill");
+          battleFx(ctx, "+" + heal, "heal", { gap: 0 });
+        }
+      }
+      w.mark = ctx.hp;
+    }
     if (ctx.poison){
       const dmg = Math.round(ctx.maxHp * ctx.poison.ratio);
       ctx.hp -= dmg;
@@ -1313,6 +1330,24 @@
     if (defCtx.hp <= 0) return 0;
     const atkIndiv = type => isCounter ? null : findIndiv(atkCtx.mon, type);
 
+    const charged = !isCounter && label === "ためこうげき";
+    // ひの くるま：こうげきを つづけた かず（ためる・まもるで 0 に もどる）
+    let accel = 0;
+    if (!isCounter && hasSpecial(atkCtx, "accel")){
+      accel = Math.min(atkCtx.special.max, (atkCtx.chain || 0) * atkCtx.special.step);
+      atkCtx.chain = (atkCtx.chain || 0) + 1;
+    }
+    // しろぎつねの おめん：HPが はんぶん いかなら 1かいだけ かならず かわして ばけ返し
+    if (!isCounter && hasSpecial(defCtx, "foxTrick") && !defCtx.usedFox && defCtx.hp / defCtx.maxHp <= defCtx.special.threshold){
+      defCtx.usedFox = true;
+      defCtx.dodged = true;
+      logMsg(`${defCtx.mon.nickname} は まぼろしだった! こうげきは あたらない!`);
+      battleFx(defCtx, "ばけくらべ!!", "skill big");
+      battleFx(defCtx, "MISS", "miss", { gap: 0 });
+      specialHit(defCtx, atkCtx, defCtx.special.ratio, "ばけ返し", "dmg crit");
+      holdOn(atkCtx); tryRevive(atkCtx);
+      return 0;
+    }
     const defDodge = findIndiv(defCtx.mon, "dodgeChance");
     const dodgeChance = (defDodge ? defDodge.chance : 0) + (hasSpecial(defCtx, "dodge") ? defCtx.special.chance : 0);
     if (dodgeChance > 0 && battleRand() < dodgeChance){
@@ -1346,6 +1381,9 @@
       battleFx(defCtx, String(totalDmg), "dmg crit", { shake: true });
     } else {
       let powerMult = basePowerMult;
+      if (accel){ powerMult *= 1 + accel; battleFx(atkCtx, `かそく +${Math.round(accel * 100)}%`, "skill fire"); }
+      const atkPower = atkCtx.stats.atk + (hasSpecial(atkCtx, "gale") ? Math.round(atkCtx.stats.spd * atkCtx.special.ratio) : 0);
+      if (hasSpecial(atkCtx, "gale") && !isCounter) battleFx(atkCtx, "しっぷう!", "skill");
       if (hasSpecial(atkCtx, "rage") && atkCtx.hp / atkCtx.maxHp <= atkCtx.special.threshold) powerMult *= atkCtx.special.mult;
       if (fieldIs("gyakuten") && atkCtx.hp / atkCtx.maxHp <= 0.5) powerMult *= 1.2;
       const lowHpBoost = atkIndiv("lowHpAtkBoost");
@@ -1382,7 +1420,7 @@
       let shownCrit = false, shownBonus = false;
       for (let i=0; i<hits; i++){
         if (defCtx.hp <= 0) break;
-        let dmg = calcDamage(atkCtx.stats.atk, defPct, hitPowerMult, variance);
+        let dmg = calcDamage(atkPower, defPct, hitPowerMult, variance);
         let isCrit = false;
         if (crit && !critImmune && battleRand() < crit.chance){ dmg = Math.round(dmg * crit.mult); isCrit = true; }
         if (bonusFixed && battleRand() < bonusFixed.chance){ dmg += bonusFixed.amount; if (!shownBonus){ shownBonus = true; battleFx(atkCtx, bonusFixed.name + "!", "skill"); } }
@@ -1423,11 +1461,25 @@
       }
     }
     if (hasSpecial(atkCtx, "fireBreath") && totalDmg > 0 && defCtx.hp > 0 && battleRand() < atkCtx.special.chance){
-      const extra = Math.max(1, Math.round(atkCtx.stats.atk * atkCtx.special.ratio * (1 - Math.min(0.9, defCtx.stats.defPct / 100))));
-      defCtx.hp -= extra;
-      logMsg(`${atkCtx.mon.nickname} の ほのおの いき! ${extra}の ダメージ!`);
       battleFx(atkCtx, "ほのおの いき!", "skill fire");
-      battleFx(defCtx, String(extra), "dmg fire", { shake: true, gap: 0 });
+      specialHit(atkCtx, defCtx, atkCtx.special.ratio, "ほのおの いき", "dmg fire");
+    }
+    // らいじんの おうぎ：ためこうげきに かみなり（まもられても とおる。かわされたら おちない）
+    if (charged && hasSpecial(atkCtx, "thunder") && defCtx.hp > 0){
+      battleFx(atkCtx, "いかずち!!", "skill big");
+      specialHit(atkCtx, defCtx, atkCtx.special.ratio, "かみなり", "dmg crit");
+    }
+    // はなびの はっぴ：3かい 当てるたびに 大はなび（まもられた こうげきは かぞえない）
+    if (!isCounter && !guardMult && hasSpecial(atkCtx, "firework") && totalDmg > 0){
+      atkCtx.fireworks = (atkCtx.fireworks || 0) + 1;
+      if (atkCtx.fireworks < atkCtx.special.every) battleFx(atkCtx, `はなび ${atkCtx.fireworks}/${atkCtx.special.every}`, "skill fire");
+      else {
+        atkCtx.fireworks = 0;
+        if (defCtx.hp > 0){
+          battleFx(atkCtx, "大はなび!!", "skill big fire");
+          specialHit(atkCtx, defCtx, atkCtx.special.ratio, "大はなび", "dmg crit");
+        }
+      }
     }
     if (hasSpecial(atkCtx, "burn") && !defCtx.immune && totalDmg > 0 && !defCtx.burn && defCtx.hp > 0 && battleRand() < atkCtx.special.chance){
       defCtx.burn = atkCtx.special.ratio;
@@ -1453,20 +1505,25 @@
       logMsg(`${defCtx.mon.nickname} の すばやさが さがった!`);
       battleFx(defCtx, spdDown.name + "! すばやさ↓", "skill poison");
     }
-    if (defCtx.hp <= 0 && findIndiv(defCtx.mon, "surviveFatal") && !defCtx.usedKiai){
-      defCtx.hp = 1;
-      defCtx.usedKiai = true;
-      logMsg(`${defCtx.mon.nickname} は きあいで もちこたえた!`);
-      battleFx(defCtx, "きあい!", "skill big");
-    }
-    if (atkCtx.hp <= 0 && findIndiv(atkCtx.mon, "surviveFatal") && !atkCtx.usedKiai){ // きあいは まもりの 個性なので はんげきでも でる
-      atkCtx.hp = 1;
-      atkCtx.usedKiai = true;
-      logMsg(`${atkCtx.mon.nickname} は きあいで もちこたえた!`);
-      battleFx(atkCtx, "きあい!", "skill big");
-    }
+    holdOn(defCtx); holdOn(atkCtx); // きあいは まもりの 個性なので はんげきでも でる
     tryRevive(defCtx); tryRevive(atkCtx);
     return totalDmg;
+  }
+  // そうびの ちからの 追加ダメージ（こうげきの ratio ばい。ぼうぎょで へる・まもりでは へらない）
+  function specialHit(from, to, ratio, name, cls){
+    const dmg = Math.max(1, Math.round(from.stats.atk * ratio * (1 - Math.min(0.9, to.stats.defPct / 100))));
+    to.hp -= dmg;
+    logMsg(`${from.mon.nickname} の ${name}! ${dmg}の ダメージ!`);
+    battleFx(to, String(dmg), cls, { shake: true, gap: 0 });
+    return dmg;
+  }
+  // 個性「きあい」：1かいだけ HP1 で もちこたえる
+  function holdOn(ctx){
+    if (ctx.hp > 0 || ctx.usedKiai || !findIndiv(ctx.mon, "surviveFatal")) return;
+    ctx.hp = 1;
+    ctx.usedKiai = true;
+    logMsg(`${ctx.mon.nickname} は きあいで もちこたえた!`);
+    battleFx(ctx, "きあい!", "skill big");
   }
   // 1かいだけ ふっかつ（ふしちょうのれい）
   function tryRevive(ctx){
@@ -1592,6 +1649,7 @@
     ["player","enemy"].forEach(side => {
       const c = side === "player" ? battle.player : battle.enemy;
       if (cmds[side] === "guard" && c.guardLocked) cmds[side] = "attack";
+      if (cmds[side] !== "attack") c.chain = 0;
     });
     // まもりが成功（あいてが こうげきしてきた）なら、次のターンも まもれる
     battle.player.guardLocked = guardLockAfter(battle.player, cmds.player === "guard" && cmds.enemy !== "attack", fieldIs("kaze"));
@@ -2543,7 +2601,12 @@
       const cid = "shirt" + (svgRenderSeq++);
       const shirt = "M30 28 L48 20 Q60 28 72 20 L90 28 L106 48 L90 56 L88 104 L32 104 L30 56 L14 48 Z";
       return `<span class="${cls} icon-svg"><svg viewBox="0 0 120 120" width="${size}" height="${size}"><defs><clipPath id="${cid}"><path d="${shirt}"/></clipPath></defs>
-        <g clip-path="url(#${cid})">${it.draw(50)}</g><path d="${shirt}" fill="none" stroke="#43305e" stroke-width="3" stroke-linejoin="round"/></svg></span>`;
+        ${it.drawBack ? `<g class="outfit">${it.drawBack()}</g>` : ""}<g ${it.drawBack ? 'transform="translate(14 22) scale(.76)"' : ""}><g clip-path="url(#${cid})">${it.draw(it.drawBack ? 70 : 50)}</g><path d="${shirt}" fill="none" stroke="#43305e" stroke-width="3" stroke-linejoin="round"/></g></svg></span>`;
+    }
+    // うしろの 絵が ある そうび（おまつり SSR）は、いっしょに ならべて 見せる
+    if (it.drawBack){
+      const front = it.slot === "feet" ? `<g transform="translate(-15 -24) scale(1.25)">${it.draw(98, 18)}</g>` : `<g transform="translate(${it.slot === "face" ? "22 26) scale(1.2" : "-76 -72) scale(1.6"})">${it.draw(30)}</g>`;
+      return `<span class="${cls} icon-svg"><svg viewBox="0 0 120 120" width="${size}" height="${size}"><g class="outfit outfit-${it.slot}">${it.drawBack()}${front}</g></svg></span>`;
     }
     // イラストがない衣装は、衣装の絵だけを描いて、あとで fitItemIcons で大きさを合わせる
     return `<span class="${cls} icon-svg"><svg class="fit-item" viewBox="0 0 120 120" width="${size}" height="${size}"><g class="outfit outfit-${it.slot}">${it.draw(30)}</g></svg></span>`;
@@ -2557,6 +2620,58 @@
       svg.setAttribute("viewBox", `${(bb.x + bb.width/2 - side/2).toFixed(1)} ${(bb.y + bb.height/2 - side/2).toFixed(1)} ${side.toFixed(1)} ${side.toFixed(1)}`);
       svg.classList.remove("fit-item");
     });
+  }
+  /* ---------- こせいの たね（2026/12/10） ----------
+     2しゅるい：N「こせいの たね」＝ ぜんぶの 個性から ランダム／SSR「○○の たね」＝ その個性に なる
+     ガチャから でる SSR は 6つだけで、3日ごとに いれかわる（日づけで きまるので だれでも おなじ）。もっている数は state.wardrobe */
+  const SEED_PICK_DAYS = 3, SEED_PICK_COUNT = 6, SEED_PICK_START = Date.UTC(2026, 11, 10);
+  function seedPeriod(){
+    const d = new Date();
+    return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - SEED_PICK_START) / 86400000 / SEED_PICK_DAYS);
+  }
+  // period 回目の SSR 6つ。ひとまわり（4回＝12日）で ぜんぶの 個性が 1どは SSR に なる。さいごの 回の たりない ぶんは はじめから たす
+  function seedLineup(period){
+    const n = INDIVIDUALITIES.length, rounds = Math.ceil(n / SEED_PICK_COUNT);
+    const cycle = Math.floor(period / rounds), at = (period - cycle * rounds) * SEED_PICK_COUNT;
+    const rng = makeRng("seedpick|" + cycle), order = INDIVIDUALITIES.map((_, i) => i);
+    for (let i = n - 1; i > 0; i--){ const j = Math.floor(rng() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    return Array.from({ length: SEED_PICK_COUNT }, (_, k) => order[(at + k) % n]);
+  }
+  let seedNow = null;
+  // いまの 回の 6つだけ ガチャに いれる（のこりは series "seed_off"。もっている たねは いつでも つかえる）。いれかわったら true
+  function refreshSeeds(){
+    setupSeeds();
+    const p = seedPeriod();
+    if (seedNow === p) return false;
+    const changed = seedNow !== null;
+    seedNow = p;
+    const ssr = seedLineup(p);
+    INDIVIDUALITIES.forEach((_, i) => { BMOutfits.BY_ID["seed_" + i].series = ssr.includes(i) ? "seed" : "seed_off"; });
+    return changed;
+  }
+  function seedEndText(){
+    const end = new Date(SEED_PICK_START + ((seedNow + 1) * SEED_PICK_DAYS - 1) * 86400000);
+    return `${end.getUTCMonth() + 1}月${end.getUTCDate()}日`;
+  }
+  function seedPickText(){
+    return `いまの SSR（${seedEndText()}まで）<br><b>${seedLineup(seedNow).map(i => INDIVIDUALITIES[i].name).join("・")}</b>`;
+  }
+  const SEED_CAT_COLOR = { atk: "#ff8f6b", def: "#8fb8ff", heal: "#7fdca4", foe: "#b48cff" };
+  function seedIcon(color, mark){
+    return `<svg viewBox="0 0 120 120"><g stroke="#43305e" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M60 40 Q58 26 62 16" fill="none"/><path d="M61 24 Q44 24 38 10 Q56 6 61 24 Z" fill="#8fe0a4"/><path d="M62 20 Q66 4 84 6 Q82 22 62 20 Z" fill="#8fe0a4"/>
+      <path d="M60 38 Q94 50 90 82 Q84 110 60 112 Q36 110 30 82 Q26 50 60 38 Z" fill="${color}"/></g>
+      <path d="M42 70 Q42 56 54 51" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" opacity=".7"/>
+      <text x="60" y="92" font-size="${mark.length > 1 ? 24 : 34}" font-weight="900" text-anchor="middle" fill="#43305e" font-family="sans-serif">${mark}</text></svg>`;
+  }
+  let seedsReady = false;
+  function setupSeeds(){
+    if (seedsReady || !window.BMOutfits) return;
+    seedsReady = true;
+    const add = it => { it = Object.assign({ slot: null, kind: "consumable", series: "seed", icon: null }, it); BMOutfits.ITEMS.push(it); BMOutfits.BY_ID[it.id] = it; };
+    add({ id: "seed_n", rarity: "N", name: "こせいの たね", seed: { random: true }, desc: "どの個性に なるかは おたのしみ", drawIcon: () => seedIcon("#ffe9b0", "?") });
+    INDIVIDUALITIES.forEach((ind, i) => add({ id: "seed_" + i, rarity: "SSR", series: "seed_off", name: ind.name + "の たね", seed: { indiv: i }, desc: ind.desc,
+      drawIcon: () => seedIcon(SEED_CAT_COLOR[skillCat(ind).id] || "#ffd0e2", ind.name.slice(0, 1)) }));
   }
   let gachaSeries = "cute";
   function gachaCost(){ return BMOutfits.GACHAS[gachaSeries].cost; }
@@ -2636,7 +2751,7 @@
   ];
   function shopWearables(){
     return BMOutfits.ITEMS.filter(it => it.slot && it.kind !== "consumable" && SHOP_PRICE[it.rarity]
-      && ["cute", "cool", "mamori"].some(s => BMOutfits.inSeries(it, s)));
+      && ["cute", "cool", "mamori", "matsuri"].some(s => BMOutfits.inSeries(it, s)));
   }
   function shopDeal(){
     const list = shopWearables().slice().sort((a, b) => a.id < b.id ? -1 : 1);
@@ -2740,17 +2855,18 @@
     if (!items.length){ $("pickup").classList.add("hidden"); return; }
     $("pickup").classList.remove("hidden");
     $("pickup").classList.toggle("cool", gachaSeries === "cool");
-    $("pickup").classList.toggle("mamori", gachaSeries === "mamori");
+    ["mamori", "matsuri", "seed"].forEach(s => $("pickup").classList.toggle(s, gachaSeries === s));
     const it = items[pickupIndex % items.length];
     // まだ持っていないSSRはネタバレしないよう、シルエットと「？？？」で隠す
-    const owned = !!state.wardrobe[it.id];
+    // （こせいの たねは こせいずかんで わかるので かくさない）
+    const owned = !!it.seed || !!state.wardrobe[it.id];
     const art = $("pickupArt");
     art.innerHTML = itemVisual(it, 110, "pickup-img") + (owned ? "" : '<span class="pickup-q" aria-hidden="true">?</span>');
     art.classList.toggle("secret", !owned);
     art.classList.remove("pop"); void art.offsetWidth; art.classList.add("pop");
     $("pickupName").textContent = owned ? it.name : "？？？";
     const mon = previewMon();
-    $("pickupWear").innerHTML = !owned ? "<small>まだ だれも しらない SSR…</small>"
+    $("pickupWear").innerHTML = it.seed ? `<small>${escapeHtml(it.desc)}</small>` : !owned ? "<small>まだ だれも しらない SSR…</small>"
       : `<i class="got-chip">ゲットずみ</i>` + (it.slot ? `${renderMonsterSvg(wearing(mon, it.id), 40)}<small>${escapeHtml(mon.nickname)}が きると</small>` : "");
     $("pickupDots").innerHTML = items.map((_, i) => `<i class="${i === pickupIndex % items.length ? "on" : ""}"></i>`).join("");
     fitItemIcons(art);
@@ -2769,6 +2885,7 @@
   $("pickup").addEventListener("click", ()=>{ pickupIndex++; startPickup(); });
 
   function renderGacha(){
+    refreshSeeds();
     $("coinCount").textContent = state.coins;
     $("screen-gacha").classList.toggle("shop-mode", shopOpen);
     if (shopOpen){
@@ -2781,19 +2898,26 @@
     const g = BMOutfits.GACHAS[gachaSeries];
     document.querySelectorAll(".gacha-tab").forEach(b => b.classList.toggle("on", b.dataset.series === gachaSeries));
     $("gachaMachine").classList.toggle("cool", gachaSeries === "cool");
-    $("gachaMachine").classList.toggle("mamori", gachaSeries === "mamori");
+    ["mamori", "matsuri", "seed"].forEach(s => $("gachaMachine").classList.toggle(s, gachaSeries === s));
+    const isSeed = gachaSeries === "seed";
+    $("gachaHint").textContent = isSeed ? `たねで 仲間の こせいを かえられるよ。SSR は ${SEED_PICK_DAYS}日ごとに いれかわる（いまのは ${seedEndText()}まで）` : "バトルで コインを あつめて、いしょうを ひこう";
+    $("wardrobeTitle").textContent = isSeed ? "たねずかん" : "いしょうずかん";
+    $("wardrobeHint").textContent = isSeed ? "「牧場」→ 仲間の「くわしく」→「どうぐ」で つかえるよ" : "「牧場」→ 仲間の「くわしく」→「きせかえ」で きせられるよ";
     $("gachaTitle").textContent = `${g.label}ガチャ`;
-    $("gachaRates").innerHTML = `N ${Math.round(g.rates.N*100)}% ・ R ${Math.round(g.rates.R*100)}% ・ SR ${Math.round(g.rates.SR*100)}% ・ SSR ${Math.round(g.rates.SSR*100)}%<br>もっている いしょうが でたら ${GACHA_DUP_REFUND}コイン もどるよ`;
+    $("gachaRates").innerHTML = ["N", "R", "SR", "SSR"].filter(r => g.rates[r]).map(r => `${r} ${Math.round(g.rates[r]*100)}%`).join(" ・ ") + "<br>"
+      + (isSeed ? `N は ランダムの たね ／ SSR は こせいが きまっている たね<br>${seedPickText()}` : `もっている いしょうが でたら ${GACHA_DUP_REFUND}コイン もどるよ`);
     // レア度順（N→R→SR→SSR）、同じレア度の中は部位の順（どうぐは最後）
     const RANK = { N: 0, R: 1, SR: 2, SSR: 3 };
     const SLOT_ORDER = ["head", "face", "neck", "back", "hand", "feet"];
     const slotRank = it => it.slot ? SLOT_ORDER.indexOf(it.slot) : SLOT_ORDER.length;
-    const list = BMOutfits.ITEMS.filter(it => BMOutfits.inSeries(it, gachaSeries))
+    // たねは おやすみ中の ものも うしろに ならべる
+    const rest = it => it.series === "seed_off" ? 1 : 0;
+    const list = BMOutfits.ITEMS.filter(it => isSeed ? it.seed : BMOutfits.inSeries(it, gachaSeries))
       .map((it, i) => ({ it, i }))
-      .sort((a, b) => (RANK[a.it.rarity] - RANK[b.it.rarity]) || (slotRank(a.it) - slotRank(b.it)) || (a.i - b.i))
+      .sort((a, b) => (rest(a.it) - rest(b.it)) || (RANK[a.it.rarity] - RANK[b.it.rarity]) || (slotRank(a.it) - slotRank(b.it)) || (a.i - b.i))
       .map(x => x.it);
     const owned = list.filter(it => state.wardrobe[it.id]).length;
-    $("wardrobeCount").textContent = `${owned} / ${list.length}`;
+    $("wardrobeCount").textContent = isSeed ? `もっている たね ${list.reduce((n, it) => n + (state.wardrobe[it.id] || 0), 0)}こ` : `${owned} / ${list.length}`;
     const btn = $("btnGacha");
     btn.disabled = false;
     btn.classList.toggle("is-empty", state.coins < gachaCost());
@@ -2805,6 +2929,8 @@
     // 持ち物一覧（持っていないものは「?」。どうぐは持っている数）
     $("wardrobeGrid").innerHTML = list.map(it => {
       const n = state.wardrobe[it.id] || 0, has = n > 0;
+      if (it.seed) return `<div class="witem seed${has ? "" : " none"}" title="${escapeHtml(it.desc)}">${itemVisual(it, 52, "witem-img")}
+        ${has ? `<span class="count-badge">×${n}</span>` : ""}<span class="wname">${it.name}</span>${rest(it) ? "<small>おやすみ中</small>" : rarityChip(it.rarity)}</div>`;
       return `<div class="witem${has ? "" : " locked"}" title="${has ? it.name : "まだ もっていない"}">
         ${itemVisual(it, 52, "witem-img")}
         ${has ? "" : '<span class="q">?</span>'}
@@ -2817,7 +2943,16 @@
   }
 
   let lastPull = null;
+  // 画面を ひらいたまま 日づけが かわって SSR が いれかわったら、ひくまえに 見せなおす
+  function seedChanged(){
+    if (gachaSeries !== "seed" || !refreshSeeds()) return false;
+    pickupIndex = 0;
+    renderGacha();
+    showToast("SSR の たねが いれかわったよ! たしかめてから ひいてね");
+    return true;
+  }
   $("btnGacha").addEventListener("click", ()=>{
+    if (seedChanged()) return;
     const cost = gachaCost();
     if (state.coins < cost){
       showToast(`コインが たりないよ。バトルで コインを あつめよう (あと ${cost - state.coins})`);
@@ -2850,8 +2985,8 @@
       $("pullNote").textContent = consumable ? `のこり ${state.wardrobe[item.id]}こ（「くわしく」→「${item.id === "colorspray" ? "いろをかえる" : "どうぐ"}」で つかえるよ）`
         : (isNew ? "NEW!" : `もっていたので ${GACHA_DUP_REFUND}コイン もどったよ`);
       $("pullNote").className = "pull-note" + (isNew || consumable ? " new" : "");
-      $("pullEffect").classList.toggle("hidden", !item.fx);
-      $("pullEffect").textContent = item.fx ? "ちから: " + BMOutfits.fxText(item) : "";
+      $("pullEffect").classList.toggle("hidden", !item.fx && !item.seed);
+      $("pullEffect").textContent = item.seed ? item.desc : item.fx ? "ちから: " + BMOutfits.fxText(item) : "";
       const canWear = state.monsters.length > 0;
       $("btnPullWear").classList.toggle("hidden", !canWear);
       $("btnPullWear").textContent = !canWear ? "" : (consumable ? (item.id === "colorspray" ? `${previewMon().nickname} の いろをかえる` : `${previewMon().nickname} に つかう`) : `${previewMon().nickname} に きせる`);
@@ -2865,6 +3000,7 @@
   /* 10れん: 10回ぶんの コインで 10回ひく。9回目までに SR以上が出なければ、10回目は SR以上が確定 */
   const RARITY_ORDER = ["N", "R", "SR", "SSR"];
   $("btnGacha10").addEventListener("click", ()=>{
+    if (seedChanged()) return;
     const cost = gachaCost() * 10;
     if (state.coins < cost){
       showToast(`コインが たりないよ。バトルで コインを あつめよう (あと ${cost - state.coins})`);
@@ -2908,7 +3044,7 @@
           ${itemVisual(r.item, 56, "p10-img")}
           ${rarityChip(r.item.rarity)}
           <span class="p10-name">${escapeHtml(r.item.name)}</span>
-          <span class="p10-tag${r.isNew || r.consumable ? " new" : ""}">${r.consumable ? "どうぐ" : (r.isNew ? "NEW!" : `+${GACHA_DUP_REFUND}`)}</span>
+          <span class="p10-tag${r.isNew || r.consumable ? " new" : ""}">${r.item.seed ? "たね" : r.consumable ? "どうぐ" : (r.isNew ? "NEW!" : `+${GACHA_DUP_REFUND}`)}</span>
           ${r.guaranteed ? '<i class="p10-sure">かくてい</i>' : ""}
         </span>
       </button>`).join("");
@@ -2942,7 +3078,7 @@
     if (!p10 || p10.auto) return;
     p10.auto = true;
     $("btnPull10All").classList.add("hidden");
-    for (let i = 0; i < p10.results.length; i++){
+    for (let i = 0; p10 && i < p10.results.length; i++){
       if (!p10) return;
       if (!p10.opened[i]){ await openP10(i); await wait(160); }
     }
@@ -2951,7 +3087,8 @@
     const results = p10.results;
     const newCount = results.filter(r => r.isNew && !r.consumable).length;
     $("pull10Title").textContent = "10れん けっか";
-    $("pull10Note").textContent = `あたらしい いしょう ${newCount}こ` + (p10.refund ? ` ・ もっていた ぶん ${p10.refund}コイン もどったよ` : "");
+    $("pull10Note").textContent = results.every(r => r.item.seed) ? "「くわしく」→「どうぐ」で つかえるよ"
+      : `あたらしい いしょう ${newCount}こ` + (p10.refund ? ` ・ もっていた ぶん ${p10.refund}コイン もどったよ` : "");
     $("pull10Note").className = "pull-note" + (newCount ? " new" : "");
     $("pull10Overlay").classList.toggle("ssr", results.some(r => r.item.rarity === "SSR"));
     $("btnPull10All").classList.add("hidden");
@@ -3000,7 +3137,7 @@
     if (!lastPull || !state.monsters.includes(mon)) return;
     if (lastPull.kind === "consumable"){
       closePull();
-      if (lastPull.id === "colorspray") openColor(mon); else useItem(mon, lastPull.id);
+      if (lastPull.id === "colorspray") openColor(mon); else if (lastPull.seed) openSeed(mon, lastPull.id); else useItem(mon, lastPull.id);
       return;
     }
     mon.outfit = Object.assign({}, mon.outfit, { [lastPull.slot]: lastPull.id });
@@ -3046,9 +3183,12 @@
       return `<div class="item-row reborn-row">${rebornIcon(r.id).replace('class="shop-img icon-svg"', 'class="item-img icon-svg"').replace(/width="56" height="56"/, 'width="44" height="44"')}
         <span class="item-info"><b>${r.name}</b><small>${isMax ? `${r.text}・Lv.1 に もどる` : `Lv.${maxLevelOf(mon)}（MAX）に なったら つかえるよ`} ・ のこり ${n}こ</small></span>
         <button type="button" class="chip-btn ok" data-reborn="${r.id}" ${n > 0 && isMax ? "" : "disabled"}>てんせい</button></div>`;
-    }).join("");
+    }).join("") + `<div class="item-row"><span class="item-img icon-svg">${seedIcon("#ffe9b0", "?")}</span>
+        <span class="item-info"><b>こせいの たね</b><small>こせいを 1つ かえる ・ のこり ${ownedSeeds().reduce((n, it) => n + state.wardrobe[it.id], 0)}こ</small></span>
+        <button type="button" class="chip-btn ok" data-seed-open ${ownedSeeds().length ? "" : "disabled"}>えらぶ</button></div>`;
   }
   $("itemList").addEventListener("click", e => {
+    if (e.target.closest("[data-seed-open]") && itemMon){ openSeed(itemMon); return; }
     const rb = e.target.closest("[data-reborn]");
     if (rb && itemMon){
       const mon = itemMon, r = SHOP_REBORN.find(x => x.id === rb.dataset.reborn);
@@ -3076,6 +3216,69 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
       if (detailMon === itemMon) showMonsterDetail(itemMon);
     }
   });
+  /* ---------- こせいの たねを つかう（1つめ・2つめの どちらを かえるか えらぶ） ---------- */
+  let seedMon = null, seedSlot = 1, seedPick = null;
+  function ownedSeeds(){ setupSeeds(); return BMOutfits.ITEMS.filter(it => it.seed && state.wardrobe[it.id] > 0); }
+  function seedSlotIndiv(mon, slot){ return slot === 2 ? mon.individuality2 : mon.individuality; }
+  // えらんだ わくに つけられる 個性：いまの個性と、のこす個性（と おなじ しゅるい。2つ つけても 片方しか はたらかない）は のぞく
+  function seedCandidates(mon, slot){
+    const now = seedSlotIndiv(mon, slot), keep = seedSlotIndiv(mon, slot === 2 ? 1 : 2);
+    return INDIVIDUALITIES.map((_, i) => i).filter(i => i !== now && (keep == null || INDIVIDUALITIES[i].type !== INDIVIDUALITIES[keep].type));
+  }
+  function seedUsable(mon, slot, it){ return !!it && !(slot === 2 && mon.individuality2 == null) && (it.seed.random || seedCandidates(mon, slot).includes(it.seed.indiv)); }
+  function rollSeed(mon, slot, it){
+    if (!it.seed.random) return it.seed.indiv;
+    const pool = seedCandidates(mon, slot);
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+  function openSeed(mon, id){
+    seedMon = mon; seedPick = id || null;
+    seedSlot = mon.individuality2 != null ? 2 : 1;
+    renderSeed();
+    $("seedModal").classList.remove("hidden");
+  }
+  function renderSeed(){
+    const mon = seedMon, seeds = ownedSeeds();
+    if (seedPick && !(state.wardrobe[seedPick] > 0)) seedPick = null;
+    $("seedSvg").innerHTML = renderMonsterSvg(mon, 92);
+    $("seedMonName").textContent = `${mon.nickname} Lv.${mon.level}`;
+    $("seedSlots").innerHTML = [1, 2].map(s => {
+      const i = seedSlotIndiv(mon, s);
+      return `<button type="button" class="seed-slot${seedSlot === s ? " on" : ""}" data-slot="${s}" ${i == null ? "disabled" : ""} aria-pressed="${seedSlot === s}">
+        <small>${s}つめ</small><b>${i == null ? "まだ ないよ" : INDIVIDUALITIES[i].name}</b>${i == null ? `<small>Lv.${BONUS_INDIVIDUALITY_LEVEL}で めざめる</small>` : ""}</button>`;
+    }).join("");
+    $("seedList").innerHTML = seeds.map(it => `<button type="button" class="seed-pick${seedPick === it.id ? " on" : ""}" data-seed="${it.id}" ${seedUsable(mon, seedSlot, it) ? "" : "disabled"} aria-pressed="${seedPick === it.id}">
+      ${itemVisual(it, 40, "seed-img")}<b>${it.name}</b><small>×${state.wardrobe[it.id]}</small></button>`).join("") || `<p class="mini">たねが ないよ。こせいの たねガチャで ひこう!</p>`;
+    const it = seedPick ? BMOutfits.BY_ID[seedPick] : null, ok = seedUsable(mon, seedSlot, it);
+    $("seedDesc").textContent = it && !ok ? "その こせい（か おなじ しゅるい）は もう もっているよ" : it ? it.desc : "";
+    $("btnSeedUse").disabled = !ok;
+    $("btnSeedUse").textContent = ok ? `「${INDIVIDUALITIES[seedSlotIndiv(mon, seedSlot)].name}」を ${it.seed.random ? "???" : `「${INDIVIDUALITIES[it.seed.indiv].name}」`}に かえる` : "たねを えらんでね";
+  }
+  $("seedSlots").addEventListener("click", e => { const b = e.target.closest("[data-slot]"); if (b && !b.disabled){ seedSlot = +b.dataset.slot; renderSeed(); } });
+  $("seedList").addEventListener("click", e => { const b = e.target.closest("[data-seed]"); if (b && !b.disabled){ seedPick = b.dataset.seed; renderSeed(); } });
+  $("btnSeedUse").addEventListener("click", () => {
+    const mon = seedMon, it = seedPick && BMOutfits.BY_ID[seedPick];
+    if (!it || !(state.wardrobe[it.id] > 0) || !seedUsable(mon, seedSlot, it)) return;
+    if (battle && !battle.over){ sfx("error"); showToast("バトルが おわってから つかってね"); return; } // たたかいの とちゅうで 個性が かわらないように
+    const old = INDIVIDUALITIES[seedSlotIndiv(mon, seedSlot)].name;
+    if (!confirm(`${mon.nickname} の「${old}」は なくなるよ。\n「${it.name}」を つかう?`)) return;
+    const next = rollSeed(mon, seedSlot, it);
+    if (seedSlot === 2) mon.individuality2 = next; else mon.individuality = next;
+    state.wardrobe[it.id]--;
+    saveData();
+    pushProfile();
+    sfx("hatchRare");
+    renderSeed();
+    $("seedDesc").textContent = `「${old}」→「${INDIVIDUALITIES[next].name}」に なった! ${INDIVIDUALITIES[next].desc}`;
+    showToast(`${mon.nickname} の こせいが「${INDIVIDUALITIES[next].name}」に なった!`);
+    if (itemMon === mon && !$("itemModal").classList.contains("hidden")) renderItems();
+    if (detailMon === mon) showMonsterDetail(mon);
+    if (gachaSeries === "seed" && $("screen-gacha").classList.contains("active")) renderGacha();
+  });
+  const closeSeed = () => { $("seedModal").classList.add("hidden"); if ($("screen-home").classList.contains("active")) renderCollection(); };
+  $("closeSeed").addEventListener("click", closeSeed);
+  $("btnSeedClose").addEventListener("click", closeSeed);
+
   const closeItems = () => { $("itemModal").classList.add("hidden"); if ($("screen-home").classList.contains("active")) renderCollection(); };
   $("closeItems").addEventListener("click", closeItems);
   $("btnItemsClose").addEventListener("click", closeItems);
@@ -3429,6 +3632,7 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
     { id: "cute",   mark: "か", name: "かわいいマスター",   how: "かわいいガチャの いしょうを ぜんぶ そろえる" },
     { id: "cool",   mark: "こ", name: "かっこいいマスター", how: "かっこいいガチャの いしょうを ぜんぶ そろえる" },
     { id: "mamori", mark: "ま", name: "まもりがみマスター", how: "まもりがみガチャの いしょうを ぜんぶ そろえる" },
+    { id: "matsuri", mark: "祭", name: "おまつりマスター", how: "おまつりガチャの いしょうを ぜんぶ そろえる" },
     { id: "tower",  mark: "塔", name: "塔の はしゃ",        how: "ぼうけんの塔の 100かいに たどりつく" },
     { id: "ura",    mark: "う", name: "うら塔の はしゃ",    how: "うら塔の 150かいに たどりつく" },
     { id: "ura200", mark: "王", name: "うら塔の おう",      how: "うら塔の 200かいに たどりつく" }
@@ -3798,6 +4002,14 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
     return true;
   }
   const NEWS = [
+    { id: "2026-12-10-newgacha", date: "2026/12/10", title: "あたらしい ガチャが 2つ ふえました",
+      items: [
+        { tag: "new", text: "おまつりガチャ（80コイン）：ふく・あし・かお・てもちの そうびだけが でます。SSR は 6しゅるいで、大はなび・ねがいごと・ばけ返し・かみなり など あたらしい ちからつき" },
+        { tag: "new", text: "こせいの たねガチャ（150コイン）：たねを つかうと、仲間の こせいを 1つ かえられます。たねは 2しゅるいで、N は ランダム、SSR は こせいが きまっています" },
+        { tag: "new", text: "こせいの たねガチャの SSR（10%）は 6しゅるい。3日ごとに いれかわります（いまの SSR は ガチャの 画面で 見られます）" },
+        { tag: "new", text: "たねの つかいかた：牧場の「くわしく」→「どうぐ」→「こせいの たね」。1つめ・2つめの どちらを かえるか えらべます。まえの こせいは なくなります" },
+        { tag: "fix", text: "牧場や ずかんの 一覧を かるく しました（牧場で 動くのは えらんだ子だけ）" }
+      ] },
     { id: "2026-12-10-guardpoison", date: "2026/12/10", title: "まもりと どくの ちょうせい",
       items: [
         { tag: "rule", text: "あいてが まもりに せいこうした ときは、どくのキバ・もうどく の どくが つかなく なりました" }
@@ -4656,6 +4868,7 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
       let cmd = cmdOf(c.uid);
       if (cmd === "guard" && c.guardLocked) cmd = "attack";
       cmds[c.uid] = cmd;
+      if (cmd !== "attack") c.chain = 0;
     });
     // みんなが うごく（すばやい じゅん。同じなら へやに 入った じゅん）
     live.slice().sort((a, b) => b.stats.spd - a.stats.spd).forEach(c => {

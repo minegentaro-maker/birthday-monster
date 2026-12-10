@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f1ecff">
 <title>バースデーモンスター</title>
 <!-- ホーム画面に追加したときのアイコンと名前 -->
-<link rel="manifest" href="manifest.json?v=202612100407">
+<link rel="manifest" href="manifest.json?v=202612101600">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612100407">
+<link rel="stylesheet" href="style.css?v=202612101600">
 </head>
 <body>
 <div id="app">
@@ -372,11 +372,13 @@
           <h2 class="card-title" id="gachaTitle">かわいいガチャ</h2>
           <span class="coin-chip"><i class="coin" aria-hidden="true"></i><b id="coinCount">0</b></span>
         </div>
-        <p class="mini hint">バトルで コインを あつめて、いしょうを ひこう</p>
+        <p class="mini hint" id="gachaHint">バトルで コインを あつめて、いしょうを ひこう</p>
         <div class="gacha-tabs" role="tablist">
           <button type="button" class="gacha-tab on" data-series="cute">かわいい</button>
           <button type="button" class="gacha-tab" data-series="cool">かっこいい</button>
           <button type="button" class="gacha-tab" data-series="mamori">まもりがみ</button>
+          <button type="button" class="gacha-tab" data-series="matsuri">おまつり</button>
+          <button type="button" class="gacha-tab" data-series="seed">こせいの たね</button>
         </div>
         <div class="shop-box" id="shopBox"></div>
         <!-- ピックアップ: そのガチャのSSRを順番に見せる看板（確率は変えない） -->
@@ -414,10 +416,10 @@
       </div>
       <div class="card">
         <div class="book-head">
-          <h2 class="card-title">いしょうずかん</h2>
+          <h2 class="card-title" id="wardrobeTitle">いしょうずかん</h2>
           <span class="count-chip" id="wardrobeCount"></span>
         </div>
-        <p class="mini hint">「牧場」→ 仲間の「くわしく」→「きせかえ」で きせられるよ</p>
+        <p class="mini hint" id="wardrobeHint">「牧場」→ 仲間の「くわしく」→「きせかえ」で きせられるよ</p>
         <div class="wardrobe" id="wardrobeGrid"></div>
       </div>
     </section>
@@ -715,8 +717,24 @@
       <div class="mon-stage" id="itemSvg" style="height:110px; margin-top:8px;"></div>
       <p class="detail-name" id="itemMonName" style="font-size:16px; margin-top:6px;"></p>
       <div class="item-list" id="itemList"></div>
-      <p class="mini center">どうぐは まもりがみガチャで てに はいるよ</p>
+      <p class="mini center">どうぐは まもりがみガチャ・こせいの たねガチャ・ショップで てに はいるよ</p>
       <button class="btn-text" id="btnItemsClose">とじる</button>
+    </div>
+  </div>
+
+  <div id="seedModal" class="modal-overlay hidden">
+    <div class="modal-card dress-card" role="dialog" aria-modal="true" aria-labelledby="seedTitle">
+      <button class="modal-close" id="closeSeed" aria-label="とじる">×</button>
+      <h2 class="card-title center" id="seedTitle">こせいの たねを つかう</h2>
+      <div class="mon-stage" id="seedSvg" style="height:104px; margin-top:8px;"></div>
+      <p class="detail-name" id="seedMonName" style="font-size:16px; margin-top:6px;"></p>
+      <h3 class="seed-step">① どの こせいを かえる?</h3>
+      <div class="seed-slots" id="seedSlots"></div>
+      <h3 class="seed-step">② どの たねを つかう?</h3>
+      <div class="seed-list" id="seedList"></div>
+      <p class="seed-desc" id="seedDesc"></p>
+      <button class="btn-main" id="btnSeedUse">たねを えらんでね</button>
+      <button class="btn-text" id="btnSeedClose">とじる</button>
     </div>
   </div>
 
@@ -815,9 +833,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <!-- ?v= はキャッシュ対策のバージョン番号。公開前に `node tools/bump-version.js` で、ここと version.json をまとめて上げる -->
-<script src="net.js?v=202612100407"></script>
-<script src="sound.js?v=202612100407"></script>
-<script src="outfits.js?v=202612100407"></script>
-<script src="app.js?v=202612100407"></script>
+<script src="net.js?v=202612101600"></script>
+<script src="sound.js?v=202612101600"></script>
+<script src="outfits.js?v=202612101600"></script>
+<script src="app.js?v=202612101600"></script>
 </body>
 </html>
