@@ -278,7 +278,7 @@
     const snap = await profileRef(uid).get();
     if (!snap.exists) return null;
     const d = snap.data();
-    return { uid, name: d.name || "", code: d.code || "", fav: d.fav || null, tower: d.tower || null, titles: Array.isArray(d.titles) ? d.titles : [] };
+    return { uid, name: d.name || "", code: d.code || "", fav: d.fav || null, tower: d.tower || null, titles: Array.isArray(d.titles) ? d.titles : [], rank: d.rank || null };
   }
   async function findByCode(code){
     const snap = await db.collection("friendCodes").doc(code).get();

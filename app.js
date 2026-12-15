@@ -603,12 +603,13 @@
   function showScreen(id){
     document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
     $(id).classList.add("active");
-    const tabOf = {"screen-reveal":"screen-create", "screen-battlemenu":"screen-battle", "screen-tower":"screen-battle", "screen-raid":"screen-battle"};
+    const tabOf = {"screen-reveal":"screen-create", "screen-battlemenu":"screen-battle", "screen-tower":"screen-battle", "screen-rank":"screen-battle", "screen-raid":"screen-battle"};
     if (id === "screen-home") renderProtectNag();
     document.querySelectorAll(".tabbtn").forEach(b=>b.classList.toggle("active", b.dataset.screen===(tabOf[id] || id)));
     if (id === "screen-battlemenu") renderBattleMenu();
     if (id === "screen-friends") openFriendsScreen();
     if (id === "screen-tower") openTowerScreen();
+    if (id === "screen-rank"){ renderRank(); loadGlobalRank(false, true); }
     if (id === "screen-create") renderEggs();
     if (id === "screen-gacha") renderGacha();
     $("gsMenu").classList.add("hidden");
@@ -1586,7 +1587,7 @@
   // 相手の作戦: 基本はこうげき多め。自分がためていれば撃つ、相手がためていれば割り込みを狙う
   function enemyChooseCommand(){
     const base = baseEnemyCommand();
-    return battle.tower ? towerAiCommand(base) : base;
+    return battle.tower || battle.rank ? towerAiCommand(base) : base;
   }
   function baseEnemyCommand(){
     const me = battle.enemy, foe = battle.player;
@@ -1595,6 +1596,7 @@
     let w = {attack:50, charge:25, guard:25};
     if (foe.charge) w = {attack:35, charge:15, guard:50}; // ためこうげきは まもれば止められる
     if (me.hp / me.maxHp < 0.3) w.guard += 15;
+    if (battle.rank){ const b = battle.rank.theme.w; w.attack *= b[0]; w.charge *= b[1]; w.guard *= b[2]; } // ランク戦：チームの くせ
     if (!canGuard) w.guard = 0;
     const total = w.attack + w.charge + w.guard;
     let r = Math.random() * total;
@@ -1746,7 +1748,7 @@
       if (battle.over || i >= steps.length){
         clearStances();
         if (!battle.over && battle.pendingSwitch) switchTowerMember();
-        if (!battle.over && battle.pendingNext) nextTeam3Match();
+        if (!battle.over && battle.pendingNext){ if (battle.rank) rkNextBout(); else nextTeam3Match(); }
         if (!battle.over && battle.online && battle.online.pendingNext) nextOnlineMatch();
         if (!battle.over) setActionsEnabled(true);
         if (battle.onRoundEnd) battle.onRoundEnd();
@@ -1782,6 +1784,7 @@
   }
   function checkEnd(){
     if (battle.online) return checkEndOnline();
+    if (battle.rank) return checkEndRank();
     const tw = battle.tower;
     if (battle.enemy.hp <= 0 && !battle.over && tw && tw.mode === "team3" && tw.eIdx < tw.enemies.length - 1){
       if (!battle.pendingNext){
@@ -1918,13 +1921,22 @@
   $("actRun").addEventListener("click", ()=>{
     if (!battle || battle.over) return;
     if (battle.online) return forfeitOnline();
+    if (battle.rank){
+      if (!confirm("ランク戦を ぬけると まけに なるよ。ほんとうに ぬける?")) return;
+      logMsg("ランク戦を ぬけた…");
+      battle.over = true;
+      setStamp("lose");
+      showBattleResult();
+      rkFinish(false, true);
+      return;
+    }
     logMsg("にげだした!");
     battle.over = true;
     setStamp("run");
     showBattleResult();
   });
   $("btnBattleResult").addEventListener("click", ()=>{
-    showScreen(battle && battle.tower ? "screen-tower" : "screen-battlemenu");
+    showScreen(battle && battle.rank ? "screen-rank" : battle && battle.tower ? "screen-tower" : "screen-battlemenu");
   });
 
   /* =========================================================
@@ -3635,7 +3647,8 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
     { id: "matsuri", mark: "祭", name: "おまつりマスター", how: "おまつりガチャの いしょうを ぜんぶ そろえる" },
     { id: "tower",  mark: "塔", name: "塔の はしゃ",        how: "ぼうけんの塔の 100かいに たどりつく" },
     { id: "ura",    mark: "う", name: "うら塔の はしゃ",    how: "うら塔の 150かいに たどりつく" },
-    { id: "ura200", mark: "王", name: "うら塔の おう",      how: "うら塔の 200かいに たどりつく" }
+    { id: "ura200", mark: "王", name: "うら塔の おう",      how: "うら塔の 200かいに たどりつく" },
+    { id: "ranks",  mark: "S", name: "Sランクの ゆうしゃ",  how: "ランク戦で Sランクに なる" }
   ];
   const TITLE_BY_ID = {}; TITLES.forEach(t => { TITLE_BY_ID[t.id] = t; });
   function gachaComplete(series){
@@ -3644,11 +3657,11 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
   }
   function myTitles(){
     const best = towerBest();
-    return TITLES.filter(t => t.id === "tower" ? best >= TOWER_OMOTE_TOP : t.id === "ura" ? best >= URA_MID : t.id === "ura200" ? best >= TOWER_TOP : gachaComplete(t.id)).map(t => t.id);
+    return TITLES.filter(t => t.id === "tower" ? best >= TOWER_OMOTE_TOP : t.id === "ura" ? best >= URA_MID : t.id === "ura200" ? best >= TOWER_TOP : t.id === "ranks" ? !!(state.rank && state.rank.ever >= 3) : gachaComplete(t.id)).map(t => t.id);
   }
-  function titleBadges(ids){
+  function titleBadges(ids, rank){
     const list = (Array.isArray(ids) ? ids : []).map(id => TITLE_BY_ID[id]).filter(Boolean);
-    return list.length ? `<span class="title-badges">${list.map(t => `<i class="tbadge t-${t.id}" title="${t.name}" aria-label="${t.name}">${t.mark}</i>`).join("")}</span>` : "";
+    return list.length || rkBadge(rank) ? `<span class="title-badges">${rkBadge(rank)}${list.map(t => `<i class="tbadge t-${t.id}" title="${t.name}" aria-label="${t.name}">${t.mark}</i>`).join("")}</span>` : "";
   }
   function renderMyTitles(){
     const mine = new Set(myTitles());
@@ -3659,7 +3672,8 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
   function pushProfile(){
     if (!window.BMNet || !myProfile) return;
     const patch = { name: state.playerName || "", fav: profileFav(),
-      tower: { f: towerBest(), at: (state.tower && state.tower.at) || 0 }, titles: myTitles(), showRank: !!state.rankPublic }; // みんなの ランキングは じぶんで オンに した 人だけ
+      tower: { f: towerBest(), at: (state.tower && state.tower.at) || 0 }, titles: myTitles(), showRank: !!state.rankPublic,
+      rank: state.rank ? { s: state.rank.s, r: state.rank.r, p: state.rank.p } : null }; // みんなの ランキングは じぶんで オンに した 人だけ
     const json = JSON.stringify(patch);
     if (json === lastProfileJson) return;
     lastProfileJson = json;
@@ -3994,14 +4008,26 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
      はじめて遊ぶ人には、それまでのおしらせは既読あつかいにする */
   // まもりの 空ぶりの あと、つぎの ターン まもれなく なるか。
   // guardFree（ふくろうのれい）は 空ぶりを 1かいだけ ゆるす。2かい つづけて 空ぶると まもれなく なる（2026/12/09。まえは ずっと まもれた）
-  function guardLockAfter(c, whiffed, noLock){
+  // freeOnce ＝ うら塔の「かぜ」。おなじく 1かいだけ（2026/12/15。まえは ずっと まもれて、まもる だけで 勝てた）
+  function guardLockAfter(c, whiffed, freeOnce){
     if (!whiffed){ c.guardFreeUsed = false; return false; }
-    if (noLock) return false; // うら塔の「かぜ」
-    if (hasSpecial(c, "guardFree") && !c.guardFreeUsed){ c.guardFreeUsed = true; return false; }
+    if ((freeOnce || hasSpecial(c, "guardFree")) && !c.guardFreeUsed){ c.guardFreeUsed = true; return false; }
     c.guardFreeUsed = false;
     return true;
   }
   const NEWS = [
+    { id: "2026-12-15-kaze", date: "2026/12/15", title: "うら塔の「かぜ」を なおしました",
+      items: [
+        { tag: "down", text: "うら塔の ふしぎな ちから「かぜ」：まもるの からぶりを ゆるすのは 1かいだけに なりました。2かい つづけて からぶると、つぎは まもれません（まえは ずっと まもれました）" },
+        { tag: "rule", text: "いままでの 塔の きろくは そのままです" }
+      ] },
+    { id: "2026-12-15-rank", date: "2026/12/15", title: "ランク戦が はじまりました",
+      items: [
+        { tag: "new", text: "バトルに「ランク戦」が ふえました。C から はじまって B・A・S を めざします。ポイントは 0〜200。200に なると つぎの しあいが「しょうかくせん」で、勝つと 上の ランクの 30ポイントから はじまります" },
+        { tag: "new", text: "3びきの チームで 1たい1を 3かい、先に 2しょうで 勝ち。なんかいでも あそべます。あいては コンピューターで、1戦ごとに かわります。ガチャの いしょうも きてきます" },
+        { tag: "new", text: "1勝で C 20・B 30・A 40・S 50コイン（1日 5勝まで。そのあとは 10コイン）。ランクが あがると ごほうび（B 300・A 600・S 1000。シーズンごとに 1かい）。Sランクに なると しょうごうが もらえます" },
+        { tag: "new", text: "シーズンは 1か月。月が かわると 1つ 下の ランクから また スタートします" }
+      ] },
     { id: "2026-12-10-newgacha", date: "2026/12/10", title: "あたらしい ガチャが 2つ ふえました",
       items: [
         { tag: "new", text: "おまつりガチャ（80コイン）：ふく・あし・かお・てもちの そうびだけが でます。SSR は 6しゅるいで、大はなび・ねがいごと・ばけ返し・かみなり など あたらしい ちからつき" },
@@ -4281,7 +4307,7 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
     { id: "dokunuma", name: "どくぬま", text: "ターンの はじめに おたがい HPが 4% へる" },
     { id: "sakasa",   name: "さかさ",   text: "すばやさが ひくい ほうが 先に うごく" },
     { id: "fuuin",    name: "ふういん", text: "HPの かいふくが できない" },
-    { id: "kaze",     name: "かぜ",     text: "まもるが からぶりしても つぎも まもれる" },
+    { id: "kaze",     name: "かぜ",     text: "まもるの からぶりを 1かいだけ ゆるす（2かい つづくと つぎは まもれない）" },
     { id: "gyakuten", name: "ぎゃくてん", text: "HPが はんぶん いかだと こうげき +20%" },
     // 151かいから
     { id: "arashi",   name: "あらし",   text: "ダメージの ばらつきが とても大きい（0.5〜1.5ばい）" },
@@ -4361,7 +4387,7 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
   }
   // 塔の敵の よみ（こちらの これまでの行動のくせ から、それに強いコマンドを返す）
   function towerAiCommand(base){
-    const f = battle.tower.floor, hist = battle.pHist || [];
+    const f = battle.rank ? RK_AI[battle.rank.r] : battle.tower.floor, hist = battle.pHist || [];
     const me = battle.enemy;
     const ok = c => c !== "guard" || !me.guardLocked;
     if (me.charge) return base; // ためていたら ふだんどおり撃つ
@@ -4647,23 +4673,25 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
   const GLOBAL_RANK_N = 50, GLOBAL_RANK_TTL_MS = 3 * 60 * 60 * 1000, GLOBAL_RANK_KEY = "bm_dailyRank";
   const GLOBAL_RANK_ENABLED = true;
   let rankMode = GLOBAL_RANK_ENABLED ? "all" : "friends", globalRank = null, globalRankAt = 0, globalRankLoading = false, globalRankError = false;
+  let globalRankRows = null; // ランク戦の ぶん
   let globalRankMadeAt = 0; // まとめを つくった 時刻
   try{
     localStorage.removeItem("bm_globalRank"); // まえの しくみの のこり
     const c = JSON.parse(localStorage.getItem(GLOBAL_RANK_KEY) || "null");
-    if (c && Array.isArray(c.list) && Date.now() - c.at < GLOBAL_RANK_TTL_MS){ globalRank = c.list; globalRankAt = c.at; globalRankMadeAt = c.madeAt || 0; }
+    if (c && Array.isArray(c.list) && Date.now() - c.at < GLOBAL_RANK_TTL_MS){ globalRank = c.list; globalRankAt = c.at; globalRankMadeAt = c.madeAt || 0; globalRankRows = c.rk || null; }
   }catch(e){}
-  function loadGlobalRank(force){
-    if (!window.BMNet || !myProfile || globalRankLoading || rankMode !== "all") return;
+  function loadGlobalRank(force, forRank){
+    if (!window.BMNet || !myProfile || globalRankLoading || (rankMode !== "all" && !forRank)) return;
     if (!force && globalRank && Date.now() - globalRankAt < GLOBAL_RANK_TTL_MS) return;
     globalRankLoading = true;
     BMNet.getDailyRanking().then(doc => {
       const list = doc && Array.isArray(doc.rows) ? doc.rows.map(r => Object.assign({ showRank: true }, r)) : [];
+      globalRankRows = doc && Array.isArray(doc.rankRows) ? doc.rankRows : [];
       globalRank = list; globalRankAt = Date.now(); globalRankMadeAt = (doc && doc.at) || 0; globalRankError = false;
-      try{ localStorage.setItem(GLOBAL_RANK_KEY, JSON.stringify({ at: globalRankAt, madeAt: globalRankMadeAt, list })); }catch(e){}
+      try{ localStorage.setItem(GLOBAL_RANK_KEY, JSON.stringify({ at: globalRankAt, madeAt: globalRankMadeAt, list, rk: globalRankRows })); }catch(e){}
     })
       .catch(err => { console.warn("[rank]", err); globalRankError = true; })
-      .finally(() => { globalRankLoading = false; renderTowerRanking("towerRanking"); renderTowerRanking("friendRanking"); });
+      .finally(() => { globalRankLoading = false; renderTowerRanking("towerRanking"); renderTowerRanking("friendRanking"); if ($("screen-rank").classList.contains("active")) renderRankBoard(); });
   }
   function rankTabs(){
     if (!GLOBAL_RANK_ENABLED) return "";
@@ -4684,7 +4712,7 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
     friendLinks.filter(l => l.status === "accepted").forEach(l => {
       const p = profileCache[l.other] || {};
       const t = p.tower || {};
-      rows.push({ me: false, name: friendName(l.other), f: t.f || 0, at: t.at || 0, fav: p.fav || null, titles: p.titles || [] });
+      rows.push({ me: false, name: friendName(l.other), f: t.f || 0, at: t.at || 0, fav: p.fav || null, titles: p.titles || [], rank: p.rank });
     });
     rows.sort((a, b) => (b.f - a.f) || ((a.at || Infinity) - (b.at || Infinity)));
     if (rows.length === 1){
@@ -4712,7 +4740,7 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
     const seen = new Set([sameKey(myRow)]);
     let rows = [];
     globalRank.filter(p => p.uid !== me && p.tower && p.tower.f > 0 && p.showRank === true).forEach(p => {
-      const r = { me: false, name: p.name || "ななしさん", f: p.tower.f, at: p.tower.at || 0, fav: p.fav, titles: p.titles };
+      const r = { me: false, name: p.name || "ななしさん", f: p.tower.f, at: p.tower.at || 0, fav: p.fav, titles: p.titles, rank: p.rank };
       const k = sameKey(r);
       if (seen.has(k)) return;
       seen.add(k); rows.push(r);
@@ -4731,9 +4759,316 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
     return `<div class="rank-row${r.me ? " me" : ""}">
       <span class="rank-no r${rank && rank <= 3 ? rank : ""}">${rank && rank <= 3 ? `<svg viewBox="0 0 24 20" aria-hidden="true"><path d="M2 17 L4 5 L9 10 L12 2 L15 10 L20 5 L22 17 Z"/></svg>` : ""}<b>${rank || "51〜"}</b></span>
       <span class="rank-mon">${r.fav ? renderMonsterSvg(r.fav, 40) : ""}</span>
-      <span class="rank-name"><span class="rank-name-text">${escapeHtml(r.name)}${r.me ? " <small>(あなた)</small>" : ""}</span>${titleBadges(r.titles)}</span>
+      <span class="rank-name"><span class="rank-name-text">${escapeHtml(r.name)}${r.me ? " <small>(あなた)</small>" : ""}</span>${titleBadges(r.titles, r.me ? state.rank : r.rank)}</span>
       <span class="rank-floor">${r.f ? `<b>${r.f}</b>かい` : "まだ"}</span>
     </div>`;
+  }
+
+  /* =========================================================
+     ランク戦（2026/12/15）  ルールは SPEC.md「ランク戦」
+     ・あいては コンピューター。1戦ごとに ランダム（k.seed）。ガチャの いしょうを きて、能力も つく（Firebase は つかわない）
+     ・1たい1を 3かい、先に 2しょうで 勝ち。回数の きまりは ない。勝つと ポイントが あがり、負けると さがる
+     ・C・B・A は 200ポイントで とまり、つぎの 1戦が しょうかくせん。勝つと 上の ランクの 30から。0より さがると 下の ランクへ（たりない ぶんは つづけて ひく）
+     ・月が かわると あたらしい シーズン（ランクが 1つ さがって 0ポイントから）
+     ========================================================= */
+  const RK_NAMES = ["C", "B", "A", "S"], RK_UP = 200, RK_START_P = 30;
+  const rkIsUp = (r, p) => r < 3 && p >= RK_UP; // つぎが しょうかくせんか
+  const RK_WIN = [30, 25, 20, 20], RK_LOSE = [10, 15, 20, 20];
+  const RK_COIN = [20, 30, 40, 50], RK_COIN_WINS = 5, RK_COIN_AFTER = 10; // 1勝の コイン。1日 5勝まで。そのあとは やせいと おなじ 10
+  const RK_REWARD = [0, 300, 600, 1000];    // その シーズンで はじめて そのランクに なった ときの ごほうび
+  const RK_AI = [1, 25, 55, 85];            // 塔の 何かいの「よみ」を つかうか
+  const RK_MUL = [0.68, 0.86, 0.98, 1.24];  // 素の ステータス（TOWER_STD の 何ばいか）
+  /* あいての「たたかいかた」：pool ＝ えらばれやすい 個性の 番号、w ＝ コマンドの くせ（こうげき・ためる・まもる） */
+  const RK_THEMES = [
+    { tip: "こうげきが おおい",           pool: [1, 3, 15, 19, 20, 14], w: [1.5, 0.8, 0.6] },
+    { tip: "どくと のろいで よわらせる",  pool: [9, 10, 18, 21],        w: [1.2, 0.7, 1.2] },
+    { tip: "まもるが おおい",             pool: [7, 12, 16, 17, 8],     w: [0.8, 0.9, 1.9] },
+    { tip: "なんども かいふくする",       pool: [2, 8, 16],             w: [1, 1, 1.2] },
+    { tip: "すばやくて よく かわす",      pool: [11, 13, 21, 0],        w: [1.3, 1, 0.8], spd: 1.15 },
+    { tip: "いちげきに かける",           pool: [22, 19, 14, 3],        w: [0.9, 1.8, 0.6] },
+    { tip: "ピンチに なると つよい",      pool: [4, 5, 6],              w: [1, 1, 1.1] },
+    { tip: "つづけて こうげきする",       pool: [0, 20, 1, 2],          w: [1.7, 0.6, 0.6] },
+    { tip: "ためるが おおい",             pool: [14, 15, 12, 13],       w: [0.8, 2, 0.8] },
+    { tip: "バランスが いい",             pool: [],                     w: [1, 1, 1] }
+  ];
+  // あいての 名前（コンピューター。ルールにも そう かいてある）
+  const RK_FOES = ["ゆずまる", "こたろー", "みるくてぃ", "そらまめ", "ぽてち", "あんこ", "らいおん", "つきよ", "もちお", "ぴのこ", "くろねこ", "しらたま", "はやて", "こはく", "まっちゃ", "れもん", "ほたる", "だいふく", "きなこ", "ゆきんこ", "たんぽぽ", "かぼす", "ちくわ", "すずめ", "わたげ", "ころすけ", "みかづき", "あめんぼ", "くるみ", "おにぎり", "いなずま", "ひなた", "ぷりん", "さくらもち", "どんぐり", "ぺんぎん", "こんぺいとう", "うみかぜ", "とまと", "まめしば"];
+  // あいての そうび：N・R・SR・SSR の レア度を なんこ つけるか（C は N と R、B は R と SR、A・S は SSR を 1つ。S は ほぼ ぜんぶの ばしょ）
+  const RK_GEAR = [["N", "R"], ["R", "R", "SR"], ["SSR", "SR", "R", "R"], ["SSR", "SR", "SR", "R", "R"]];
+  function rkSeason(){ const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}`; }
+  function rkShuffle(list, rng){
+    const a = list.slice();
+    for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+  // いまの きろく（シーズンが かわって いたら ランクを 1つ さげて はじめる）
+  function rkState(){
+    const s = rkSeason();
+    if (!state.rank) state.rank = { s, r: 0, p: 0, got: [], ever: 0, team: [], w: 0, l: 0 };
+    const k = state.rank;
+    if (k.s !== s){
+      k.last = { s: k.s, r: k.r, p: k.p };
+      k.s = s; k.r = Math.max(0, k.r - 1); k.p = 0; k.got = []; k.w = 0; k.l = 0; k.isNew = true;
+    }
+    if (k.day !== todayKey()){ k.day = todayKey(); k.dw = 0; } // dw ＝ きょうの 勝ち（コインの がくに つかう）
+    if (!k.seed) rkNewSeed(k);
+    return k;
+  }
+  // つぎの あいての たね。とじて ひらきなおしても おなじ あいて（えりごのみ できない）。1戦 おわると かわる
+  function rkNewSeed(k){
+    const styleOf = s => Math.floor(makeRng("rank|" + s)() * RK_THEMES.length);
+    const old = k.seed;
+    do { k.seed = Math.random().toString(36).slice(2, 10); } while (old && styleOf(old) === styleOf(k.seed)); // おなじ たたかいかたが つづかない
+  }
+  // r ランク・p ポイントの あいて。ポイントが ふえるほど すこしずつ つよい（S は 上限なしなので +50% まで）
+  function rkEnemyTeam(r, p, seed){
+    const key = "rank|" + seed, rng = makeRng(key);
+    const theme = RK_THEMES[Math.floor(rng() * RK_THEMES.length)];
+    const pick = list => list[Math.floor(rng() * list.length)];
+    const st = Math.min(1, p / RK_UP);
+    const mul = RK_MUL[r] * (r === 3 ? 1 + Math.min(0.5, p / 100 * 0.04) : 1 + st * 0.08);
+    const lv = [12 + st * 16, 36 + st * 12, 52 + st * 8, 70][r];
+    // ガチャで でる いしょうだけ（塔・レイドの ごほうびは きない）
+    const gacha = BMOutfits.ITEMS.filter(it => it.slot && it.kind !== "consumable" && ["cute", "cool", "mamori", "matsuri"].some(s => BMOutfits.inSeries(it, s)));
+    const all = INDIVIDUALITIES.map((_, i) => i), used = new Set();
+    const mons = [0, 1, 2].map(k => {
+      const m = generateMonster(`${key}|${k}`, "2000-01-01");
+      m.id = `rk_${seed}_${k}`;
+      m.rarity = r === 3 ? "gold" : r === 2 || (r === 1 && k === 2) ? "kira" : "normal";
+      m.level = Math.min(Math.max(1, Math.round(lv + rng() * 4 - 2)), maxLevelOf(m));
+      // 1つめは たたかいかたに あった 個性、2つめは なんでも（B から）
+      m.individuality = pick(theme.pool.length ? theme.pool : all);
+      m.individuality2 = r === 0 ? null : pick((rng() < 0.4 && theme.pool.length > 1 ? theme.pool : all).filter(i => i !== m.individuality));
+      const v = () => mul * (0.9 + rng() * 0.2);
+      m.baseStats = { hp: Math.round(TOWER_STD.hp * v()), atk: Math.round(TOWER_STD.atk * v()), spd: Math.round(TOWER_STD.spd * v() * (theme.spd || 1)), defPct: [18, 25, 32, 40][r] };
+      m.outfit = {};
+      RK_GEAR[r].forEach(rar => {
+        const list = gacha.filter(it => it.rarity === rar && !m.outfit[it.slot] && !(rar === "SSR" && used.has(it.id)));
+        if (!list.length) return;
+        const it = pick(list);
+        m.outfit[it.slot] = it.id;
+        if (rar === "SSR"){ used.add(it.id); m.fxPick = it.id; } // チームで おなじ SSR は きない
+      });
+      return m;
+    });
+    return { theme, name: pick(RK_FOES), mons: rkShuffle(mons, rng), show: mons }; // mons ＝ たたかう じゅん（画面では 見せない）
+  }
+
+  /* ---------- 画面 ---------- */
+  function rkEmblem(r, size){
+    const c = [["#d9f2dd", "#6fbf8b"], ["#d7efff", "#4f9df0"], ["#ffe0ec", "#ff5c93"], ["#fff3b0", "#f4b400"]][r];
+    const u = "rke" + (svgRenderSeq++);
+    const wing = `<path d="M30 62 Q8 60 4 38 Q14 44 20 42 Q8 34 8 20 Q20 32 30 34 Z" fill="${c[0]}"/>`;
+    return `<svg viewBox="0 0 120 120" width="${size}" height="${size}" aria-hidden="true"><defs><linearGradient id="${u}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c[0]}"/><stop offset="1" stop-color="${c[1]}"/></linearGradient></defs>
+      <g stroke="#43305e" stroke-width="3.4" stroke-linejoin="round">
+      ${r >= 2 ? wing + `<g transform="translate(120 0) scale(-1 1)">${wing}</g>` : ""}
+      ${r === 3 ? `<path d="M40 22 L36 2 L50 12 L60 0 L70 12 L84 2 L80 22 Z" fill="#ffd84a"/><circle cx="60" cy="14" r="3.4" fill="#ff5c93" stroke-width="2"/>` : ""}
+      <path d="M60 18 L94 28 V62 Q92 92 60 110 Q28 92 26 62 V28 Z" fill="#fff"/><path d="M60 27 L86 35 V62 Q84 85 60 99 Q36 85 34 62 V35 Z" fill="url(#${u})"/></g>
+      <text x="60" y="78" font-size="44" font-weight="900" text-anchor="middle" fill="#fff" stroke="#43305e" stroke-width="7" paint-order="stroke" stroke-linejoin="round" font-family="sans-serif">${RK_NAMES[r]}</text></svg>`;
+  }
+  function rkBadge(k){ return k && k.s === rkSeason() && k.r > 0 && RK_NAMES[k.r] ? `<i class="rk-mini rk-${RK_NAMES[k.r]}" title="ランク戦 ${RK_NAMES[k.r]}ランク">${RK_NAMES[k.r]}</i>` : ""; }
+  function rkBar(r, p){
+    return r === 3 ? `<p class="rk-pt"><b>${p}</b> ポイント</p>`
+      : `<div class="rk-bar${rkIsUp(r, p) ? " full" : ""}"><i style="width:${Math.min(100, p / RK_UP * 100)}%"></i></div><p class="rk-pt"><b>${p}</b> / ${RK_UP}　${rkIsUp(r, p) ? `つぎは ${RK_NAMES[r + 1]}への しょうかくせん!` : `あと ${RK_UP - p} で しょうかくせん`}</p>`;
+  }
+  let rkPushedAt = 0;
+  let rkPending = null; // もどった ときに 見せる けっか
+  const rkLive = () => !!(battle && battle.rank && !battle.over);
+  function renderRank(){
+    const k = rkState();
+    // とちゅうで アプリを とじた・ほかの バトルを はじめた：その 1戦は まけ
+    if (k.playing && !rkLive()) rkFinish(false, true);
+    const isUp = rkIsUp(k.r, k.p), t = rkEnemyTeam(k.r, k.p, k.seed);
+    const d = new Date(), left = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() - d.getDate();
+    $("rkSeason").textContent = `${d.getMonth() + 1}月シーズン ・ ${left ? `あと ${left}日` : "きょうまで"}`;
+    $("rkEmblem").innerHTML = rkEmblem(k.r, 132);
+    $("rkName").textContent = RK_NAMES[k.r] + "ランク";
+    $("rkBar").innerHTML = rkBar(k.r, k.p);
+    $("rkRecord").textContent = `こんげつ ${k.w}しょう ${k.l}はい ／ つぎの 勝ちで ${rkWinCoins(k)}コイン`;
+    $("rkNew").classList.toggle("hidden", !(k.isNew && k.last));
+    if (k.isNew && k.last) $("rkNew").textContent = `あたらしい シーズン! まえは ${RK_NAMES[k.last.r]}ランク。${RK_NAMES[k.r]}ランクから スタート!`;
+    $("rkFoe").classList.toggle("is-up", isUp);
+    {
+      $("rkFoeName").textContent = `${isUp ? "しょうかくせん：" : "あいて："}${t.name}`;
+      $("rkFoeTip").innerHTML = `「${t.theme.tip}」<br>出てくる じゅんばんは ひみつ`;
+      $("rkFoeMons").innerHTML = t.show.map(m => `<div class="rk-foe-mon">${renderMonsterSvg(m, 70)}<b>${escapeHtml(m.nickname)}</b><small>Lv.${m.level}</small><small>${indivName(m)}</small>${m.fxPick ? `<small class="rk-ssr">${escapeHtml(BMOutfits.BY_ID[m.fxPick].name)}</small>` : ""}</div>`).join("");
+      renderRankPicker();
+    }
+    $("rkRules").innerHTML = `<li>1たい1を 3かい。<b>先に 2しょう</b>で 勝ち</li>
+      <li>いまの ランク：勝ち <b>+${RK_WIN[k.r]}</b> ／ 負け <b>-${RK_LOSE[k.r]}</b></li>
+      <li>コイン：1日 ${RK_COIN_WINS}勝まで 1勝 ${RK_COIN[k.r]}コイン、そのあとは ${RK_COIN_AFTER}コイン</li>
+      <li>${RK_UP}ポイントに なると、つぎの しあいが <b>しょうかくせん</b></li>
+      <li>しょうかくせんに 勝つと 上の ランクの ${RK_START_P}から。負けても いつもどおり へる だけ</li>
+      <li>0より さがると 1つ 下の ランクへ。たりない ぶんは そこから ひくよ</li>
+      <li>あいては コンピューター。1戦ごとに かわり、ポイントが ふえるほど つよい</li>
+      <li>ごほうび：B ${RK_REWARD[1]}・A ${RK_REWARD[2]}・S ${RK_REWARD[3]}コイン（シーズンに 1かいずつ）</li>
+      <li>シーズンは 1か月。つぎは 1つ 下の ランクから</li>
+      <li>けいけんちは もらえないよ</li>`;
+    renderRankBoard();
+    if (rkPending) setTimeout(rkShowResult, 250);
+  }
+  function renderRankPicker(){
+    const k = rkState(), mon = id => state.monsters.find(m => m.id === id);
+    k.team = (k.team || []).filter(mon);
+    $("rkPicker").innerHTML = favoritesFirst(state.monsters).map(m => {
+      const order = k.team.indexOf(m.id), dup = order < 0 && k.team.some(id => charKey(mon(id)) === charKey(m));
+      return `<button type="button" class="pick${order >= 0 ? " on" : ""}${dup ? " ng" : ""}" data-id="${m.id}" ${dup ? "disabled" : ""} aria-pressed="${order >= 0}">
+        ${order >= 0 ? `<span class="pick-order">${order + 1}</span>` : ""}${isFavorite(m) ? `<span class="fav-badge small">${HEART_SVG}</span>` : ""}
+        ${renderMonsterSvg(m, 56)}<span class="pick-name">${escapeHtml(m.nickname)}</span><span class="pick-lv">Lv.${m.level}</span>${dup ? '<span class="pick-ng">おなじ子が もう チームに いる</span>' : ""}</button>`;
+    }).join("");
+    const need = 3 - k.team.length;
+    $("btnRankGo").disabled = need > 0;
+    $("btnRankGo").textContent = state.monsters.length < 3 ? "なかまが 3びき ひつようだよ" : need > 0 ? `あと ${need}ひき えらんでね` : "しょうぶ!";
+  }
+  $("rkPicker").addEventListener("click", e => {
+    const b = e.target.closest(".pick");
+    if (!b || b.disabled) return;
+    const k = rkState(), i = k.team.indexOf(b.dataset.id), x = $("rkPicker").scrollLeft;
+    if (i >= 0) k.team.splice(i, 1);
+    else if (k.team.length < 3) k.team.push(b.dataset.id);
+    else { showToast("3びき まで だよ（はずしたい子を もう一度 タップ）"); return; }
+    renderRankPicker();
+    $("rkPicker").scrollLeft = x;
+  });
+  $("btnRank").addEventListener("click", () => showScreen("screen-rank"));
+  $("btnRankBack").addEventListener("click", () => showScreen("screen-battlemenu"));
+  $("btnRankGo").addEventListener("click", () => {
+    const season = state.rank && state.rank.s, k = rkState();
+    const team = k.team.map(id => state.monsters.find(m => m.id === id));
+    // 画面を ひらいたまま 月が かわったら、ランクが かわるので 見せなおす
+    if (season !== k.s || team.length !== 3 || team.some(m => !m) || rkLive()){ renderRank(); return; }
+    const t = rkEnemyTeam(k.r, k.p, k.seed);
+    k.playing = true; k.isNew = false;
+    saveData();
+    leaveOnlineBattle();
+    battle = { player: null, enemy: null, over: false, vsOwn: false, tower: null, pHist: [],
+      rank: { r: k.r, isUp: rkIsUp(k.r, k.p), theme: t.theme, team, enemies: t.mons, idx: 0, res: [], entered: [] } };
+    setBattleLayout(false, null);
+    closeLevelUp();
+    $("btnBattleResult").textContent = "けっかを みる";
+    $("battleLog").innerHTML = "";
+    $("btnBattleResult").classList.add("hidden");
+    setStamp(null);
+    $("battleActions").style.display = "grid";
+    $("rpsHint").classList.remove("hidden");
+    logMsg(`${battle.rank.isUp ? "しょうかくせん" : "ランク戦"}! ${t.name} が しょうぶを しかけてきた!`);
+    rkBout();
+    setActionsEnabled(true);
+    showScreen("screen-battle");
+  });
+  // つぎの 1たい1（HPは どちらも まんたんから）
+  function rkBout(){
+    const t = battle.rank, me = t.team[t.idx], en = t.enemies[t.idx];
+    battle.pendingNext = false;
+    battle.player = makeCtx(me, effectiveStats(me));
+    battle.enemy = makeCtx(en, effectiveStats(en));
+    battle.turnNo = 0; battle.pHist = [];
+    t.entered.push(me);
+    $("playerSvg").innerHTML = renderMonsterSvg(me, 112);
+    $("enemySvg").innerHTML = renderMonsterSvg(en, 112);
+    ["playerSvg", "enemySvg"].forEach(id => $(id).classList.remove("fainted", "attack-left", "attack-right", "hit-shake", "level-up"));
+    $("playerName").textContent = `${me.nickname} Lv.${me.level}`;
+    $("enemyName").textContent = `${en.nickname} Lv.${en.level}`;
+    $("playerIndiv").textContent = "個性: " + indivName(me);
+    $("enemyIndiv").textContent = "個性: " + indivName(en);
+    rkScore();
+    logMsg(`${t.idx + 1}せんめ! ${me.nickname} vs ${en.nickname}`);
+    updateBars();
+  }
+  function rkNextBout(){ battle.rank.idx++; rkBout(); }
+  function rkScore(){
+    const t = battle.rank;
+    $("battleUra").classList.remove("hidden");
+    $("battleUra").innerHTML = `<b>${t.isUp ? `${RK_NAMES[t.r + 1]}への しょうかくせん` : `ランク戦 ${RK_NAMES[t.r]}`}</b><span class="rk-score">${[0, 1, 2].map(i =>
+      `<i class="${t.res[i] === true ? "win" : t.res[i] === false ? "lose" : i === t.idx ? "now" : ""}">${t.res[i] === true ? "○" : t.res[i] === false ? "×" : i + 1}</i>`).join("")}</span>先に 2しょう`;
+  }
+  function checkEndRank(){
+    const t = battle.rank;
+    if (battle.over || battle.pendingNext || (battle.player.hp > 0 && battle.enemy.hp > 0)) return;
+    const win = battle.enemy.hp <= 0; // あいうちは 勝ち（ほかの バトルと おなじ）
+    t.res[t.idx] = win;
+    const me = t.team[t.idx];
+    if (win) me.wins++; else me.losses++;
+    $(win ? "enemySvg" : "playerSvg").classList.add("fainted");
+    logMsg(win ? `${battle.enemy.mon.nickname} に 勝った!` : `${me.nickname} は たおれた…`);
+    rkScore();
+    const w = t.res.filter(x => x === true).length, l = t.res.filter(x => x === false).length;
+    if (w < 2 && l < 2){ battle.pendingNext = true; return; }
+    battle.over = true;
+    showBattleResult();
+    setStamp(w >= 2 ? "win" : "lose");
+    logMsg(w >= 2 ? `${w}しょう ${l}はい で ランク戦に 勝った!!` : `${w}しょう ${l}はい… ランク戦に 負けた`);
+    rkFinish(w >= 2);
+  }
+  const rkWinCoins = k => (k.dw || 0) < RK_COIN_WINS ? RK_COIN[k.r] : RK_COIN_AFTER;
+  // 日づけだけ なおす（たたかって いる あいだに 月が かわっても、その 1戦は たたかった ランクで かぞえる）
+  function rkSameSeason(){
+    const k = state.rank;
+    if (k.day !== todayKey()){ k.day = todayKey(); k.dw = 0; }
+    return k;
+  }
+  function rkFinish(win, quit){
+    const k = rkSameSeason(), before = { r: k.r, p: k.p };
+    k.playing = false;
+    rkNewSeed(k);
+    let coins = 0, up = 0, reward = 0;
+    if (win){
+      k.w++; coins = rkWinCoins(k); k.dw = (k.dw || 0) + 1;
+      const promo = rkIsUp(k.r, k.p);
+      k.p += RK_WIN[k.r];
+      if (k.r < 3) k.p = Math.min(RK_UP, k.p);
+      if (promo){
+        k.r++; k.p = RK_START_P; up = 1;
+        k.ever = Math.max(k.ever || 0, k.r);
+        if (!k.got.includes(k.r)){ k.got.push(k.r); reward = RK_REWARD[k.r]; }
+      }
+    } else {
+      k.l++;
+      k.p -= RK_LOSE[k.r];
+      if (k.p < 0){
+        if (k.r > 0){ k.r--; k.p += RK_UP; up = -1; } else k.p = 0; // たりない ぶんは 下の ランクから ひく（B5 で -15 → C190）
+      }
+    }
+    state.coins += coins + reward;
+    rkPending = { win, quit, before, r: k.r, p: k.p, up, coins, reward };
+    saveData();
+    // 回数の きまりが ないので、Firebase の 書きこみを へらす：ランクが かわった ときは すぐ、ほかは 10分に 1かい（アプリを ひらいた ときにも おくる）
+    if (up || Date.now() - rkPushedAt > 600000){ rkPushedAt = Date.now(); pushProfile(); }
+  }
+  function rkShowResult(){
+    const x = rkPending;
+    if (!x || !$("screen-rank").classList.contains("active")) return;
+    rkPending = null;
+    const d = x.p - x.before.p;
+    const promo = rkIsUp(x.before.r, x.before.p), next = rkIsUp(x.r, x.p);
+    $("rkResTitle").textContent = x.up > 0 ? "ランク アップ!!" : x.up < 0 ? "ランクが さがった…" : x.win ? "かち!" : promo ? "しょうかく ならず…" : "まけ…";
+    $("rkResTitle").className = "rk-res-title " + (x.win ? "win" : "lose");
+    $("rkResEmblem").innerHTML = rkEmblem(x.r, 150);
+    $("rkResEmblem").className = "rk-emblem" + (x.up > 0 ? " up" : "");
+    $("rkResName").innerHTML = `${RK_NAMES[x.r]}ランク` + (x.up ? "" : ` <i class="${x.win ? "up" : "down"}">${d > 0 ? "+" : ""}${d}</i>`);
+    $("rkResBar").innerHTML = rkBar(x.r, x.p);
+    $("rkResNote").textContent = x.quit ? "とちゅうで ぬけたので、まけに なったよ"
+      : x.win ? `${x.coins}コイン もらった!` + (x.reward ? ` ランクアップの ごほうび ${x.reward}コイン!` : "") + (next ? " つぎは しょうかくせん!" : "") : "じゅんばんや そうびを かえて また いどもう!";
+    $("rkResult").classList.remove("hidden");
+    if (x.up > 0) sfx("pullSSR"); else if (x.win) sfx("coin");
+  }
+  $("btnRkResult").addEventListener("click", () => $("rkResult").classList.add("hidden"));
+  // ランク戦の ランキング（1日1かいの まとめ public/ranking の rankRows。じぶんは いまの 記録）
+  function renderRankBoard(){
+    const k = rkState(), s = rkSeason(), me = window.BMNet && BMNet.uid;
+    const rows = (globalRankRows || []).filter(r => r.uid !== me && r.rank && r.rank.s === s && r.rank.r > 0 && RK_NAMES[r.rank.r]);
+    if (state.rankPublic && k.r > 0) rows.push({ me: true, name: state.playerName || "あなた", fav: profileFav(), titles: myTitles(), rank: k });
+    const val = r => r.rank.r * 100000 + (Number(r.rank.p) || 0);
+    rows.sort((a, b) => val(b) - val(a));
+    const made = globalRankMadeAt ? new Date(globalRankMadeAt) : null;
+    $("rkBoard").innerHTML = `<p class="mini center rank-note">${made ? `${made.getMonth() + 1}月${made.getDate()}日 ${made.getHours()}時の ランキング（1日1かい こうしん）` : "1日1かい こうしん"}</p>`
+      + (rows.slice(0, GLOBAL_RANK_N).map(r => {
+        const no = 1 + rows.filter(o => val(o) > val(r)).length;
+        return `<div class="rank-row${r.me ? " me" : ""}"><span class="rank-no r${no <= 3 ? no : ""}"><b>${no}</b></span><span class="rank-mon">${r.fav ? renderMonsterSvg(r.fav, 40) : ""}</span>
+          <span class="rank-name"><span class="rank-name-text">${escapeHtml(r.name || "ななしさん")}${r.me ? " <small>(あなた)</small>" : ""}</span>${titleBadges(r.titles)}</span>
+          <span class="rank-floor"><i class="rk-mini rk-${RK_NAMES[r.rank.r]}">${RK_NAMES[r.rank.r]}</i> <b>${Number(r.rank.p) || 0}</b></span></div>`;
+      }).join("") || `<p class="mini center">まだ Bランク いじょうの 人が いないよ。いちばんのりを めざそう!</p>`)
+      + (state.rankPublic ? "" : `<p class="mini center rank-more">のりたい ときは 右上の はぐるま →「みんなの ランキングに のる」を オンに してね</p>`);
   }
 
   /* =========================================================

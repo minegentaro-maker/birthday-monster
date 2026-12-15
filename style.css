@@ -1764,3 +1764,48 @@ nav.tabs .tab-gs-label{font-size:10px; line-height:1.1; text-align:center; lette
 .seed-img, .seed-img svg{width:40px; height:40px;}
 .seed-desc{min-height:2.8em; margin:8px 0; font-size:12px; font-weight:700; text-align:center; line-height:1.4;}
 #seedModal{z-index:66;} /* 「どうぐ」の まどの 上に でる */
+
+/* ==================== ランク戦 ==================== */
+.mode-rank{background:linear-gradient(135deg, #ffe27a, #ff9ec4);}
+.rk-card{text-align:center;}
+.rk-card .book-head{text-align:left;}
+.rk-new{margin:8px 0 0; padding:8px 12px; background:var(--lemon-soft); border:2px solid var(--ink); border-radius:14px; font-size:12.5px; font-weight:700;}
+.rk-emblem{display:flex; justify-content:center; margin:8px 0 0;}
+.rk-emblem svg{filter:drop-shadow(0 4px 0 rgba(67,48,94,.18)); overflow:visible;}
+.rk-emblem.up svg{animation:rkUp .9s cubic-bezier(.3,1.6,.5,1) both;}
+@keyframes rkUp{0%{transform:scale(.2) rotate(-25deg); opacity:0;} 100%{transform:none; opacity:1;}}
+.rk-name{font-family:var(--font-display); font-size:22px; text-align:center;}
+.rk-name i{font-style:normal; font-size:17px;}
+.rk-name i.up{color:#1f9d6a;}
+.rk-name i.down{color:#e8364f;}
+.rk-bar{height:16px; margin:8px auto 0; max-width:280px; border:2.5px solid var(--ink); border-radius:999px; background:#fff; overflow:hidden;}
+.rk-bar i{display:block; height:100%; background:linear-gradient(90deg, #ffd84a, #ff8fb4);}
+.rk-bar.full i{background:linear-gradient(90deg, #ffd84a, #f4b400);}
+#rkFoe.is-up{background:var(--lemon-soft);}
+.rk-pt{margin-top:4px; font-size:12.5px; font-weight:700; text-align:center;}
+.rk-pt b{font-family:var(--font-display); font-weight:400; font-size:18px;}
+.rk-foe-mons{display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin-top:8px;}
+.rk-foe-mon{display:flex; flex-direction:column; align-items:center; gap:1px; padding:8px 4px; background:var(--lav-soft); border:2px solid var(--ink); border-radius:14px; text-align:center;}
+.rk-foe-mon svg{filter:var(--sticker); overflow:visible; margin-bottom:4px;}
+.rk-foe-mon b{font-size:12px;}
+.rk-foe-mon small{font-size:10px; font-weight:700; color:var(--ink-soft); line-height:1.3;}
+.rk-foe-mon :is(.twk, .fx-aura, .fx-blink, .fx-float, .fx-flicker, .fx-burst, .fx-wheel, .fx-spin){animation:none !important;}
+.rk-foe-mon .fx-shell{animation:none !important; opacity:0;}
+.rk-foe-mon .rk-ssr{color:#b0306a;}
+.rk-rules{margin:6px 0 0; padding-left:1.2em; font-size:12.5px; line-height:1.7;}
+.rk-mini{display:inline-grid; place-items:center; min-width:18px; height:18px; padding:0 3px; border:1.5px solid var(--ink); border-radius:5px; font-style:normal; font-family:var(--font-body); font-weight:900; font-size:11px; color:#fff; background:#6fbf8b;}
+.rk-mini.rk-B{background:#4f9df0;}
+.rk-mini.rk-A{background:#ff5c93;}
+.rk-mini.rk-S{background:#f4b400; color:var(--ink);}
+.tbadge.t-ranks{background:#f4b400; color:var(--ink);}
+.rk-score{display:inline-flex; gap:5px; margin:0 8px; vertical-align:middle;}
+.rk-score i{display:grid; place-items:center; width:24px; height:24px; border:2px solid var(--ink); border-radius:50%; background:#fff; color:var(--ink-soft); font-style:normal; font-weight:900; font-size:13px;}
+.rk-score i.now{background:var(--lemon); color:var(--ink);}
+.rk-score i.win{background:#5fd3ae; color:#fff;}
+.rk-score i.lose{background:#e8364f; color:#fff;}
+.rk-res{text-align:center;}
+.rk-res-title{font-family:var(--font-display); font-weight:400; font-size:26px;}
+.rk-res-title.win{color:var(--pink);}
+.rk-res-title.lose{color:var(--ink-soft);}
+.rk-res-note{margin:10px 0; font-size:13px; font-weight:700;}
+@media (prefers-reduced-motion: reduce){ .rk-emblem.up svg{animation:none;} }

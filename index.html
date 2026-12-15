@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f1ecff">
 <title>バースデーモンスター</title>
 <!-- ホーム画面に追加したときのアイコンと名前 -->
-<link rel="manifest" href="manifest.json?v=202612101600">
+<link rel="manifest" href="manifest.json?v=202612151235">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612101600">
+<link rel="stylesheet" href="style.css?v=202612151235">
 </head>
 <body>
 <div id="app">
@@ -201,6 +201,10 @@
   <path d="M20 22 L32 12 L44 22 Z" fill="#9b84f5"/><rect x="22" y="22" width="20" height="14" fill="#fff6c2"/>
   <rect x="18" y="36" width="28" height="24" fill="#fff6c2"/><path d="M28 60 L28 50 Q32 44 36 50 L36 60" fill="#7c5fe0"/>
   <rect x="29" y="26" width="6" height="6" rx="2" fill="#6cc3ff"/><rect x="22" y="40" width="5" height="5" fill="#6cc3ff"/><rect x="37" y="40" width="5" height="5" fill="#6cc3ff"/></g></svg></button>
+        <button class="mode-btn mode-rank" id="btnRank"><b>ランク戦</b><span>3びき チームで C から S を めざそう</span><svg class="mode-ic" viewBox="0 0 64 64" aria-hidden="true"><g stroke="#43305e" stroke-width="2.6" stroke-linejoin="round">
+  <path d="M18 14 H8 Q8 30 20 31 M46 14 H56 Q56 30 44 31" fill="none"/><path d="M18 8 H46 V26 Q46 42 32 42 Q18 42 18 26 Z" fill="#ffd84a"/>
+  <path d="M28 42 H36 V50 H28 Z" fill="#f4b400"/><path d="M20 50 H44 V58 H20 Z" fill="#9b84f5"/></g>
+  <path d="M32 13 l3 6 l6.5 .8 l-4.8 4.4 l1.3 6.4 l-6 -3.2 l-6 3.2 l1.3 -6.4 l-4.8 -4.4 l6.5 -.8 Z" fill="#fff" stroke="#43305e" stroke-width="1.8" stroke-linejoin="round"/></svg></button>
         <button class="mode-btn mode-raid" id="btnRaid"><b>レイドバトル</b><span>フレンドと 2〜4人で つよい ボスに いどもう</span><svg class="mode-ic" viewBox="0 0 64 64" aria-hidden="true"><g stroke="#43305e" stroke-width="2.6" stroke-linejoin="round">
   <path d="M14 22 L8 4 L22 16 Z M50 22 L56 4 L42 16 Z" fill="#ffd84a"/>
   <path d="M10 30 Q10 12 32 12 Q54 12 54 30 Q54 52 32 54 Q10 52 10 30 Z" fill="#ff7a59"/>
@@ -218,6 +222,35 @@
   <circle cx="18" cy="38" r="13" fill="#ffd84a"/><circle cx="46" cy="38" r="13" fill="#cdbcff"/>
   <path d="M28 14 L32 22 L36 14 L32 8 Z" fill="#ff6f9f"/></g>
   <circle cx="14" cy="36" r="2" fill="#43305e"/><circle cx="22" cy="36" r="2" fill="#43305e"/><circle cx="42" cy="36" r="2" fill="#43305e"/><circle cx="50" cy="36" r="2" fill="#43305e"/></svg></button>
+      </div>
+    </section>
+
+    <!-- ランク戦（バトルメニューから） -->
+    <section class="screen" id="screen-rank">
+      <div class="card rk-card">
+        <div class="book-head"><h2 class="card-title">ランク戦</h2><span class="count-chip" id="rkSeason"></span></div>
+        <p class="rk-new hidden" id="rkNew"></p>
+        <div class="rk-emblem" id="rkEmblem"></div>
+        <p class="rk-name" id="rkName"></p>
+        <div id="rkBar"></div>
+        <p class="mini center" id="rkRecord"></p>
+      </div>
+      <div class="card" id="rkFoe">
+        <h3 class="friend-sub" id="rkFoeName"></h3>
+        <p class="mini" id="rkFoeTip"></p>
+        <div class="rk-foe-mons" id="rkFoeMons"></div>
+        <p class="picker-label">出す じゅんばんに 3びき えらんでね</p>
+        <div class="picker" id="rkPicker"></div>
+        <button class="btn-main" id="btnRankGo">しょうぶ!</button>
+      </div>
+      <div class="card">
+        <h3 class="friend-sub">ルール</h3>
+        <ul class="rk-rules" id="rkRules"></ul>
+        <button type="button" class="btn-text" id="btnRankBack">バトルメニューに もどる</button>
+      </div>
+      <div class="card">
+        <h3 class="friend-sub">ランク戦の ランキング</h3>
+        <div class="rank-list" id="rkBoard"></div>
       </div>
     </section>
 
@@ -722,6 +755,16 @@
     </div>
   </div>
 
+  <div id="rkResult" class="modal-overlay hidden">
+    <div class="modal-card rk-res" role="dialog" aria-modal="true" aria-labelledby="rkResTitle">
+      <h2 id="rkResTitle"></h2>
+      <div id="rkResEmblem"></div>
+      <p class="rk-name" id="rkResName"></p>
+      <div id="rkResBar"></div>
+      <p class="rk-res-note" id="rkResNote"></p>
+      <button class="btn-main" id="btnRkResult">OK</button>
+    </div>
+  </div>
   <div id="seedModal" class="modal-overlay hidden">
     <div class="modal-card dress-card" role="dialog" aria-modal="true" aria-labelledby="seedTitle">
       <button class="modal-close" id="closeSeed" aria-label="とじる">×</button>
@@ -833,9 +876,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <!-- ?v= はキャッシュ対策のバージョン番号。公開前に `node tools/bump-version.js` で、ここと version.json をまとめて上げる -->
-<script src="net.js?v=202612101600"></script>
-<script src="sound.js?v=202612101600"></script>
-<script src="outfits.js?v=202612101600"></script>
-<script src="app.js?v=202612101600"></script>
+<script src="net.js?v=202612151235"></script>
+<script src="sound.js?v=202612151235"></script>
+<script src="outfits.js?v=202612151235"></script>
+<script src="app.js?v=202612151235"></script>
 </body>
 </html>
