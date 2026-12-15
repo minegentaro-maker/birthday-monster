@@ -22,7 +22,7 @@
     {name:"がんじょう", desc:"防御力(%)が+15される", type:"defBonus", flat:15},
     {name:"みきり", desc:"相手のこうげきを20%の確率で完全に回避する(ためている最中にかわせば、ためは くずれない)", type:"dodgeChance", chance:0.2},
     {name:"きあいだめ", desc:"3回に1回、渾身のこうげきで威力が2倍になる", type:"everyNthBoost", n:3, mult:2},
-    {name:"じゃあく", desc:"こうげき時、相手の防御力を半分無視して計算する", type:"ignoreDefense", ratio:0.5},
+    {name:"じゃあく", desc:"こうげき時、相手の防御力を3わり無視して計算する", type:"ignoreDefense", ratio:0.3},
     {name:"しんぴのちから", desc:"被弾時25%の確率で、最大HPの10%を回復する", type:"healOnHitTaken", chance:0.25, ratio:0.10},
     {name:"てっぺき", desc:"相手の会心の一撃を無効化する", type:"critImmune"},
     {name:"のろいのめ", desc:"こうげき命中時、相手の次のこうげきのダメージを20%下げる", type:"debuffOnHit", ratio:0.2},
@@ -1404,7 +1404,7 @@
 
       let defPct = defCtx.stats.defPct;
       if (hasSpecial(atkCtx, "pierce")) defPct *= (1 - atkCtx.special.ratio);
-      { const jaaku = atkIndiv("ignoreDefense"); if (jaaku) defPct *= (1 - jaaku.ratio); } // じゃあく: はんぶん むし（2026/12/09 まで ぜんぶ むし）
+      { const jaaku = atkIndiv("ignoreDefense"); if (jaaku) defPct *= (1 - jaaku.ratio); } // じゃあく: 3わり むし（2026/12/09 まで ぜんぶ、2026/12/15 まで はんぶん）
 
       const wildVar = atkIndiv("wildVariance");
       const variance = wildVar ? [wildVar.min, wildVar.max] : null;
@@ -4016,6 +4016,14 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
     return true;
   }
   const NEWS = [
+    { id: "2026-12-15-jaaku", date: "2026/12/15", title: "じゃあくを よわく しました",
+      items: [
+        { tag: "down", text: "じゃあく：あいての ぼうぎょを はんぶん むし → 3わり むし に なりました（ほかの 個性より 勝ちやすかったため）" }
+      ] },
+    { id: "2026-12-15-rankup", date: "2026/12/15", title: "ランク戦の C・B を つよく しました",
+      items: [
+        { tag: "rule", text: "ランク戦の C・B ランクの あいてが つよく なりました（C は Lv.28 くらいから、B は Lv.45 くらいから）。C ランクの あいても 個性が 2つ あります" }
+      ] },
     { id: "2026-12-15-kaze", date: "2026/12/15", title: "うら塔の「かぜ」を なおしました",
       items: [
         { tag: "down", text: "うら塔の ふしぎな ちから「かぜ」：まもるの からぶりを ゆるすのは 1かいだけに なりました。2かい つづけて からぶると、つぎは まもれません（まえは ずっと まもれました）" },
@@ -4777,7 +4785,7 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
   const RK_COIN = [20, 30, 40, 50], RK_COIN_WINS = 5, RK_COIN_AFTER = 10; // 1勝の コイン。1日 5勝まで。そのあとは やせいと おなじ 10
   const RK_REWARD = [0, 300, 600, 1000];    // その シーズンで はじめて そのランクに なった ときの ごほうび
   const RK_AI = [1, 25, 55, 85];            // 塔の 何かいの「よみ」を つかうか
-  const RK_MUL = [0.68, 0.86, 0.98, 1.24];  // 素の ステータス（TOWER_STD の 何ばいか）
+  const RK_MUL = [0.85, 0.98, 0.98, 1.24];  // 素の ステータス（TOWER_STD の 何ばいか）
   /* あいての「たたかいかた」：pool ＝ えらばれやすい 個性の 番号、w ＝ コマンドの くせ（こうげき・ためる・まもる） */
   const RK_THEMES = [
     { tip: "こうげきが おおい",           pool: [1, 3, 15, 19, 20, 14], w: [1.5, 0.8, 0.6] },
@@ -4793,8 +4801,8 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
   ];
   // あいての 名前（コンピューター。ルールにも そう かいてある）
   const RK_FOES = ["ゆずまる", "こたろー", "みるくてぃ", "そらまめ", "ぽてち", "あんこ", "らいおん", "つきよ", "もちお", "ぴのこ", "くろねこ", "しらたま", "はやて", "こはく", "まっちゃ", "れもん", "ほたる", "だいふく", "きなこ", "ゆきんこ", "たんぽぽ", "かぼす", "ちくわ", "すずめ", "わたげ", "ころすけ", "みかづき", "あめんぼ", "くるみ", "おにぎり", "いなずま", "ひなた", "ぷりん", "さくらもち", "どんぐり", "ぺんぎん", "こんぺいとう", "うみかぜ", "とまと", "まめしば"];
-  // あいての そうび：N・R・SR・SSR の レア度を なんこ つけるか（C は N と R、B は R と SR、A・S は SSR を 1つ。S は ほぼ ぜんぶの ばしょ）
-  const RK_GEAR = [["N", "R"], ["R", "R", "SR"], ["SSR", "SR", "R", "R"], ["SSR", "SR", "SR", "R", "R"]];
+  // あいての そうび：N・R・SR・SSR の レア度を なんこ つけるか（C は N・R 2つ、B は R と SR、A・S は SSR を 1つ。S は ほぼ ぜんぶの ばしょ）
+  const RK_GEAR = [["N", "R", "R"], ["R", "R", "SR"], ["SSR", "SR", "R", "R"], ["SSR", "SR", "SR", "R", "R"]];
   function rkSeason(){ const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}`; }
   function rkShuffle(list, rng){
     const a = list.slice();
@@ -4827,7 +4835,7 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
     const pick = list => list[Math.floor(rng() * list.length)];
     const st = Math.min(1, p / RK_UP);
     const mul = RK_MUL[r] * (r === 3 ? 1 + Math.min(0.5, p / 100 * 0.04) : 1 + st * 0.08);
-    const lv = [12 + st * 16, 36 + st * 12, 52 + st * 8, 70][r];
+    const lv = [28 + st * 20, 45 + st * 10, 55 + st * 10, 70][r]; // C0 で Lv28 → B0 Lv45 → A0 Lv55（2026/12/15 に C・B を あげた）
     // ガチャで でる いしょうだけ（塔・レイドの ごほうびは きない）
     const gacha = BMOutfits.ITEMS.filter(it => it.slot && it.kind !== "consumable" && ["cute", "cool", "mamori", "matsuri"].some(s => BMOutfits.inSeries(it, s)));
     const all = INDIVIDUALITIES.map((_, i) => i), used = new Set();
@@ -4836,9 +4844,9 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
       m.id = `rk_${seed}_${k}`;
       m.rarity = r === 3 ? "gold" : r === 2 || (r === 1 && k === 2) ? "kira" : "normal";
       m.level = Math.min(Math.max(1, Math.round(lv + rng() * 4 - 2)), maxLevelOf(m));
-      // 1つめは たたかいかたに あった 個性、2つめは なんでも（B から）
+      // 1つめは たたかいかたに あった 個性、2つめは なんでも
       m.individuality = pick(theme.pool.length ? theme.pool : all);
-      m.individuality2 = r === 0 ? null : pick((rng() < 0.4 && theme.pool.length > 1 ? theme.pool : all).filter(i => i !== m.individuality));
+      m.individuality2 = pick((rng() < 0.4 && theme.pool.length > 1 ? theme.pool : all).filter(i => i !== m.individuality));
       const v = () => mul * (0.9 + rng() * 0.2);
       m.baseStats = { hp: Math.round(TOWER_STD.hp * v()), atk: Math.round(TOWER_STD.atk * v()), spd: Math.round(TOWER_STD.spd * v() * (theme.spd || 1)), defPct: [18, 25, 32, 40][r] };
       m.outfit = {};
