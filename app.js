@@ -10,7 +10,7 @@
     {name:"れんだ", desc:"こうげき時、威力60%の攻撃を2〜4回くり出す", type:"doubleHit", powerEach:0.6},
     {name:"かいしんのいちげき", desc:"こうげきが70%の確率でダメージ1.6倍になる", type:"crit", chance:0.7, mult:1.6},
     {name:"きゅうけつ", desc:"与えたダメージの25%だけ自分のHPを回復する(1回のこうげきで最大HPの8%まで)", type:"lifesteal", ratio:0.25, capRatio:0.08},
-    {name:"ばくれつ", desc:"こうげき時、1/2の確率で防御を無視した100の追加ダメージ", type:"bonusFixedDamage", chance:0.5, amount:100},
+    {name:"ばくれつ", desc:"こうげき時、1/2の確率で防御を無視した追加ダメージ(相手の最大HPの10%。自分のこうげき力まで)", type:"bonusFixedDamage", chance:0.5, ratio:0.1},
     {name:"こんじょう", desc:"HPが1/3以下のとき、あたえるダメージが1.4倍になる", type:"lowHpAtkBoost", threshold:0.33, mult:1.4},
     {name:"ふくしゅうしん", desc:"HPが半分以下のとき、あたえるダメージが1.3倍になる", type:"lowHpAtkBoost", threshold:0.5, mult:1.3},
     {name:"きあい", desc:"戦闘中1回だけ、たおれるはずの一撃をHP1でたえる", type:"surviveFatal"},
@@ -1424,7 +1424,7 @@
         let dmg = calcDamage(atkPower, defPct, hitPowerMult, variance);
         let isCrit = false;
         if (crit && !critImmune && battleRand() < crit.chance){ dmg = Math.round(dmg * crit.mult); isCrit = true; }
-        if (bonusFixed && battleRand() < bonusFixed.chance){ dmg += bonusFixed.amount; if (!shownBonus){ shownBonus = true; battleFx(atkCtx, bonusFixed.name + "!", "skill"); } }
+        if (bonusFixed && battleRand() < bonusFixed.chance){ dmg += Math.round(Math.min(defCtx.maxHp * bonusFixed.ratio, atkCtx.stats.atk)); /* 2026/12/15 まで 100 */ if (!shownBonus){ shownBonus = true; battleFx(atkCtx, bonusFixed.name + "!", "skill"); } }
         if (guardMult) dmg = Math.max(1, Math.round(dmg * guardMult));
         if (isCrit && !shownCrit){ shownCrit = true; battleFx(atkCtx, crit.name + "!", "skill"); }
         defCtx.hp -= dmg;
@@ -4016,6 +4016,11 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
     return true;
   }
   const NEWS = [
+    { id: "2026-12-15-bakuretsu", date: "2026/12/15", title: "ばくれつを つよく しました・ランク戦の A を つよく しました",
+      items: [
+        { tag: "up", text: "ばくれつ：ついかの ダメージが 100 → あいての さいだいHPの 10%（じぶんの こうげき力まで）に なりました" },
+        { tag: "rule", text: "ランク戦の A ランクの あいてが つよく なり、こちらの くせを よく よむように なりました（おなじ ボタンばかり おすと 勝ちにくい）" }
+      ] },
     { id: "2026-12-15-jaaku", date: "2026/12/15", title: "じゃあくを よわく しました",
       items: [
         { tag: "down", text: "じゃあく：あいての ぼうぎょを はんぶん むし → 3わり むし に なりました（ほかの 個性より 勝ちやすかったため）" }
@@ -4784,8 +4789,8 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
   const RK_WIN = [30, 25, 20, 20], RK_LOSE = [10, 15, 20, 20];
   const RK_COIN = [20, 30, 40, 50], RK_COIN_WINS = 5, RK_COIN_AFTER = 10; // 1勝の コイン。1日 5勝まで。そのあとは やせいと おなじ 10
   const RK_REWARD = [0, 300, 600, 1000];    // その シーズンで はじめて そのランクに なった ときの ごほうび
-  const RK_AI = [1, 25, 55, 85];            // 塔の 何かいの「よみ」を つかうか
-  const RK_MUL = [0.85, 0.98, 0.98, 1.24];  // 素の ステータス（TOWER_STD の 何ばいか）
+  const RK_AI = [1, 50, 85, 85];            // 塔の 何かいの「よみ」を つかうか
+  const RK_MUL = [0.85, 0.98, 1.16, 1.24];  // 素の ステータス（TOWER_STD の 何ばいか）
   /* あいての「たたかいかた」：pool ＝ えらばれやすい 個性の 番号、w ＝ コマンドの くせ（こうげき・ためる・まもる） */
   const RK_THEMES = [
     { tip: "こうげきが おおい",           pool: [1, 3, 15, 19, 20, 14], w: [1.5, 0.8, 0.6] },
