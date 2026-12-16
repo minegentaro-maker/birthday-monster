@@ -1,0 +1,25 @@
+# みんなの ランキング（public/ranking）を 1じかんごとに つくる。中身は tools/make-ranking.js
+# Secrets の FIREBASE_SERVICE_ACCOUNT が ひつよう。Actions の 画面の「Run workflow」で すぐ つくることも できる
+name: ranking
+on:
+  schedule:
+    - cron: "7 * * * *"   # まいじ 7分（GitHub が こむと すこし おくれる）
+  workflow_dispatch:
+concurrency: ranking
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TZ: Asia/Tokyo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-save --no-package-lock firebase-admin@12
+      - run: node tools/make-ranking.js
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

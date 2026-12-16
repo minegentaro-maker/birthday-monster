@@ -3570,7 +3570,7 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
   $("btnRankPublic").addEventListener("click", () => {
     state.rankPublic = !state.rankPublic;
     saveData(); pushProfile(); renderSettings();
-    showToast(state.rankPublic ? "つぎの ランキングの こうしん（1日1かい）から みんなに のるよ" : "つぎの ランキングの こうしんから みんなに のらなく なるよ");
+    showToast(state.rankPublic ? "つぎの ランキングの こうしん（1じかんごと）から みんなに のるよ" : "つぎの ランキングの こうしんから みんなに のらなく なるよ");
   });
   $("rankMonPicker").addEventListener("click", e => {
     const b = e.target.closest(".pick");
@@ -4016,6 +4016,14 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
     return true;
   }
   const NEWS = [
+    { id: "2026-12-16-rankhard", date: "2026/12/16", title: "ランク戦の A・S を つよく しました",
+      items: [
+        { tag: "rule", text: "ランク戦の A・S ランクの あいてが つよく なりました。S は ゴールドの Lv.70 でも かんたんには 勝てません。いまの ランクは そのままです" }
+      ] },
+    { id: "2026-12-16-rankhourly", date: "2026/12/16", title: "みんなの ランキングが 1じかんごとに なりました",
+      items: [
+        { tag: "rule", text: "塔と ランク戦の みんなの ランキングが、1日1かい → 1じかんごとに こうしん されるように なりました" }
+      ] },
     { id: "2026-12-15-bakuretsu", date: "2026/12/15", title: "ばくれつを つよく しました・ランク戦の A を つよく しました",
       items: [
         { tag: "up", text: "ばくれつ：ついかの ダメージが 100 → あいての さいだいHPの 10%（じぶんの こうげき力まで）に なりました" },
@@ -4683,7 +4691,7 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
   /* みんなの ランキング（上位 50人）
      2026/12/09 から 1日1かいの まとめ（運営が つくる public/ranking の 1けん）を 読む。まえは みんなの プロフィールを
      1かいで 100けん 読んでいて、Firebase の 1日の 読みこみ枠を つかいきった。まとめは 3時間に 1かいまで よみなおし、端末に とっておく */
-  const GLOBAL_RANK_N = 50, GLOBAL_RANK_TTL_MS = 3 * 60 * 60 * 1000, GLOBAL_RANK_KEY = "bm_dailyRank";
+  const GLOBAL_RANK_N = 50, GLOBAL_RANK_TTL_MS = 60 * 60 * 1000, /* 2026/12/16 に 3じかん → 1じかん（まとめも 1じかんごと） */ GLOBAL_RANK_KEY = "bm_dailyRank";
   const GLOBAL_RANK_ENABLED = true;
   let rankMode = GLOBAL_RANK_ENABLED ? "all" : "friends", globalRank = null, globalRankAt = 0, globalRankLoading = false, globalRankError = false;
   let globalRankRows = null; // ランク戦の ぶん
@@ -4737,7 +4745,7 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
   }
   function renderGlobalRanking(box){
     const made = globalRankMadeAt ? new Date(globalRankMadeAt) : null;
-    const note = `<p class="mini center rank-note">${made ? `${made.getMonth() + 1}月${made.getDate()}日 ${made.getHours()}時の ランキング（1日1かい こうしん）` : "まだ ランキングが できて いないよ（1日1かい こうしん）"}<br>プレイヤーめいは みんなに みえるよ</p>`;
+    const note = `<p class="mini center rank-note">${made ? `${made.getMonth() + 1}月${made.getDate()}日 ${made.getHours()}時の ランキング（1じかんごとに こうしん）` : "まだ ランキングが できて いないよ（1じかんごとに こうしん）"}<br>プレイヤーめいは みんなに みえるよ</p>`;
     if (!window.BMNet){ box.innerHTML = rankTabs() + `<p class="mini center">オンラインに つながると みんなの ランキングが みられるよ</p>`; return; }
     if (!globalRank){
       box.innerHTML = rankTabs() + `<p class="mini center">${globalRankError ? "よみこめなかった… また あとで みてね" : "よみこみちゅう…"}</p>`;
@@ -4790,7 +4798,7 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
   const RK_COIN = [20, 30, 40, 50], RK_COIN_WINS = 5, RK_COIN_AFTER = 10; // 1勝の コイン。1日 5勝まで。そのあとは やせいと おなじ 10
   const RK_REWARD = [0, 300, 600, 1000];    // その シーズンで はじめて そのランクに なった ときの ごほうび
   const RK_AI = [1, 50, 85, 85];            // 塔の 何かいの「よみ」を つかうか
-  const RK_MUL = [0.85, 0.98, 1.16, 1.24];  // 素の ステータス（TOWER_STD の 何ばいか）
+  const RK_MUL = [0.85, 0.98, 1.3, 1.45];   // 素の ステータス（TOWER_STD の 何ばいか）
   /* あいての「たたかいかた」：pool ＝ えらばれやすい 個性の 番号、w ＝ コマンドの くせ（こうげき・ためる・まもる） */
   const RK_THEMES = [
     { tip: "こうげきが おおい",           pool: [1, 3, 15, 19, 20, 14], w: [1.5, 0.8, 0.6] },
@@ -5066,7 +5074,7 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
     if (x.up > 0) sfx("pullSSR"); else if (x.win) sfx("coin");
   }
   $("btnRkResult").addEventListener("click", () => $("rkResult").classList.add("hidden"));
-  // ランク戦の ランキング（1日1かいの まとめ public/ranking の rankRows。じぶんは いまの 記録）
+  // ランク戦の ランキング（1じかんごとの まとめ public/ranking の rankRows。じぶんは いまの 記録）
   function renderRankBoard(){
     const k = rkState(), s = rkSeason(), me = window.BMNet && BMNet.uid;
     const rows = (globalRankRows || []).filter(r => r.uid !== me && r.rank && r.rank.s === s && r.rank.r > 0 && RK_NAMES[r.rank.r]);
@@ -5074,7 +5082,7 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
     const val = r => r.rank.r * 100000 + (Number(r.rank.p) || 0);
     rows.sort((a, b) => val(b) - val(a));
     const made = globalRankMadeAt ? new Date(globalRankMadeAt) : null;
-    $("rkBoard").innerHTML = `<p class="mini center rank-note">${made ? `${made.getMonth() + 1}月${made.getDate()}日 ${made.getHours()}時の ランキング（1日1かい こうしん）` : "1日1かい こうしん"}</p>`
+    $("rkBoard").innerHTML = `<p class="mini center rank-note">${made ? `${made.getMonth() + 1}月${made.getDate()}日 ${made.getHours()}時の ランキング（1じかんごとに こうしん）` : "1じかんごとに こうしん"}</p>`
       + (rows.slice(0, GLOBAL_RANK_N).map(r => {
         const no = 1 + rows.filter(o => val(o) > val(r)).length;
         return `<div class="rank-row${r.me ? " me" : ""}"><span class="rank-no r${no <= 3 ? no : ""}"><b>${no}</b></span><span class="rank-mon">${r.fav ? renderMonsterSvg(r.fav, 40) : ""}</span>
