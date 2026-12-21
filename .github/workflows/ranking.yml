@@ -1,9 +1,9 @@
-# みんなの ランキング（public/ranking）を 1じかんごとに つくる。中身は tools/make-ranking.js
+# みんなの ランキング（public/ranking）を 自動で つくる。中身は tools/make-ranking.js
 # Secrets の FIREBASE_SERVICE_ACCOUNT が ひつよう。Actions の 画面の「Run workflow」で すぐ つくることも できる
 name: ranking
 on:
   schedule:
-    - cron: "7 * * * *"   # まいじ 7分（GitHub が こむと すこし おくれる）
+    - cron: "7,22,37,52 * * * *"   # 15分ごとに 予約（GitHub は よく とばす。まいじ 1かいの 予約では じっさいは 4〜6時間に 1かいだった）
   workflow_dispatch:
 concurrency: ranking
 jobs:

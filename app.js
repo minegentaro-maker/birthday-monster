@@ -3570,7 +3570,7 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
   $("btnRankPublic").addEventListener("click", () => {
     state.rankPublic = !state.rankPublic;
     saveData(); pushProfile(); renderSettings();
-    showToast(state.rankPublic ? "つぎの ランキングの こうしん（1じかんごと）から みんなに のるよ" : "つぎの ランキングの こうしんから みんなに のらなく なるよ");
+    showToast(state.rankPublic ? "つぎの ランキングの こうしんから みんなに のるよ" : "つぎの ランキングの こうしんから みんなに のらなく なるよ");
   });
   $("rankMonPicker").addEventListener("click", e => {
     const b = e.target.closest(".pick");
@@ -3690,6 +3690,7 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
     catch(err){ console.warn("[friends] profile", err); friendsError = true; renderFriends(); return; }
     lastProfileJson = null;
     pushProfile();
+    if ($("screen-rank").classList.contains("active")) loadGlobalRank(false, true); // つながる まえに ランク戦を ひらいて いた とき
     friendsUnsub = BMNet.watchFriendships(onFriendLinks);
     renderFriends();
   }
@@ -4016,6 +4017,11 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
     return true;
   }
   const NEWS = [
+    { id: "2026-12-21-rankfix", date: "2026/12/21", title: "みんなの ランキングを なおしました",
+      items: [
+        { tag: "fix", text: "ランキングを よみこめなかった とき、何度も よみなおし つづけて しまうのを なおしました" },
+        { tag: "fix", text: "ランク戦の ランキングで、よみこみちゅう・よみこめなかった ときも「まだ 人が いない」と でて いたのを なおしました" }
+      ] },
     { id: "2026-12-16-rankhard", date: "2026/12/16", title: "ランク戦の A・S を つよく しました",
       items: [
         { tag: "rule", text: "ランク戦の A・S ランクの あいてが つよく なりました。S は ゴールドの Lv.70 でも かんたんには 勝てません。いまの ランクは そのままです" }
@@ -4695,6 +4701,7 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
   const GLOBAL_RANK_ENABLED = true;
   let rankMode = GLOBAL_RANK_ENABLED ? "all" : "friends", globalRank = null, globalRankAt = 0, globalRankLoading = false, globalRankError = false;
   let globalRankRows = null; // ランク戦の ぶん
+  let globalRankFailAt = 0; // しっぱいした 時刻（すぐ よみなおすと、しっぱい → 画面 → よみなおし が とまらなく なる。2026/12/21）
   let globalRankMadeAt = 0; // まとめを つくった 時刻
   try{
     localStorage.removeItem("bm_globalRank"); // まえの しくみの のこり
@@ -4704,6 +4711,7 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
   function loadGlobalRank(force, forRank){
     if (!window.BMNet || !myProfile || globalRankLoading || (rankMode !== "all" && !forRank)) return;
     if (!force && globalRank && Date.now() - globalRankAt < GLOBAL_RANK_TTL_MS) return;
+    if (Date.now() - globalRankFailAt < 60 * 1000) return; // しっぱいの あとは 1分 まつ
     globalRankLoading = true;
     BMNet.getDailyRanking().then(doc => {
       const list = doc && Array.isArray(doc.rows) ? doc.rows.map(r => Object.assign({ showRank: true }, r)) : [];
@@ -4711,7 +4719,7 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
       globalRank = list; globalRankAt = Date.now(); globalRankMadeAt = (doc && doc.at) || 0; globalRankError = false;
       try{ localStorage.setItem(GLOBAL_RANK_KEY, JSON.stringify({ at: globalRankAt, madeAt: globalRankMadeAt, list, rk: globalRankRows })); }catch(e){}
     })
-      .catch(err => { console.warn("[rank]", err); globalRankError = true; })
+      .catch(err => { console.warn("[rank]", err); globalRankError = true; globalRankFailAt = Date.now(); })
       .finally(() => { globalRankLoading = false; renderTowerRanking("towerRanking"); renderTowerRanking("friendRanking"); if ($("screen-rank").classList.contains("active")) renderRankBoard(); });
   }
   function rankTabs(){
@@ -4745,7 +4753,7 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
   }
   function renderGlobalRanking(box){
     const made = globalRankMadeAt ? new Date(globalRankMadeAt) : null;
-    const note = `<p class="mini center rank-note">${made ? `${made.getMonth() + 1}月${made.getDate()}日 ${made.getHours()}時の ランキング（1じかんごとに こうしん）` : "まだ ランキングが できて いないよ（1じかんごとに こうしん）"}<br>プレイヤーめいは みんなに みえるよ</p>`;
+    const note = `<p class="mini center rank-note">${made ? `${made.getMonth() + 1}月${made.getDate()}日 ${made.getHours()}時の ランキング` : "まだ ランキングが できて いないよ"}<br>プレイヤーめいは みんなに みえるよ</p>`;
     if (!window.BMNet){ box.innerHTML = rankTabs() + `<p class="mini center">オンラインに つながると みんなの ランキングが みられるよ</p>`; return; }
     if (!globalRank){
       box.innerHTML = rankTabs() + `<p class="mini center">${globalRankError ? "よみこめなかった… また あとで みてね" : "よみこみちゅう…"}</p>`;
@@ -5082,13 +5090,14 @@ Lv.${mon.level} → Lv.1 に もどって そだてなおしに なるよ。
     const val = r => r.rank.r * 100000 + (Number(r.rank.p) || 0);
     rows.sort((a, b) => val(b) - val(a));
     const made = globalRankMadeAt ? new Date(globalRankMadeAt) : null;
-    $("rkBoard").innerHTML = `<p class="mini center rank-note">${made ? `${made.getMonth() + 1}月${made.getDate()}日 ${made.getHours()}時の ランキング（1じかんごとに こうしん）` : "1じかんごとに こうしん"}</p>`
+    $("rkBoard").innerHTML = `<p class="mini center rank-note">${made ? `${made.getMonth() + 1}月${made.getDate()}日 ${made.getHours()}時の ランキング` : ""}</p>`
       + (rows.slice(0, GLOBAL_RANK_N).map(r => {
         const no = 1 + rows.filter(o => val(o) > val(r)).length;
         return `<div class="rank-row${r.me ? " me" : ""}"><span class="rank-no r${no <= 3 ? no : ""}"><b>${no}</b></span><span class="rank-mon">${r.fav ? renderMonsterSvg(r.fav, 40) : ""}</span>
           <span class="rank-name"><span class="rank-name-text">${escapeHtml(r.name || "ななしさん")}${r.me ? " <small>(あなた)</small>" : ""}</span>${titleBadges(r.titles)}</span>
           <span class="rank-floor"><i class="rk-mini rk-${RK_NAMES[r.rank.r]}">${RK_NAMES[r.rank.r]}</i> <b>${Number(r.rank.p) || 0}</b></span></div>`;
-      }).join("") || `<p class="mini center">まだ Bランク いじょうの 人が いないよ。いちばんのりを めざそう!</p>`)
+      }).join("") || `<p class="mini center">${globalRankRows ? "まだ Bランク いじょうの 人が いないよ。いちばんのりを めざそう!" : ""}</p>`)
+      + (globalRankRows ? "" : `<p class="mini center">${globalRankError ? "みんなの ランキングを よみこめなかったよ。すこし してから また ひらいてね" : window.BMNet ? "みんなの ランキングを よみこみちゅう…" : "オンラインに つながって いないので、みんなの ランキングは みられないよ"}</p>`)
       + (state.rankPublic ? "" : `<p class="mini center rank-more">のりたい ときは 右上の はぐるま →「みんなの ランキングに のる」を オンに してね</p>`);
   }
 
